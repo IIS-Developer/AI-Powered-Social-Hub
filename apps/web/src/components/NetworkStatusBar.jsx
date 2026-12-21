@@ -22,7 +22,10 @@ export default function NetworkStatusBar() {
 
   useEffect(() => {
     if (typeof window === 'undefined') return undefined;
-    setIsOnline(window.navigator.onLine !== false);
+    let mounted = true;
+    queueMicrotask(() => {
+      if (mounted) setIsOnline(window.navigator.onLine !== false);
+    });
 
     const onOnline = () => {
       setIsOnline(true);
@@ -47,6 +50,7 @@ export default function NetworkStatusBar() {
     window.addEventListener('offline', onOffline);
 
     return () => {
+      mounted = false;
       unsubStale();
       window.removeEventListener('online', onOnline);
       window.removeEventListener('offline', onOffline);
