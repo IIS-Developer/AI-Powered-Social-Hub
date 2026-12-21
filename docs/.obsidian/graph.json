@@ -1,0 +1,17 @@
+{
+  "collapse-filter": false,
+  "search": "",
+  "showTags": true,
+  "showAttachments": false,
+  "hideUnresolved": false,
+  "showOrphans": true,
+  "collapse-color-groups": false,
+  "colorGroups": [
+    { "query": "tag:#architecture", "color": { "a": 1, "rgb": 8087790 } },
+    { "query": "tag:#module", "color": { "a": 1, "rgb": 3717052 } },
+    { "query": "tag:#runbook", "color": { "a": 1, "rgb": 2278750 } },
+    { "query": "tag:#audit", "color": { "a": 1, "rgb": 15431748 } },
+    { "query": "tag:#database", "color": { "a": 1, "rgb": 14329120 } }
+  ],
+  "showArrow": true
+}

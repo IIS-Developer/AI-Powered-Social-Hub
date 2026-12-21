@@ -1,0 +1,1337 @@
+'use client';
+
+import React, { useCallback, useEffect, useState } from 'react';
+import Link from 'next/link';
+import {
+  AppstoreOutlined,
+  CheckOutlined,
+  CopyOutlined,
+  CrownOutlined,
+  EditOutlined,
+  EyeOutlined,
+  FormOutlined,
+  PlusOutlined,
+  RocketOutlined,
+  SearchOutlined,
+  SafetyCertificateOutlined,
+  UserAddOutlined,
+} from '@ant-design/icons';
+import {
+  Alert,
+  Button,
+  Card,
+  Checkbox,
+  Col,
+  Dropdown,
+  Form,
+  Input,
+  InputNumber,
+  Modal,
+  Row,
+  Segmented,
+  Select,
+  Space,
+  Switch,
+  Table,
+  Tabs,
+  Tag,
+  Typography,
+} from 'antd';
+import { PERMISSIONS, PLATFORM_MODULES } from '@social-hub/shared';
+import AppShell from '../../components/AppShell';
+import { useAuth } from '../../context/AuthContext';
+import { apiRequest } from '../../services/apiClient';
+import { CLIENT_ROLE_OPTIONS, MODULE_LABELS } from '../../lib/permissions';
+import { notifyApiError, notifySuccess, notifyWarning } from '../../lib/notify';
+import { resolveErrorInfo } from '../../lib/errorMessages';
+
+import { AppTable, PageHeader } from '../../components/shared';
+const { Title, Text } = Typography;
+
+const INDUSTRY_OPTIONS = [
+  { value: 'Retail & E-Commerce', label: 'Retail & E-Commerce' },
+  { value: 'Wedding & Event Studios', label: 'Wedding & Event Studios' },
+  { value: 'Schools & Colleges', label: 'Schools & Colleges' },
+  { value: 'Election & Civic Outreach', label: 'Election & Civic Outreach' },
+  { value: 'Healthcare & Clinics', label: 'Healthcare & Clinics' },
+  { value: 'Real Estate & Builders', label: 'Real Estate & Builders' },
+  { value: 'NGOs & Community', label: 'NGOs & Community' },
+  { value: 'Travel & Hospitality', label: 'Travel & Hospitality' },
+  { value: 'Coaching & Training Institutes', label: 'Coaching & Training Institutes' },
+  { value: 'Manufacturing & Local Services', label: 'Manufacturing & Local Services' },
+  { value: 'Businesses (General)', label: 'Businesses (General)' },
+  { value: 'Other (Custom)', label: 'Other (Custom)' },
+];
+
+/** Returns true when a stored value is not in the preset list (legacy or free-text custom). */
+function isCustomIndustry(value) {
+  if (!value) return false;
+  return !INDUSTRY_OPTIONS.some((o) => o.value === value);
+}
+
+
+const ACTION_LABELS = {
+  view: 'View',
+  add: 'Add / Create',
+  edit: 'Edit / Update',
+  delete: 'Delete / Deactivate',
+  import: 'Import Excel / CSV',
+  export: 'Export Data',
+  send: 'Send / Deliver',
+};
+
+const PERMISSION_GROUPS = Object.values(PERMISSIONS).reduce((acc, code) => {
+  const [mod, action] = String(code).split(':');
+  const existing = acc.find((g) => g.module === mod);
+  const item = {
+    code,
+    label: `${ACTION_LABELS[action] || action}`,
+  };
+  if (existing) {
+    existing.items.push(item);
+  } else {
+    acc.push({
+      module: mod,
+      title: MODULE_LABELS[mod] || mod,
+      items: [item],
+    });
+  }
+  return acc;
+}, []);
+
+export default function SuperAdminPage() {
+  const { user, refreshClientsForSuperAdmin } = useAuth();
+  const [clients, setClients] = useState([]);
+  const [releases, setReleases] = useState([]);
+  const [clientSearch, setClientSearch] = useState('');
+  const [clientStatusFilter, setClientStatusFilter] = useState('all');
+  const [clientIndustryFilter, setClientIndustryFilter] = useState('all');
+  const [releaseSearch, setReleaseSearch] = useState('');
+  const [releaseStatusFilter, setReleaseStatusFilter] = useState('all');
+  const [releaseModuleFilter, setReleaseModuleFilter] = useState('all');
+  const [activeTab, setActiveTab] = useState('clients');
+  const [loading, setLoading] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [modalError, setModalError] = useState(null);
+
+  const [clientModalOpen, setClientModalOpen] = useState(false);
+  const [slugTouched, setSlugTouched] = useState(false);
+  const [shopSlugPreview, setShopSlugPreview] = useState('');
+  const [welcomeKit, setWelcomeKit] = useState(null);
+  const [kitCopied, setKitCopied] = useState(false);
+  const [editingClient, setEditingClient] = useState(null);
+  const [modulesClient, setModulesClient] = useState(null);
+  const [selectedModules, setSelectedModules] = useState([]);
+  const [assignAdminClient, setAssignAdminClient] = useState(null);
+  const [limitsModalClient, setLimitsModalClient] = useState(null);
+  const [releaseModalOpen, setReleaseModalOpen] = useState(false);
+  const [editingRelease, setEditingRelease] = useState(null);
+  const [previewRelease, setPreviewRelease] = useState(null);
+  const [releaseTargetType, setReleaseTargetType] = useState('all_clients');
+  const [adminAccessClient, setAdminAccessClient] = useState(null);
+  const [adminAccessUsers, setAdminAccessUsers] = useState([]);
+  const [selectedAdminUserId, setSelectedAdminUserId] = useState(null);
+  const [adminDeniedCodes, setAdminDeniedCodes] = useState([]);
+  const [adminAccessLoading, setAdminAccessLoading] = useState(false);
+
+  // Industry "Other (Custom)" reveal state
+  const [createIndustryCustom, setCreateIndustryCustom] = useState(false);
+  const [editIndustryCustom, setEditIndustryCustom] = useState(false);
+
+  const [clientForm] = Form.useForm();
+  const [editForm] = Form.useForm();
+  const [assignForm] = Form.useForm();
+  const [limitsForm] = Form.useForm();
+  const [releaseForm] = Form.useForm();
+
+  const loadClients = useCallback(async () => {
+    if (!user || user.role !== 'super_admin') return;
+    setLoading(true);
+    try {
+      const [list, relRes] = await Promise.all([
+        refreshClientsForSuperAdmin(),
+        apiRequest('/admin/releases', { auth: true }),
+      ]);
+      setClients(list);
+      setReleases(relRes.data || []);
+    } catch (err) {
+      notifyApiError(err);
+    } finally {
+      setLoading(false);
+    }
+  }, [user, refreshClientsForSuperAdmin]);
+
+  useEffect(() => {
+    let active = true;
+    queueMicrotask(() => {
+      if (active) loadClients();
+    });
+    return () => {
+      active = false;
+    };
+  }, [loadClients]);
+
+  const loadAdminAccessOverrides = async (clientId, userId) => {
+    setAdminAccessLoading(true);
+    try {
+      const res = await apiRequest(`/users/${userId}/permissions`, {
+        auth: true,
+        clientId,
+        fresh: true,
+      });
+      const overrides = res.data?.overrides || {};
+      setAdminDeniedCodes(
+        Object.entries(overrides)
+          .filter(([, effect]) => effect === 'deny')
+          .map(([code]) => code)
+      );
+    } catch (err) {
+      setModalError(resolveErrorInfo(err).message);
+    } finally {
+      setAdminAccessLoading(false);
+    }
+  };
+
+  const openClientAdminAccessModal = async (clientRec) => {
+    setModalError(null);
+    setAdminAccessClient(clientRec);
+    setAdminAccessUsers([]);
+    setSelectedAdminUserId(null);
+    setAdminDeniedCodes([]);
+    setAdminAccessLoading(true);
+    try {
+      const usersRes = await apiRequest('/users', { auth: true, clientId: clientRec.id, fresh: true });
+      const admins = (usersRes.data || []).filter((u) => u.user_type === 'client_admin');
+      setAdminAccessUsers(admins);
+      if (admins.length > 0) {
+        const primary = admins.find((a) => a.is_active !== false) || admins[0];
+        setSelectedAdminUserId(Number(primary.id));
+        await loadAdminAccessOverrides(clientRec.id, primary.id);
+      } else {
+        setAdminAccessLoading(false);
+      }
+    } catch (err) {
+      setModalError(resolveErrorInfo(err).message);
+      setAdminAccessLoading(false);
+    }
+  };
+
+  const handleSaveClientAdminAccess = async () => {
+    if (!adminAccessClient || !selectedAdminUserId) return;
+    setSubmitting(true);
+    setModalError(null);
+    try {
+      const overrides = adminDeniedCodes.map((code) => ({ code, effect: 'deny' }));
+      await apiRequest(`/users/${selectedAdminUserId}/permissions`, {
+        method: 'PUT',
+        auth: true,
+        clientId: adminAccessClient.id,
+        body: { overrides },
+      });
+      const targetUser = adminAccessUsers.find((u) => Number(u.id) === Number(selectedAdminUserId));
+      notifySuccess('Access updated', `Updated Client Admin access for ${targetUser?.full_name || adminAccessClient.name}.`);
+      setAdminAccessClient(null);
+    } catch (err) {
+      setModalError(resolveErrorInfo(err).message);
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleCreateClient = async (values) => {
+    setModalError(null);
+    setSubmitting(true);
+    try {
+      const industryValue =
+        values.industry === 'Other (Custom)'
+          ? (values.industryCustom || '').trim() || 'Other (Custom)'
+          : values.industry;
+      const res = await apiRequest('/admin/clients', {
+        method: 'POST',
+        auth: true,
+        body: {
+          clientCode: values.code.trim().toLowerCase(),
+          name: values.name.trim(),
+          industryType: industryValue,
+          contactEmail: values.contactEmail?.trim() || undefined,
+          contactPhone: values.contactPhone?.trim() || undefined,
+          adminFullName: values.adminFullName?.trim() || undefined,
+          adminEmail: values.adminEmail?.trim() || undefined,
+          adminPassword: values.adminPassword || undefined,
+          enabledModules: values.enabledModules,
+          limits: {
+            maxUsers: Number(values.maxUsers || 15),
+            maxDevicesPerUser: 3,
+            maxWhatsappAccounts: 2,
+            maxMonthlyMessages: Number(values.maxMonthlyMessages || 10000),
+            maxMonthlyPdfs: Number(values.maxMonthlyPdfs || 5000),
+            maxStorageMb: 2048,
+          },
+        },
+      });
+      notifySuccess('Workspace created', `Created client workspace "${values.name.trim()}".`);
+      clientForm.resetFields();
+      setSlugTouched(false);
+      setShopSlugPreview('');
+      setClientModalOpen(false);
+      setCreateIndustryCustom(false);
+      setKitCopied(false);
+      setWelcomeKit(res.data || null);
+      await loadClients();
+    } catch (err) {
+      setModalError(resolveErrorInfo(err).message);
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleEditClient = async (values) => {
+    if (!editingClient) return;
+    setModalError(null);
+    setSubmitting(true);
+    try {
+      const industryValue =
+        values.industryType === 'Other (Custom)'
+          ? (values.industryTypeCustom || '').trim() || 'Other (Custom)'
+          : values.industryType?.trim() || '';
+      await apiRequest(`/admin/clients/${editingClient.id}`, {
+        method: 'PUT',
+        auth: true,
+        body: {
+          name: values.name.trim(),
+          industryType: industryValue,
+          contactEmail: values.contactEmail?.trim() || '',
+          contactPhone: values.contactPhone?.trim() || '',
+        },
+      });
+      setEditingClient(null);
+      setEditIndustryCustom(false);
+      notifySuccess('Client updated', 'Client details updated.');
+      await loadClients();
+    } catch (err) {
+      setModalError(resolveErrorInfo(err).message);
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleToggleStatus = async (record, checked) => {
+    try {
+      await apiRequest(`/admin/clients/${record.id}/status`, {
+        method: 'PATCH',
+        auth: true,
+        body: { status: checked ? 'active' : 'suspended' },
+      });
+      if (checked) {
+        notifySuccess('Workspace activated', `${record.name} is now active.`);
+      } else {
+        notifyWarning('Workspace suspended', `${record.name} is now suspended.`);
+      }
+      await loadClients();
+    } catch (err) {
+      notifyApiError(err);
+    }
+  };
+
+  const handleSaveModules = async () => {
+    if (!modulesClient) return;
+    setModalError(null);
+    setSubmitting(true);
+    try {
+      await apiRequest(`/admin/clients/${modulesClient.id}/modules`, {
+        method: 'PUT',
+        auth: true,
+        body: { enabledModules: selectedModules },
+      });
+      setModulesClient(null);
+      notifySuccess('Modules updated', `Updated enabled modules for ${modulesClient.name}.`);
+      await loadClients();
+    } catch (err) {
+      setModalError(resolveErrorInfo(err).message);
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleAssignAdmin = async (values) => {
+    if (!assignAdminClient) return;
+    setModalError(null);
+    setSubmitting(true);
+    try {
+      await apiRequest(`/admin/clients/${assignAdminClient.id}/assign-admin`, {
+        method: 'POST',
+        auth: true,
+        body: {
+          fullName: values.fullName.trim(),
+          email: values.email.trim(),
+          password: values.password,
+        },
+      });
+      assignForm.resetFields();
+      setAssignAdminClient(null);
+      notifySuccess('Admin assigned', `Assigned Client Admin to ${assignAdminClient.name}.`);
+      await loadClients();
+    } catch (err) {
+      setModalError(resolveErrorInfo(err).message);
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleSaveLimits = async (values) => {
+    if (!limitsModalClient) return;
+    setModalError(null);
+    setSubmitting(true);
+    try {
+      await apiRequest(`/admin/clients/${limitsModalClient.id}/limits`, {
+        method: 'PUT',
+        auth: true,
+        body: values,
+      });
+      setLimitsModalClient(null);
+      notifySuccess('Limits updated', `Updated limits for ${limitsModalClient.name}.`);
+      await loadClients();
+    } catch (err) {
+      setModalError(resolveErrorInfo(err).message);
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const openEditReleaseModal = (rel) => {
+    setModalError(null);
+    setEditingRelease(rel);
+    const tType = rel.targets?.[0]?.targetType || 'all_clients';
+    setReleaseTargetType(tType);
+    releaseForm.setFieldsValue({
+      version: rel.version,
+      title: rel.title,
+      status: rel.status === 'unpublished' ? 'draft' : rel.status,
+      moduleKey: rel.module_key || undefined,
+      targetType: tType,
+      targetClientIds: (rel.targets || []).filter((t) => t.clientId).map((t) => Number(t.clientId)),
+      targetRoleNames: (rel.targets || []).filter((t) => t.roleName).map((t) => t.roleName),
+      notesMarkdown: rel.notes_markdown || (Array.isArray(rel.highlights) ? rel.highlights.join('\n') : ''),
+    });
+    setReleaseModalOpen(true);
+  };
+
+  const handleSaveRelease = async (values) => {
+    setModalError(null);
+    setSubmitting(true);
+    const body = {
+      version: values.version.trim(),
+      title: values.title.trim(),
+      notesMarkdown: values.notesMarkdown,
+      highlights: values.notesMarkdown.split('\n').map((s) => s.trim()).filter(Boolean),
+      moduleKey: values.moduleKey || null,
+      targetType: values.targetType,
+      targetClientIds: values.targetClientIds || [],
+      targetRoleNames: values.targetRoleNames || [],
+      status: values.status || 'published',
+    };
+    try {
+      if (editingRelease) {
+        await apiRequest(`/admin/releases/${editingRelease.id}`, {
+          method: 'PUT',
+          auth: true,
+          body,
+        });
+        notifySuccess('Release updated', `Updated release v${body.version}.`);
+      } else {
+        await apiRequest('/admin/releases', {
+          method: 'POST',
+          auth: true,
+          body,
+        });
+        notifySuccess('Release saved', `${values.status === 'draft' ? 'Saved draft' : 'Published'} release v${body.version}.`);
+      }
+      releaseForm.resetFields();
+      setEditingRelease(null);
+      setReleaseTargetType('all_clients');
+      setReleaseModalOpen(false);
+      await loadClients();
+    } catch (err) {
+      setModalError(resolveErrorInfo(err).message);
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const toggleReleaseStatus = async (rel) => {
+    const nextStatus = rel.status === 'published' ? 'unpublished' : 'published';
+    try {
+      await apiRequest(`/admin/releases/${rel.id}/status`, {
+        method: 'PATCH',
+        auth: true,
+        body: { status: nextStatus },
+      });
+      if (nextStatus === 'published') {
+        notifySuccess('Release published', `Release v${rel.version} is now published.`);
+      } else {
+        notifyWarning('Release unpublished', `Release v${rel.version} is now unpublished.`);
+      }
+      await loadClients();
+    } catch (err) {
+      notifyApiError(err);
+    }
+  };
+
+  return (
+    <AppShell>
+      <Space direction="vertical" size={20} style={{ width: '100%' }}>
+        <PageHeader icon={<CrownOutlined />} chipClassName="chip--peach" title={<>Clients &amp; Releases</>} subtitle={<>Create organizations, toggle modules, set limits, and publish product updates.</>}>
+          <Space wrap>
+            <Button
+              icon={<RocketOutlined style={{ color: '#D97706' }} />}
+              disabled={user?.role !== 'super_admin'}
+              onClick={() => {
+                setModalError(null);
+                setEditingRelease(null);
+                releaseForm.resetFields();
+                releaseForm.setFieldsValue({
+                  targetType: 'all_clients',
+                  status: 'published',
+                  targetClientIds: [],
+                  targetRoleNames: [],
+                });
+                setReleaseTargetType('all_clients');
+                setReleaseModalOpen(true);
+              }}
+            >
+              Publish Release
+            </Button>
+            <Button
+              type="primary"
+              icon={<PlusOutlined />}
+              disabled={user?.role !== 'super_admin'}
+              onClick={() => {
+                setModalError(null);
+                setClientModalOpen(true);
+              }}
+            >
+              Create Client
+            </Button>
+          </Space>
+        </PageHeader>
+
+        {user?.role !== 'super_admin' && (
+          <Alert
+            type="warning"
+            showIcon
+            message="Super Admin Sign-In Required"
+            action={
+              <Link href="/admin/login">
+                <Button size="small" type="primary">Sign In</Button>
+              </Link>
+            }
+          />
+        )}
+
+
+        <Card className="neu-card" variant="borderless">
+          <Tabs
+            activeKey={activeTab}
+            onChange={setActiveTab}
+            items={[
+              {
+                key: 'clients',
+                label: `Organizations (${clients.length})`,
+                children: (
+                  <Space direction="vertical" size={12} style={{ width: '100%' }}>
+                    <Space wrap size={8}>
+                      <Input
+                        allowClear
+                        prefix={<SearchOutlined />}
+                        placeholder="Search organization, slug, or industry..."
+                        value={clientSearch}
+                        onChange={(e) => setClientSearch(e.target.value)}
+                        style={{ width: 280 }}
+                      />
+                      <Select
+                        value={clientIndustryFilter}
+                        onChange={setClientIndustryFilter}
+                        style={{ width: 185 }}
+                        options={[
+                          { label: 'All Industries', value: 'all' },
+                          ...Array.from(new Set(clients.map((c) => c.industry_type || 'General'))).map((ind) => ({
+                            label: ind,
+                            value: ind,
+                          })),
+                        ]}
+                      />
+                      <Select
+                        value={clientStatusFilter}
+                        onChange={setClientStatusFilter}
+                        style={{ width: 155 }}
+                        options={[
+                          { label: 'All Statuses', value: 'all' },
+                          { label: 'Active', value: 'active' },
+                          { label: 'Suspended', value: 'suspended' },
+                        ]}
+                      />
+                    </Space>
+                      <AppTable
+                        tableId="superadmin-clients"
+                        size="small"
+                        rowKey="id"
+                        pagination={{ pageSize: 10, showSizeChanger: true, pageSizeOptions: ['10', '25', '50', '100'] }}
+                        dataSource={clients.filter((c) => {
+                          const q = clientSearch.trim().toLowerCase();
+                          if (q) {
+                            const hay = `${c.name || ''} ${c.slug || ''} ${c.client_code || ''} ${c.industry_type || ''}`.toLowerCase();
+                            if (!hay.includes(q)) return false;
+                          }
+                          if (clientIndustryFilter !== 'all' && (c.industry_type || 'General') !== clientIndustryFilter) return false;
+                          const isActive = c.is_active !== false && c.status !== 'suspended';
+                          if (clientStatusFilter === 'active' && !isActive) return false;
+                          if (clientStatusFilter === 'suspended' && isActive) return false;
+                          return true;
+                        })}
+                      columns={[
+                        {
+                          title: 'Organization',
+                          dataIndex: 'name',
+                          render: (name, rec) => (
+                            <div>
+                              <Text strong>{name}</Text>
+                              <div style={{ fontSize: 12, color: 'var(--neu-muted)' }}>
+                                {rec.client_code} · {rec.industry_type || 'General'}
+                              </div>
+                            </div>
+                          ),
+                        },
+                        { title: 'Users', dataIndex: 'user_count' },
+                        { title: 'Contacts', dataIndex: 'contact_count' },
+                        { title: 'PDFs', dataIndex: 'generated_pdf_count' },
+                        {
+                          title: 'Active',
+                          dataIndex: 'status',
+                          sorter: false,
+                          render: (s, rec) => (
+                            <Switch
+                              size="small"
+                              aria-label={`Toggle client ${rec.name} active`}
+                              checked={s === 'active'}
+                              onChange={(checked) => handleToggleStatus(rec, checked)}
+                            />
+                          ),
+                        },
+                        {
+                          title: 'Actions',
+                          render: (_, rec) => (
+                            <Dropdown
+                              menu={{
+                                items: [
+                                  {
+                                    key: 'edit',
+                                    icon: <EditOutlined />,
+                                    label: 'Edit Organization',
+                                    onClick: () => {
+                                      const storedIndustry = rec.industry_type || '';
+                                      const isCustom = isCustomIndustry(storedIndustry);
+                                      setEditIndustryCustom(isCustom);
+                                      setEditingClient(rec);
+                                      editForm.setFieldsValue({
+                                        name: rec.name || '',
+                                        industryType: isCustom ? 'Other (Custom)' : storedIndustry,
+                                        industryTypeCustom: isCustom ? storedIndustry : '',
+                                        contactEmail: rec.contact_email || '',
+                                        contactPhone: rec.contact_phone || '',
+                                      });
+                                    },
+                                  },
+                                  {
+                                    key: 'modules',
+                                    icon: <AppstoreOutlined />,
+                                    label: 'Enable / Disable Modules',
+                                    onClick: () => {
+                                      setModulesClient(rec);
+                                      setSelectedModules(rec.enabled_modules || []);
+                                    },
+                                  },
+                                  {
+                                    key: 'admin',
+                                    icon: <UserAddOutlined />,
+                                    label: 'Assign Client Admin',
+                                    onClick: () => setAssignAdminClient(rec),
+                                  },
+                                  {
+                                    key: 'client-admin-access',
+                                    icon: <SafetyCertificateOutlined />,
+                                    label: 'Client Admin Access',
+                                    onClick: () => openClientAdminAccessModal(rec),
+                                  },
+                                  {
+                                    key: 'dynamic-fields',
+                                    icon: <FormOutlined />,
+                                    label: <Link href={`/dynamic-fields?clientId=${rec.id}`}>Dynamic Fields</Link>,
+                                  },
+                                  {
+                                    key: 'limits',
+                                    label: 'Usage Quotas',
+                                    onClick: () => {
+                                      setLimitsModalClient(rec);
+                                      limitsForm.setFieldsValue({
+                                        maxUsers: rec.max_users ?? 15,
+                                        maxDevicesPerUser: rec.max_devices_per_user ?? 3,
+                                        maxWhatsappAccounts: rec.max_whatsapp_accounts ?? 2,
+                                        maxMonthlyMessages: rec.max_monthly_messages ?? 10000,
+                                        maxMonthlyPdfs: rec.max_monthly_pdfs ?? 5000,
+                                        maxStorageMb: rec.max_storage_mb ?? 2048,
+                                      });
+                                    },
+                                  },
+                                ],
+                              }}
+                            >
+                              <Button size="small" aria-label={`Manage ${rec.name}`}>
+                                Manage ▾
+                              </Button>
+                            </Dropdown>
+                          ),
+                        },
+                      ]}
+                    />
+                  </Space>
+                ),
+              },
+              {
+                key: 'releases',
+                label: `Release Notes (${releases.length})`,
+                children: (
+                  <Space direction="vertical" size={12} style={{ width: '100%' }}>
+                    <Space wrap size={8}>
+                      <Input
+                        allowClear
+                        prefix={<SearchOutlined />}
+                        placeholder="Search version, title, or module..."
+                        value={releaseSearch}
+                        onChange={(e) => setReleaseSearch(e.target.value)}
+                        style={{ width: 260 }}
+                      />
+                      <Select
+                        value={releaseModuleFilter}
+                        onChange={setReleaseModuleFilter}
+                        style={{ width: 185 }}
+                        options={[
+                          { label: 'All Modules', value: 'all' },
+                          ...Array.from(new Set(releases.map((r) => r.module_key).filter(Boolean))).map((m) => ({
+                            label: MODULE_LABELS[m] || m.replace(/_/g, ' ').toUpperCase(),
+                            value: m,
+                          })),
+                        ]}
+                      />
+                      <Select
+                        value={releaseStatusFilter}
+                        onChange={setReleaseStatusFilter}
+                        style={{ width: 165 }}
+                        options={[
+                          { label: 'All Statuses', value: 'all' },
+                          { label: 'Published', value: 'published' },
+                          { label: 'Draft', value: 'draft' },
+                          { label: 'Unpublished', value: 'unpublished' },
+                        ]}
+                      />
+                    </Space>
+                      <AppTable
+                        tableId="superadmin-releases"
+                        size="small"
+                        rowKey="id"
+                        pagination={{ pageSize: 10, showSizeChanger: true, pageSizeOptions: ['10', '25', '50', '100'] }}
+                        dataSource={releases.filter((r) => {
+                          const q = releaseSearch.trim().toLowerCase();
+                          if (q) {
+                            const hay = `${r.version || ''} ${r.title || ''} ${r.module_key || ''}`.toLowerCase();
+                            if (!hay.includes(q)) return false;
+                          }
+                          if (releaseModuleFilter !== 'all' && r.module_key !== releaseModuleFilter) return false;
+                          if (releaseStatusFilter !== 'all' && String(r.status || 'draft').toLowerCase() !== releaseStatusFilter) return false;
+                          return true;
+                        })}
+                      columns={[
+                        { title: 'Version', dataIndex: 'version', render: (v) => <Tag color="purple">v{v}</Tag> },
+                        { title: 'Title', dataIndex: 'title' },
+                        { title: 'Module', dataIndex: 'module_key', render: (m) => m || 'All' },
+                        {
+                          title: 'Targets',
+                          dataIndex: 'targets',
+                          render: (ts) => (ts || []).map((t, idx) => <Tag key={idx}>{t.targetType}</Tag>),
+                        },
+                        { title: 'Views', dataIndex: 'view_count' },
+                        {
+                          title: 'Published',
+                          dataIndex: 'status',
+                          sorter: false,
+                          render: (s, rec) => (
+                            <Space>
+                              <Switch
+                                size="small"
+                                aria-label={`Toggle release v${rec.version} published`}
+                                checked={s === 'published'}
+                                onChange={() => toggleReleaseStatus(rec)}
+                              />
+                              <Button
+                                size="small"
+                                icon={<EditOutlined />}
+                                aria-label={`Edit release v${rec.version}`}
+                                onClick={() => openEditReleaseModal(rec)}
+                              />
+                              <Button
+                                size="small"
+                                icon={<EyeOutlined />}
+                                aria-label={`Preview release v${rec.version}`}
+                                onClick={() => setPreviewRelease(rec)}
+                              />
+                            </Space>
+                          ),
+                        },
+                      ]}
+                    />
+                  </Space>
+                ),
+              },
+            ]}
+          />
+        </Card>
+      </Space>
+
+      {/* Create Client */}
+      <Modal
+        open={clientModalOpen}
+        width={680}
+        confirmLoading={submitting}
+        onCancel={() => {
+          setClientModalOpen(false);
+          setSlugTouched(false);
+          setShopSlugPreview('');
+          setCreateIndustryCustom(false);
+          setModalError(null);
+        }}
+        onOk={() => clientForm.submit()}
+        okText="Create Shop"
+        title="Create Shop (1-Step Provisioning)"
+      >
+        {modalError && <Alert type="error" showIcon message={modalError} style={{ marginBottom: 12 }} />}
+        <Form
+          form={clientForm}
+          layout="vertical"
+          onFinish={handleCreateClient}
+          onValuesChange={(changed) => {
+            if ('code' in changed) {
+              setShopSlugPreview(String(changed.code || '').toLowerCase());
+            } else if ('name' in changed && !slugTouched) {
+              const autoSlug = String(changed.name || '')
+                .toLowerCase()
+                .replace(/[^a-z0-9]+/g, '')
+                .slice(0, 40);
+              setShopSlugPreview(autoSlug);
+              setTimeout(() => {
+                clientForm.setFieldsValue({ code: autoSlug });
+              }, 0);
+            }
+          }}
+          initialValues={{
+            industry: 'Businesses',
+            maxUsers: 15,
+            maxMonthlyMessages: 10000,
+            maxMonthlyPdfs: 5000,
+            enabledModules: PLATFORM_MODULES.map((m) => m.key),
+          }}
+        >
+          <Row gutter={12}>
+            <Col xs={24} sm={12}>
+              <Form.Item label="Shop Name" name="name" rules={[{ required: true, whitespace: true, message: 'Enter shop name' }]}>
+                <Input placeholder="e.g. Royal Celebrations" />
+              </Form.Item>
+            </Col>
+            <Col xs={24} sm={12}>
+              <Form.Item
+                label="Shop Slug (subdomain)"
+                name="code"
+                rules={[
+                  { required: true, message: 'Enter a unique shop slug' },
+                  { pattern: /^[a-z0-9][a-z0-9-]{2,40}$/, message: '3–41 lowercase letters, numbers, or hyphens' },
+                ]}
+              >
+                <Input
+                  placeholder="e.g. royalcelebrations"
+                  onChange={() => setSlugTouched(true)}
+                />
+              </Form.Item>
+            </Col>
+          </Row>
+
+          {shopSlugPreview && (
+            <div className="inset" style={{ marginBottom: 14, padding: '8px 12px', fontSize: 12.5 }}>
+              <div>
+                <Text type="secondary">Subdomain URL: </Text>
+                <Text strong>{`http://${shopSlugPreview}.localhost:3000/login`}</Text>
+              </div>
+              <div>
+                <Text type="secondary">Backup Link: </Text>
+                <Text code>{`/shop/${shopSlugPreview}`}</Text>
+              </div>
+            </div>
+          )}
+
+          <Row gutter={12}>
+            <Col xs={24} sm={8}>
+              <Form.Item label="Industry" name="industry">
+                <Select
+                  options={INDUSTRY_OPTIONS}
+                  onChange={(val) => setCreateIndustryCustom(val === 'Other (Custom)')}
+                />
+              </Form.Item>
+              {createIndustryCustom && (
+                <Form.Item
+                  name="industryCustom"
+                  rules={[{ required: true, whitespace: true, message: 'Enter custom industry name' }]}
+                  style={{ marginTop: -16 }}
+                >
+                  <Input placeholder="Enter custom industry name" maxLength={100} autoComplete="off" />
+                </Form.Item>
+              )}
+            </Col>
+            <Col xs={24} sm={8}>
+              <Form.Item label="Contact Email" name="contactEmail" rules={[{ type: 'email', message: 'Valid email required' }]}>
+                <Input placeholder="Optional" autoComplete="off" />
+              </Form.Item>
+            </Col>
+            <Col xs={24} sm={8}>
+              <Form.Item label="Contact Phone" name="contactPhone">
+                <Input placeholder="Optional" />
+              </Form.Item>
+            </Col>
+          </Row>
+
+          <Form.Item label="Services to Enable" name="enabledModules">
+            <Checkbox.Group style={{ width: '100%' }}>
+              <Row gutter={[8, 6]}>
+                {PLATFORM_MODULES.map((m) => (
+                  <Col xs={12} sm={8} key={m.key}>
+                    <Checkbox value={m.key}>{m.label}</Checkbox>
+                  </Col>
+                ))}
+              </Row>
+            </Checkbox.Group>
+          </Form.Item>
+
+          <Row gutter={10}>
+            <Col xs={24} sm={8}>
+              <Form.Item label="Client Admin Name" name="adminFullName">
+                <Input placeholder="e.g. Aarav Mehta" />
+              </Form.Item>
+            </Col>
+            <Col xs={24} sm={8}>
+              <Form.Item label="Client Admin Email" name="adminEmail" rules={[{ type: 'email', message: 'Valid email required' }]}>
+                <Input placeholder="owner@shop.com" autoComplete="new-password" />
+              </Form.Item>
+            </Col>
+            <Col xs={24} sm={8}>
+              <Form.Item label="Password" name="adminPassword" rules={[{ min: 6, message: 'Min 6 characters' }]}>
+                <Input.Password placeholder="Auto-generated if blank" autoComplete="new-password" />
+              </Form.Item>
+            </Col>
+          </Row>
+        </Form>
+      </Modal>
+
+      {/* Welcome Kit Modal */}
+      <Modal
+        open={Boolean(welcomeKit)}
+        width={560}
+        onCancel={() => setWelcomeKit(null)}
+        title={welcomeKit ? `Shop Ready — ${welcomeKit.name}` : 'Welcome Kit'}
+        footer={[
+          <Button
+            key="copy"
+            type="primary"
+            icon={kitCopied ? <CheckOutlined /> : <CopyOutlined />}
+            onClick={() => {
+              if (!welcomeKit) return;
+              const lines = [
+                `Welcome to ${welcomeKit.name}!`,
+                `Shop URL: ${welcomeKit.shopUrls?.subdomainUrl || ''}`,
+                `Backup Login URL: ${welcomeKit.shopUrls?.pathUrl || ''}`,
+                `Workspace Slug: ${welcomeKit.client_code}`,
+                ...(welcomeKit.initialAdmin
+                  ? [
+                      `Admin Email: ${welcomeKit.initialAdmin.email}`,
+                      `Password: ${welcomeKit.initialAdmin.temporaryPassword}`,
+                    ]
+                  : []),
+              ];
+              navigator.clipboard?.writeText(lines.join('\n')).then(() => setKitCopied(true)).catch(() => {});
+            }}
+          >
+            {kitCopied ? 'Copied!' : 'Copy Welcome Kit'}
+          </Button>,
+          <Button key="close" onClick={() => setWelcomeKit(null)}>
+            Done
+          </Button>,
+        ]}
+      >
+        {welcomeKit && (
+          <Space direction="vertical" size={12} style={{ width: '100%' }}>
+            <Alert type="success" showIcon message="Workspace provisioned and ready for your client." />
+            <div className="inset" style={{ padding: '12px 14px' }}>
+              <Space direction="vertical" size={6} style={{ width: '100%' }}>
+                <div><Text type="secondary">Subdomain URL: </Text><Text strong copyable>{welcomeKit.shopUrls?.subdomainUrl}</Text></div>
+                <div><Text type="secondary">Backup URL: </Text><Text code copyable>{welcomeKit.shopUrls?.pathUrl}</Text></div>
+                <div><Text type="secondary">Workspace Slug: </Text><Text code>{welcomeKit.client_code}</Text></div>
+                {welcomeKit.initialAdmin && (
+                  <>
+                    <div><Text type="secondary">Admin Email: </Text><Text strong copyable>{welcomeKit.initialAdmin.email}</Text></div>
+                    <div><Text type="secondary">Password: </Text><Text code copyable>{welcomeKit.initialAdmin.temporaryPassword}</Text></div>
+                  </>
+                )}
+              </Space>
+            </div>
+          </Space>
+        )}
+      </Modal>
+
+      {/* Edit Client */}
+      <Modal
+        open={Boolean(editingClient)}
+        confirmLoading={submitting}
+        onCancel={() => {
+          setEditingClient(null);
+          setEditIndustryCustom(false);
+          setModalError(null);
+        }}
+        onOk={() => editForm.submit()}
+        title="Edit Client Details"
+      >
+        {modalError && <Alert type="error" showIcon message={modalError} style={{ marginBottom: 12 }} />}
+        <Form form={editForm} layout="vertical" onFinish={handleEditClient}>
+          <Form.Item label="Organization Name" name="name" rules={[{ required: true, whitespace: true, message: 'Organization name required' }]}><Input /></Form.Item>
+          <Form.Item label="Industry" name="industryType">
+            <Select
+              options={INDUSTRY_OPTIONS}
+              onChange={(val) => setEditIndustryCustom(val === 'Other (Custom)')}
+            />
+          </Form.Item>
+          {editIndustryCustom && (
+            <Form.Item
+              name="industryTypeCustom"
+              rules={[{ required: true, whitespace: true, message: 'Enter custom industry name' }]}
+              style={{ marginTop: -16 }}
+            >
+              <Input placeholder="Enter custom industry name" maxLength={100} autoComplete="off" />
+            </Form.Item>
+          )}
+          <Form.Item label="Contact Email" name="contactEmail" rules={[{ type: 'email', message: 'Valid email required' }]}><Input /></Form.Item>
+          <Form.Item label="Contact Phone" name="contactPhone"><Input /></Form.Item>
+        </Form>
+      </Modal>
+
+      {/* Toggle Modules */}
+      <Modal
+        open={Boolean(modulesClient)}
+        confirmLoading={submitting}
+        onCancel={() => {
+          setModulesClient(null);
+          setModalError(null);
+        }}
+        onOk={handleSaveModules}
+        title={modulesClient ? `Enabled Modules: ${modulesClient.name}` : 'Modules'}
+      >
+        {modalError && <Alert type="error" showIcon message={modalError} style={{ marginBottom: 12 }} />}
+        <Checkbox.Group
+          style={{ display: 'flex', flexDirection: 'column', gap: 8 }}
+          value={selectedModules}
+          onChange={(vals) => setSelectedModules(vals)}
+        >
+          {PLATFORM_MODULES.map((m) => (
+            <Checkbox key={m.key} value={m.key}>
+              {m.label} (<Text code>{m.key}</Text>)
+            </Checkbox>
+          ))}
+        </Checkbox.Group>
+      </Modal>
+
+      {/* Assign Client Admin */}
+      <Modal
+        open={Boolean(assignAdminClient)}
+        confirmLoading={submitting}
+        onCancel={() => {
+          setAssignAdminClient(null);
+          setModalError(null);
+          assignForm.resetFields();
+        }}
+        onOk={() => assignForm.submit()}
+        title={assignAdminClient ? `Assign Client Admin: ${assignAdminClient.name}` : 'Assign Admin'}
+      >
+        {modalError && <Alert type="error" showIcon message={modalError} style={{ marginBottom: 12 }} />}
+        <Form form={assignForm} layout="vertical" onFinish={handleAssignAdmin}>
+          <Form.Item label="Full Name" name="fullName" rules={[{ required: true, whitespace: true }]}><Input /></Form.Item>
+          <Form.Item label="Email" name="email" rules={[{ required: true, type: 'email' }]}><Input /></Form.Item>
+          <Form.Item label="Password" name="password" rules={[{ required: true, min: 6 }]}><Input.Password /></Form.Item>
+        </Form>
+      </Modal>
+
+      {/* Edit Quotas */}
+      <Modal
+        open={Boolean(limitsModalClient)}
+        confirmLoading={submitting}
+        onCancel={() => {
+          setLimitsModalClient(null);
+          setModalError(null);
+        }}
+        onOk={() => limitsForm.submit()}
+        title={limitsModalClient ? `Edit Quotas: ${limitsModalClient.name}` : 'Edit Quotas'}
+      >
+        {modalError && <Alert type="error" showIcon message={modalError} style={{ marginBottom: 12 }} />}
+        <Form form={limitsForm} layout="vertical" onFinish={handleSaveLimits}>
+          <Row gutter={12}>
+            <Col span={12}><Form.Item label="Max Users" name="maxUsers" rules={[{ required: true }]}><InputNumber min={1} style={{ width: '100%' }} /></Form.Item></Col>
+            <Col span={12}><Form.Item label="Max Devices / User" name="maxDevicesPerUser" rules={[{ required: true }]}><InputNumber min={1} style={{ width: '100%' }} /></Form.Item></Col>
+            <Col span={12}><Form.Item label="Max WhatsApp Accounts" name="maxWhatsappAccounts" rules={[{ required: true }]}><InputNumber min={0} style={{ width: '100%' }} /></Form.Item></Col>
+            <Col span={12}><Form.Item label="Max Monthly Messages" name="maxMonthlyMessages" rules={[{ required: true }]}><InputNumber min={0} style={{ width: '100%' }} /></Form.Item></Col>
+            <Col span={12}><Form.Item label="Max Monthly PDFs" name="maxMonthlyPdfs" rules={[{ required: true }]}><InputNumber min={0} style={{ width: '100%' }} /></Form.Item></Col>
+            <Col span={12}><Form.Item label="Max Storage (MB)" name="maxStorageMb" rules={[{ required: true }]}><InputNumber min={10} style={{ width: '100%' }} /></Form.Item></Col>
+          </Row>
+        </Form>
+      </Modal>
+
+      {/* Publish / Edit Release */}
+      <Modal
+        open={releaseModalOpen}
+        confirmLoading={submitting}
+        onCancel={() => {
+          setReleaseModalOpen(false);
+          setEditingRelease(null);
+          setModalError(null);
+        }}
+        onOk={() => releaseForm.submit()}
+        title={editingRelease ? `Edit Release — v${editingRelease.version}` : "Create What's New Release"}
+      >
+        {modalError && <Alert type="error" showIcon message={modalError} style={{ marginBottom: 12 }} />}
+        <Form form={releaseForm} layout="vertical" onFinish={handleSaveRelease} initialValues={{ targetType: 'all_clients', status: 'published' }}>
+          <Row gutter={10}>
+            <Col span={8}><Form.Item label="Semantic Version" name="version" rules={[{ required: true }]}><Input placeholder="e.g. 1.4.0" /></Form.Item></Col>
+            <Col span={8}>
+              <Form.Item label="Status" name="status">
+                <Select options={[
+                  { value: 'published', label: 'Publish Now' },
+                  { value: 'draft', label: 'Save as Draft' },
+                ]} />
+              </Form.Item>
+            </Col>
+            <Col span={8}>
+              <Form.Item label="Related Module" name="moduleKey">
+                <Select allowClear showSearch optionFilterProp="label" options={PLATFORM_MODULES.map((m) => ({ value: m.key, label: m.label }))} />
+              </Form.Item>
+            </Col>
+          </Row>
+          <Form.Item label="Title" name="title" rules={[{ required: true }]}><Input /></Form.Item>
+          <Form.Item label="Target Audience" name="targetType">
+            <Select
+              onChange={(v) => setReleaseTargetType(v)}
+              options={[
+                { value: 'all_clients', label: 'All Clients' },
+                { value: 'client', label: 'Specific Clients' },
+                { value: 'role', label: 'Specific Role' },
+              ]}
+            />
+          </Form.Item>
+          {releaseTargetType === 'client' && (
+            <Form.Item label="Select Clients" name="targetClientIds" rules={[{ required: true }]}>
+              <Select mode="multiple" showSearch optionFilterProp="label" options={clients.map((c) => ({ value: Number(c.id), label: c.name }))} />
+            </Form.Item>
+          )}
+          {releaseTargetType === 'role' && (
+            <Form.Item label="Select Roles" name="targetRoleNames" rules={[{ required: true }]}>
+              <Select mode="multiple" options={CLIENT_ROLE_OPTIONS} />
+            </Form.Item>
+          )}
+          <Form.Item label="Highlights (one bullet per line)" name="notesMarkdown" rules={[{ required: true }]}>
+            <Input.TextArea rows={3} />
+          </Form.Item>
+        </Form>
+      </Modal>
+
+      <Modal
+        open={Boolean(adminAccessClient)}
+        width={760}
+        confirmLoading={submitting}
+        onCancel={() => setAdminAccessClient(null)}
+        onOk={handleSaveClientAdminAccess}
+        okButtonProps={{ disabled: !selectedAdminUserId || adminAccessLoading }}
+        okText="Save Access"
+        title={adminAccessClient ? `Client Admin Access — ${adminAccessClient.name}` : 'Client Admin Access'}
+      >
+        <Space direction="vertical" size={14} style={{ width: '100%' }}>
+          {modalError && <Alert type="error" showIcon message={modalError} />}
+          {adminAccessLoading ? (
+            <div style={{ padding: 24, textAlign: 'center' }}>Loading Client Admin permissions...</div>
+          ) : adminAccessUsers.length === 0 ? (
+            <Alert
+              type="warning"
+              showIcon
+              message="No Client Admin assigned"
+              description="Assign a Client Admin to this organization first before restricting their page or action permissions."
+            />
+          ) : (
+            <>
+              <div
+                className="inset"
+                style={{
+                  padding: '12px 16px',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  flexWrap: 'wrap',
+                  gap: 12,
+                }}
+              >
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+                  {adminAccessUsers.length > 1 ? (
+                    <Select
+                      style={{ minWidth: 260 }}
+                      value={selectedAdminUserId}
+                      onChange={(uid) => {
+                        setSelectedAdminUserId(uid);
+                        loadAdminAccessOverrides(adminAccessClient.id, uid);
+                      }}
+                      options={adminAccessUsers.map((a) => ({
+                        value: Number(a.id),
+                        label: `${a.full_name} (${a.email})`,
+                      }))}
+                    />
+                  ) : (
+                    <>
+                      <Text strong style={{ fontSize: 14 }}>{adminAccessUsers[0].full_name}</Text>
+                      <Text type="secondary" style={{ fontSize: 12.5 }}>{adminAccessUsers[0].email}</Text>
+                    </>
+                  )}
+                </div>
+                <Space size={8} wrap>
+                  <Tag color={adminDeniedCodes.length === 0 ? 'green' : 'orange'} style={{ margin: 0 }}>
+                    {adminDeniedCodes.length === 0
+                      ? 'Full Access'
+                      : `${adminDeniedCodes.length} restricted`}
+                  </Tag>
+                  {adminDeniedCodes.length > 0 && (
+                    <Button size="small" onClick={() => setAdminDeniedCodes([])}>
+                      Reset All
+                    </Button>
+                  )}
+                </Space>
+              </div>
+
+              <Text type="secondary" style={{ fontSize: 12.5 }}>
+                Toggle off any page or action to restrict this Client Admin without disabling the module for their organization.
+              </Text>
+
+              <Row gutter={[16, 16]}>
+                {PERMISSION_GROUPS.filter((g) => (adminAccessClient?.enabled_modules || []).includes(g.module)).map((group) => {
+                  const groupCodes = group.items.map((i) => i.code);
+                  const deniedInGroup = groupCodes.filter((c) => adminDeniedCodes.includes(c)).length;
+                  const allAllowed = deniedInGroup === 0;
+                  return (
+                    <Col xs={24} sm={12} key={group.module}>
+                      <Card
+                        size="small"
+                        className="neu-card"
+                        variant="borderless"
+                        style={{ height: '100%' }}
+                        title={
+                          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                            <Space size={6}>
+                              <Text strong style={{ fontSize: 14 }}>{group.title}</Text>
+                              {deniedInGroup > 0 && (
+                                <Tag color="orange" style={{ margin: 0, fontSize: 11 }}>
+                                  {deniedInGroup} denied
+                                </Tag>
+                              )}
+                            </Space>
+                            <Switch
+                              size="small"
+                              checked={allAllowed}
+                              aria-label={`Toggle all ${group.title} permissions`}
+                              onChange={(checked) => {
+                                setAdminDeniedCodes((prev) =>
+                                  checked
+                                    ? prev.filter((c) => !groupCodes.includes(c))
+                                    : Array.from(new Set([...prev, ...groupCodes]))
+                                );
+                              }}
+                            />
+                          </div>
+                        }
+                      >
+                        <Space direction="vertical" size={10} style={{ width: '100%' }}>
+                          {group.items.map((item) => {
+                            const allowed = !adminDeniedCodes.includes(item.code);
+                            return (
+                              <div
+                                key={item.code}
+                                style={{
+                                  display: 'flex',
+                                  alignItems: 'center',
+                                  justifyContent: 'space-between',
+                                  gap: 10,
+                                  opacity: allowed ? 1 : 0.72,
+                                }}
+                              >
+                                <Text
+                                  style={{
+                                    fontSize: 13.5,
+                                    color: allowed ? 'var(--neu-text)' : 'var(--neu-danger)',
+                                    textDecoration: allowed ? 'none' : 'line-through',
+                                  }}
+                                >
+                                  {item.label}
+                                </Text>
+                                <Switch
+                                  size="small"
+                                  checked={allowed}
+                                  aria-label={`${group.title} ${item.label}`}
+                                  onChange={(checked) => {
+                                    setAdminDeniedCodes((prev) =>
+                                      checked ? prev.filter((c) => c !== item.code) : [...prev.filter((c) => c !== item.code), item.code]
+                                    );
+                                  }}
+                                />
+                              </div>
+                            );
+                          })}
+                        </Space>
+                      </Card>
+                    </Col>
+                  );
+                })}
+              </Row>
+            </>
+          )}
+        </Space>
+      </Modal>
+
+      <Modal
+        open={Boolean(previewRelease)}
+        onCancel={() => setPreviewRelease(null)}
+        footer={[<Button key="ok" type="primary" onClick={() => setPreviewRelease(null)}>Close Preview</Button>]}
+        title={previewRelease ? `Release Preview — v${previewRelease.version}` : 'Release Preview'}
+      >
+        {previewRelease && (
+          <div className="inset">
+            <Space style={{ marginBottom: 8 }}>
+              <Tag color="purple">v{previewRelease.version}</Tag>
+              <Tag color={previewRelease.status === 'published' ? 'green' : 'gold'}>{String(previewRelease.status).toUpperCase()}</Tag>
+              <Text type="secondary">{String(previewRelease.release_date || '').slice(0, 10)}</Text>
+            </Space>
+            <Title level={5} style={{ margin: '0 0 8px 0' }}>{previewRelease.title}</Title>
+            {(Array.isArray(previewRelease.highlights) && previewRelease.highlights.length > 0
+              ? previewRelease.highlights
+              : [previewRelease.notes_markdown]
+            ).map((h, i) => (
+              <div key={i} style={{ padding: '2px 0' }}>• {h}</div>
+            ))}
+          </div>
+        )}
+      </Modal>    </AppShell>
+  );
+}

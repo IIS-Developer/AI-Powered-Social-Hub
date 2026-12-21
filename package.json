@@ -1,0 +1,26 @@
+{
+  "name": "ai-powered-social-hub",
+  "version": "0.1.0",
+  "private": true,
+  "description": "AI Powered Social Hub - Multi-tenant SaaS for WhatsApp messaging and personalized PDF template generation",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev": "concurrently -n api,worker,web -c blue,yellow,magenta \"npm run dev --workspace=apps/api\" \"npm run worker:dev --workspace=apps/api\" \"npm run dev --workspace=apps/web\"",
+    "worker": "npm run worker --workspace=apps/api",
+    "dev:api": "npm run dev --workspace=apps/api",
+    "dev:web": "npm run dev --workspace=apps/web",
+    "build": "npm run build --workspace=apps/web",
+    "db:migrate": "npm run db:migrate --workspace=apps/api",
+    "db:seed": "npm run db:seed --workspace=apps/api",
+    "db:verify": "npm run db:verify --workspace=apps/api",
+    "test:font": "npm run test:font --workspace=apps/api",
+    "lint": "npm run lint --workspace=apps/web",
+    "test": "npm run test --workspace=apps/api"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2"
+  }
+}

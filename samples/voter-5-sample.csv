@@ -1,0 +1,6 @@
+full_name,mobile_number,email,voter_name,ward_number,booth_number,voting_location
+Rajesh Patel,919876500001,rajesh.demo@example.com,Rajesh Patel,Ward 12,Booth 01,"Model School A, Main Road"
+Neha Desai,919876500002,neha.demo@example.com,Neha Desai,Ward 12,Booth 02,"Community Hall B, Station Road"
+Amit Shah,919876500003,amit.demo@example.com,Amit Shah,Ward 12,Booth 03,"Civic Center Wing C, Park Lane"
+Priya Joshi,919876500004,priya.demo@example.com,Priya Joshi,Ward 12,Booth 04,"Sardar Patel Vidyalaya, Ring Road"
+Kiran Mehta,919876500005,kiran.demo@example.com,Kiran Mehta,Ward 12,Booth 05,"Municipal Library Hall, West Gate"

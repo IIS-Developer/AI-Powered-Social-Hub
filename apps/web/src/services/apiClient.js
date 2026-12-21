@@ -1,0 +1,631 @@
+import { getCurrentShopSlug } from '../lib/domain';
+
+function getApiBaseUrl() {
+  const configured =
+    process.env.NEXT_PUBLIC_API_BASE_URL || 'http://localhost:4000/api/v1';
+  if (typeof window !== 'undefined') {
+    try {
+      const u = new URL(configured);
+      if (
+        (window.location.hostname === '127.0.0.1' && u.hostname === 'localhost') ||
+        (window.location.hostname === 'localhost' && u.hostname === '127.0.0.1')
+      ) {
+        u.hostname = window.location.hostname;
+        return u.toString().replace(/\/$/, '');
+      }
+    } catch {
+      // fallback to configured
+    }
+  }
+  return configured;
+}
+
+export const SWAGGER_URL =
+  process.env.NEXT_PUBLIC_SWAGGER_URL || 'http://localhost:4000/api-docs';
+
+/**
+ * Browser sessions persist via HTTP-only cookies managed by Express;
+ * in-memory tokens remain as optional Bearer fallback.
+ */
+let sessionTokens = {
+  accessToken: null,
+  refreshToken: null,
+};
+
+let activeClientHeaderId = null;
+let activeUserScope = 'anon';
+let authPortalOverride = null;
+
+const GET_CACHE_TTL_MS = 15_000;
+const STALE_TTL_MS = 10 * 60 * 1000;
+const getCache = new Map();
+const inflightGets = new Map();
+const lastGoodStore = new Map();
+let staleActive = false;
+const staleListeners = new Set();
+
+function notifyStaleListeners() {
+  for (const cb of staleListeners) {
+    try {
+      cb(staleActive);
+    } catch {
+      // ignore listener errors
+    }
+  }
+}
+
+export function getStaleWhileErrorActive() {
+  return staleActive;
+}
+
+export function subscribeStaleState(cb) {
+  if (typeof cb !== 'function') return () => {};
+  staleListeners.add(cb);
+  return () => staleListeners.delete(cb);
+}
+
+export function setAuthPortal(portal) {
+  authPortalOverride = portal === 'admin' || portal === 'client' ? portal : null;
+}
+
+export function setActiveUserScope(userId) {
+  const nextScope = userId ? String(userId) : 'anon';
+  if (nextScope !== activeUserScope) {
+    lastGoodStore.clear();
+    staleActive = false;
+    notifyStaleListeners();
+  }
+  activeUserScope = nextScope;
+}
+
+export function getAuthPortal() {
+  if (authPortalOverride) return authPortalOverride;
+  if (typeof window === 'undefined') return null;
+  const pathname = window.location.pathname || '';
+  if (pathname === '/admin/login' || pathname.startsWith('/super-admin') || pathname.startsWith('/database-design')) {
+    return 'admin';
+  }
+  if (pathname === '/login' || pathname.startsWith('/shop/')) {
+    return 'client';
+  }
+  return null;
+}
+
+export function invalidateApiCache() {
+  getCache.clear();
+  inflightGets.clear();
+}
+
+export function clearGetCache(pathPrefix = null) {
+  if (!pathPrefix) {
+    getCache.clear();
+    inflightGets.clear();
+    return;
+  }
+  for (const key of getCache.keys()) {
+    const idx = key.indexOf(':');
+    const urlPart = idx >= 0 ? key.slice(idx + 1) : key;
+    if (urlPart.startsWith(pathPrefix)) {
+      getCache.delete(key);
+    }
+  }
+}
+
+export function clearStaleStore() {
+  lastGoodStore.clear();
+  if (staleActive) {
+    staleActive = false;
+    notifyStaleListeners();
+  }
+}
+
+export function setTokens(accessToken, refreshToken) {
+  sessionTokens = {
+    accessToken: accessToken || null,
+    refreshToken: refreshToken || null,
+  };
+}
+
+export function clearTokens() {
+  sessionTokens = { accessToken: null, refreshToken: null };
+  activeClientHeaderId = null;
+  activeUserScope = 'anon';
+  invalidateApiCache();
+  clearStaleStore();
+  if (typeof window !== 'undefined') {
+    try {
+      window.sessionStorage.removeItem('sh_active_client_id');
+    } catch {
+      // ignore storage error
+    }
+  }
+}
+
+export function setActiveClientHeaderId(clientId) {
+  const nextId = clientId ? String(clientId) : null;
+  if (nextId !== activeClientHeaderId) {
+    invalidateApiCache();
+    clearStaleStore();
+  }
+  activeClientHeaderId = nextId;
+  if (typeof window !== 'undefined') {
+    try {
+      if (activeClientHeaderId) {
+        window.sessionStorage.setItem('sh_active_client_id', activeClientHeaderId);
+      } else {
+        window.sessionStorage.removeItem('sh_active_client_id');
+      }
+    } catch {
+      // ignore storage error
+    }
+  }
+}
+
+export function getStoredActiveClientId() {
+  if (activeClientHeaderId) return Number(activeClientHeaderId);
+  if (typeof window !== 'undefined') {
+    try {
+      const val = window.sessionStorage.getItem('sh_active_client_id');
+      if (val) {
+        activeClientHeaderId = val;
+        return Number(val);
+      }
+    } catch {
+      // ignore
+    }
+  }
+  return null;
+}
+
+export function getAccessToken() {
+  return sessionTokens.accessToken;
+}
+
+export function newIdempotencyKey() {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID();
+  }
+  return `idem_${Date.now()}_${Math.random().toString(36).slice(2, 12)}`;
+}
+
+/**
+ * Attempts a token refresh using the HTTP-only session cookie (or an
+ * in-memory refresh token). Returns true when fresh tokens were stored.
+ * Only clears tokens on a definite 401/403 rejection from /auth/refresh,
+ * never on transient network or 5xx errors.
+ */
+export async function refreshSessionTokens() {
+  return tryRefreshToken();
+}
+
+let refreshPromise = null;
+let sessionExpiredHandler = null;
+
+export function setSessionExpiredHandler(handler) {
+  sessionExpiredHandler = typeof handler === 'function' ? handler : null;
+}
+
+async function tryRefreshToken() {
+  if (refreshPromise) return refreshPromise;
+
+  refreshPromise = (async () => {
+    try {
+      const portal = getAuthPortal();
+      const headers = { 'Content-Type': 'application/json' };
+      if (portal) headers['x-auth-portal'] = portal;
+      const body = {};
+      if (sessionTokens.refreshToken) body.refreshToken = sessionTokens.refreshToken;
+      if (portal) body.portal = portal;
+
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 15_000);
+      let res;
+      try {
+        res = await fetch(`${getApiBaseUrl()}/auth/refresh`, {
+          method: 'POST',
+          credentials: 'include',
+          headers,
+          body: JSON.stringify(body),
+          signal: controller.signal,
+        });
+      } finally {
+        clearTimeout(timer);
+      }
+
+      if (res.status === 401) {
+        clearTokens();
+        return false;
+      }
+      if (!res.ok) {
+        // 5xx / transient error: do not clear tokens
+        return false;
+      }
+      const json = await res.json().catch(() => null);
+      if (!json?.success) {
+        clearTokens();
+        return false;
+      }
+      setTokens(json.data.accessToken, json.data.refreshToken);
+      return true;
+    } catch {
+      // Network/abort error: do not wipe local session tokens
+      return false;
+    } finally {
+      refreshPromise = null;
+    }
+  })();
+
+  return refreshPromise;
+}
+
+function buildAuthHeaders(auth, includeJsonContentType = true, clientIdOverride = null, extraHeaders = null) {
+  const headers = {};
+  if (includeJsonContentType) {
+    headers['Content-Type'] = 'application/json';
+  }
+  const portal = getAuthPortal();
+  if (portal) {
+    headers['x-auth-portal'] = portal;
+  }
+  const shopSlug = getCurrentShopSlug();
+  if (shopSlug) {
+    headers['x-shop-slug'] = shopSlug;
+  }
+  if (auth && sessionTokens.accessToken) {
+    headers.Authorization = `Bearer ${sessionTokens.accessToken}`;
+  }
+  const clientHeader =
+    clientIdOverride === false ? null : (clientIdOverride || activeClientHeaderId || getStoredActiveClientId());
+  if (auth && clientHeader) {
+    headers['x-client-id'] = String(clientHeader);
+  }
+  if (extraHeaders && typeof extraHeaders === 'object') {
+    Object.assign(headers, extraHeaders);
+  }
+  return headers;
+}
+
+function parseRetryAfterSeconds(headerValue) {
+  if (!headerValue) return null;
+  const trimmed = String(headerValue).trim();
+  const asNum = Number(trimmed);
+  if (Number.isFinite(asNum) && asNum >= 0) {
+    return Math.ceil(asNum);
+  }
+  const parsedDate = Date.parse(trimmed);
+  if (Number.isFinite(parsedDate)) {
+    return Math.max(1, Math.ceil((parsedDate - Date.now()) / 1000));
+  }
+  return null;
+}
+
+function makeApiError(message, { code = 'API_ERROR', status = 500, requestId = null, retryAfterSeconds = null, details = null } = {}) {
+  const err = new Error(message);
+  err.code = code;
+  err.status = status;
+  err.requestId = requestId;
+  err.retryAfterSeconds = retryAfterSeconds;
+  err.details = details;
+  return err;
+}
+
+async function fetchWithTimeout(url, init, timeoutMs, externalSignal) {
+  const controller = new AbortController();
+  let timedOut = false;
+
+  const onExternalAbort = () => controller.abort();
+  if (externalSignal) {
+    if (externalSignal.aborted) {
+      controller.abort();
+    } else {
+      externalSignal.addEventListener('abort', onExternalAbort, { once: true });
+    }
+  }
+
+  const timer = setTimeout(() => {
+    timedOut = true;
+    controller.abort();
+  }, timeoutMs);
+
+  try {
+    return await fetch(url, { credentials: 'include', ...init, signal: controller.signal });
+  } catch (err) {
+    if (timedOut) {
+      throw makeApiError('Request timed out. Please try again.', {
+        code: 'TIMEOUT',
+        status: 504,
+      });
+    }
+    if (externalSignal?.aborted || err?.name === 'AbortError') {
+      throw err;
+    }
+    throw makeApiError('Unable to reach the server. Please check your connection and try again.', {
+      code: 'OFFLINE',
+      status: 0,
+    });
+  } finally {
+    clearTimeout(timer);
+    if (externalSignal) {
+      externalSignal.removeEventListener('abort', onExternalAbort);
+    }
+  }
+}
+
+async function fetchWithRefresh(url, initFactory, auth, { timeoutMs = 15_000, signal = null } = {}) {
+  let res = await fetchWithTimeout(url, initFactory(), timeoutMs, signal);
+
+  if (res.status === 401 && auth) {
+    const refreshed = await tryRefreshToken();
+    if (refreshed) {
+      res = await fetchWithTimeout(url, initFactory(), timeoutMs, signal);
+    } else if (sessionExpiredHandler) {
+      sessionExpiredHandler();
+    }
+  }
+  return res;
+}
+
+async function safeParseResponse(res) {
+  const requestId = res.headers?.get('x-request-id') || null;
+  const retryAfterSeconds = parseRetryAfterSeconds(res.headers?.get('retry-after'));
+  const contentType = String(res.headers?.get('content-type') || '').toLowerCase();
+
+  let json = null;
+  if (contentType.includes('application/json') || contentType.includes('+json')) {
+    try {
+      json = await res.json();
+    } catch {
+      json = null;
+    }
+  }
+
+  if (!res.ok || !json?.success) {
+    const errCode = json?.error?.code || (res.status >= 500 ? 'INTERNAL_ERROR' : 'API_ERROR');
+    const errMsg =
+      json?.error?.message ||
+      json?.message ||
+      (res.status >= 500 ? 'Something went wrong on our side.' : `Request failed with status ${res.status}`);
+    throw makeApiError(errMsg, {
+      code: errCode,
+      status: res.status,
+      requestId: json?.requestId || requestId,
+      retryAfterSeconds: retryAfterSeconds ?? json?.error?.details?.retryAfterSeconds ?? null,
+      details: json?.error?.details ?? null,
+    });
+  }
+
+  return json;
+}
+
+const RETRY_DELAYS_MS = [1000, 2000, 4000];
+const RETRYABLE_STATUSES = new Set([502, 503, 504]);
+
+function isRetryableGetFailure(err) {
+  if (!err) return false;
+  if (err.code === 'OFFLINE' || err.code === 'TIMEOUT') return true;
+  if (typeof err.status === 'number' && RETRYABLE_STATUSES.has(err.status)) return true;
+  return false;
+}
+
+function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+export async function apiRequest(
+  path,
+  {
+    method = 'GET',
+    body = null,
+    auth = false,
+    fresh = false,
+    clientId = null,
+    timeoutMs = 15_000,
+    signal = null,
+    idempotencyKey = null,
+  } = {}
+) {
+  const upperMethod = String(method || 'GET').toUpperCase();
+  const isGet = upperMethod === 'GET';
+  const isCacheableGet =
+    isGet &&
+    !fresh &&
+    !path.startsWith('/auth/') &&
+    !path.includes('/qr');
+  const clientScope = auth
+    ? String(clientId === false ? 'platform' : (clientId || activeClientHeaderId || getStoredActiveClientId() || 'none'))
+    : 'public';
+  const cacheKey = `${clientScope}:${path}`;
+  const staleKey = `${clientScope}:${activeUserScope}:${path}`;
+
+  if (isCacheableGet && !signal) {
+    const cached = getCache.get(cacheKey);
+    if (cached && Date.now() - cached.ts < GET_CACHE_TTL_MS) {
+      return cached.data;
+    }
+    if (inflightGets.has(cacheKey)) {
+      return inflightGets.get(cacheKey);
+    }
+  }
+
+  const extraHeaders = idempotencyKey ? { 'Idempotency-Key': String(idempotencyKey) } : null;
+
+  const exec = (async () => {
+    let lastErr;
+    const maxAttempts = isGet && !signal ? RETRY_DELAYS_MS.length + 1 : 1;
+
+    for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
+      try {
+        const res = await fetchWithRefresh(
+          `${getApiBaseUrl()}${path}`,
+          () => ({
+            method: upperMethod,
+            headers: buildAuthHeaders(auth, true, clientId, extraHeaders),
+            body: body ? JSON.stringify(body) : undefined,
+            cache: 'no-store',
+          }),
+          auth,
+          { timeoutMs, signal }
+        );
+        const json = await safeParseResponse(res);
+
+        if (isCacheableGet) {
+          getCache.set(cacheKey, { ts: Date.now(), data: json });
+        } else if (!isGet) {
+          invalidateApiCache();
+        }
+
+        if (isGet) {
+          lastGoodStore.set(staleKey, { ts: Date.now(), data: json });
+          if (staleActive) {
+            staleActive = false;
+            notifyStaleListeners();
+          }
+        }
+
+        return json;
+      } catch (err) {
+        lastErr = err;
+        if (err?.name === 'AbortError' && signal?.aborted) {
+          throw err;
+        }
+        if (attempt < maxAttempts - 1 && isRetryableGetFailure(err)) {
+          await sleep(RETRY_DELAYS_MS[attempt]);
+          continue;
+        }
+        break;
+      }
+    }
+
+    if (isGet && isRetryableGetFailure(lastErr)) {
+      const staleEntry = lastGoodStore.get(staleKey);
+      if (staleEntry && Date.now() - staleEntry.ts < STALE_TTL_MS) {
+        if (!staleActive) {
+          staleActive = true;
+          notifyStaleListeners();
+        }
+        return { ...staleEntry.data, stale: true };
+      }
+    }
+
+    throw lastErr;
+  })();
+
+  if (isCacheableGet && !signal) {
+    inflightGets.set(cacheKey, exec);
+    try {
+      return await exec;
+    } finally {
+      inflightGets.delete(cacheKey);
+    }
+  }
+
+  return exec;
+}
+
+export async function apiUpload(
+  path,
+  formData,
+  { auth = true, timeoutMs = 60_000, signal = null, idempotencyKey = null } = {}
+) {
+  const extraHeaders = idempotencyKey ? { 'Idempotency-Key': String(idempotencyKey) } : null;
+  const res = await fetchWithRefresh(
+    `${getApiBaseUrl()}${path}`,
+    () => ({
+      method: 'POST',
+      headers: buildAuthHeaders(auth, false, null, extraHeaders),
+      body: formData,
+      cache: 'no-store',
+    }),
+    auth,
+    { timeoutMs, signal }
+  );
+
+  const json = await safeParseResponse(res);
+  invalidateApiCache();
+  return json;
+}
+
+export async function apiDownloadBlob(
+  path,
+  { method = 'GET', body = null, auth = true, clientId = null, timeoutMs = 120_000, signal = null } = {}
+) {
+  const res = await fetchWithRefresh(
+    `${getApiBaseUrl()}${path}`,
+    () => ({
+      method,
+      headers: buildAuthHeaders(auth, Boolean(body), clientId),
+      body: body ? JSON.stringify(body) : undefined,
+      cache: 'no-store',
+    }),
+    auth,
+    { timeoutMs, signal }
+  );
+
+  const contentType = String(res.headers?.get('content-type') || '').toLowerCase();
+  if (!res.ok || contentType.includes('application/json')) {
+    const requestId = res.headers?.get('x-request-id') || null;
+    const retryAfterSeconds = parseRetryAfterSeconds(res.headers?.get('retry-after'));
+    let parsed = null;
+    try {
+      const text = await res.text();
+      parsed = JSON.parse(text);
+    } catch {
+      parsed = null;
+    }
+    throw makeApiError(
+      parsed?.error?.message || parsed?.message || `Download failed (${res.status})`,
+      {
+        code: parsed?.error?.code || (res.status === 404 ? 'FILE_NOT_AVAILABLE' : 'DOWNLOAD_ERROR'),
+        status: res.status,
+        requestId: parsed?.requestId || requestId,
+        retryAfterSeconds,
+        details: parsed?.error?.details ?? null,
+      }
+    );
+  }
+
+  return res.blob();
+}
+
+// Fire-and-forget client error reporter (max 5/min client-side, never throws, no tokens/PII)
+const clientErrorTimestamps = [];
+
+export function reportClientError({
+  message,
+  name = 'Error',
+  route,
+  requestId = null,
+  componentStack = null,
+  appVersion = '1.4.0',
+} = {}) {
+  try {
+    if (typeof window === 'undefined' || !message) return;
+    const now = Date.now();
+    while (clientErrorTimestamps.length && now - clientErrorTimestamps[0] > 60_000) {
+      clientErrorTimestamps.shift();
+    }
+    if (clientErrorTimestamps.length >= 5) return;
+    clientErrorTimestamps.push(now);
+
+    const safeRoute = String(route || window.location.pathname || '/').split('?')[0].slice(0, 255);
+    const safeMsg = String(message).slice(0, 500);
+    const safeStack = componentStack ? String(componentStack).slice(0, 2000) : undefined;
+
+    fetch(`${getApiBaseUrl()}/client-errors`, {
+      method: 'POST',
+      credentials: 'include',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        name: String(name || 'Error').slice(0, 120),
+        message: safeMsg,
+        route: safeRoute,
+        ...(requestId ? { requestId: String(requestId).slice(0, 64) } : {}),
+        ...(safeStack ? { componentStack: safeStack } : {}),
+        appVersion,
+      }),
+      keepalive: true,
+    }).catch(() => {});
+  } catch {
+    // never throw from error reporter
+  }
+}

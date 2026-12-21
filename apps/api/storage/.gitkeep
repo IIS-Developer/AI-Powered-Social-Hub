@@ -1,0 +1,2 @@
+# Private runtime storage (PDF templates, generated documents, encrypted WhatsApp sessions)
+# Never move this inside any public/static folder.

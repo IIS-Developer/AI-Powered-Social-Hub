@@ -1,0 +1,31 @@
+# Dependencies
+node_modules/
+npm-debug.log*
+
+# Environment & secrets
+.env
+.env.local
+.env.*.local
+apps/api/.env
+apps/web/.env
+
+# Build outputs
+apps/web/.next/
+apps/web/out/
+dist/
+build/
+
+# Private runtime storage (templates, generated PDFs, WhatsApp sessions)
+apps/api/storage/*
+!apps/api/storage/.gitkeep
+
+# OS / IDE
+.DS_Store
+Thumbs.db
+.vscode/
+*.log
+
+# Obsidian local workspace state
+docs/.obsidian/workspace.json
+docs/.obsidian/workspace-mobile.json
+docs/.obsidian/cache/

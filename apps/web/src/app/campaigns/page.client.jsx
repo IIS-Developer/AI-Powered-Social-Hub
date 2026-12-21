@@ -1,0 +1,1356 @@
+'use client';
+
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import Link from 'next/link';
+import {
+  BarChartOutlined,
+  CheckCircleOutlined,
+  DeleteOutlined,
+  DisconnectOutlined,
+  EditOutlined,
+  ExclamationCircleOutlined,
+  EyeOutlined,
+  FileExcelOutlined,
+  LeftOutlined,
+  LinkOutlined,
+  MessageOutlined,
+  PauseCircleOutlined,
+  PlayCircleOutlined,
+  PlusOutlined,
+  QrcodeOutlined,
+  RedoOutlined,
+  ReloadOutlined,
+  RightOutlined,
+  SearchOutlined,
+  SendOutlined,
+  StopOutlined,
+  TeamOutlined,
+} from '@ant-design/icons';
+import {
+  Alert,
+  App as AntdApp,
+  Button,
+  Card,
+  Col,
+  Dropdown,
+  Form,
+  Input,
+  InputNumber,
+  Modal,
+  Popconfirm,
+  Row,
+  Segmented,
+  Select,
+  Space,
+  Spin,
+  Switch,
+  Table,
+  Tabs,
+  Tag,
+  Typography,
+} from 'antd';
+import AppShell from '../../components/AppShell';
+import ModuleDisabledState, { useIsModuleEnabled } from '../../components/ModuleDisabledState';
+import TrackingEyes from '../../components/TrackingEyes';
+import { useAuth } from '../../context/AuthContext';
+import { apiRequest, apiUpload, newIdempotencyKey } from '../../services/apiClient';
+import { useBeforeUnload } from '../../hooks/useBeforeUnload';
+import { useRetryAfterCountdown } from '../../hooks/useRetryAfterCountdown';
+import { socketClient } from '../../services/socketClient';
+import { hasPermission } from '../../lib/permissions';
+import { formatDisplayPhone } from '../../lib/format';
+import { whatsappSenderOptions } from '../../lib/whatsapp';
+import { campaignStatusColor, deliveryStatusColor } from '../../lib/statusColors';
+import { notifyApiError, notifySuccess, notifyWarning } from '../../lib/notify';
+import { resolveErrorInfo } from '../../lib/errorMessages';
+import { PERMISSIONS } from '@social-hub/shared';
+
+import { AppTable, PageHeader, SectionErrorBoundary, StatusTag } from '../../components/shared';
+const { Title, Text, Paragraph } = Typography;
+
+const QUICK_EXCEL_TEMPLATES = [
+  {
+    key: 'birthday',
+    label: '🎂 Birthday Wish',
+    body: 'Happy Birthday {name}! 🎉🎂\nWishing you a year ahead filled with good health, happiness, and success! ✨🥳',
+  },
+  {
+    key: 'event',
+    label: '✨ Event Invite',
+    body: 'Hello {name} 👋\nYou are warmly invited to join us for our special celebration! ✨🎊\nLet us know if you can make it — we would love to see you there! 🙏',
+  },
+  {
+    key: 'festival',
+    label: '🪔 Festival Greeting',
+    body: 'Warm festive wishes to you and your family, {name}! 🪔✨\nMay this celebration bring peace, joy, and prosperity to your home. 🙏💐',
+  },
+  {
+    key: 'reminder',
+    label: '⏰ Friendly Reminder',
+    body: 'Hi {name} 👋\nJust a quick reminder about your upcoming schedule! 📅✅\nFeel free to reply here anytime if you need assistance. 😊',
+  },
+  {
+    key: 'civic',
+    label: '🗳️ Voter / Civic Update',
+    body: 'Namaste {name} 🙏\nPlease check your ward and polling booth details ahead of voting day. 🗳️📍\nEvery vote counts — thank you! 🇮🇳',
+  },
+];
+
+
+export default function MessageCampaignsPage() {
+  const { modal } = AntdApp.useApp();
+  const { user, activeClientId } = useAuth();
+  const campaignsEnabled = useIsModuleEnabled('campaigns');
+  const canWaAdd = hasPermission(user, PERMISSIONS.WHATSAPP_ADD);
+  const canWaEdit = hasPermission(user, PERMISSIONS.WHATSAPP_EDIT);
+  const canCampaignAdd = hasPermission(user, PERMISSIONS.CAMPAIGNS_ADD);
+  const canCampaignEdit = hasPermission(user, PERMISSIONS.CAMPAIGNS_EDIT);
+  const canCampaignSend = hasPermission(user, PERMISSIONS.CAMPAIGNS_SEND);
+  const canSendExcel = canCampaignAdd && canCampaignSend;
+  const [accounts, setAccounts] = useState([]);
+  const [templates, setTemplates] = useState([]);
+  const [campaigns, setCampaigns] = useState([]);
+  const [groups, setGroups] = useState([]);
+  const [sampleContacts, setSampleContacts] = useState([]);
+  const [loading, setLoading] = useState(false);
+  const [activeTab, setActiveTab] = useState('campaigns');
+
+  const [campaignModalOpen, setCampaignModalOpen] = useState(false);
+  const [campaignInspector, setCampaignInspector] = useState(null);
+  const [inspectorIdx, setInspectorIdx] = useState(0);
+  const [campaignSearch, setCampaignSearch] = useState('');
+  const [campaignStatusFilter, setCampaignStatusFilter] = useState('all');
+  const [reportSearch, setReportSearch] = useState('');
+  const [reportStatusFilter, setReportStatusFilter] = useState('all');
+  const [excelSheet, setExcelSheet] = useState(null);
+  const [excelSearch, setExcelSearch] = useState('');
+  const [selectedExcelRowNums, setSelectedExcelRowNums] = useState([]);
+  const [previewRowIdx, setPreviewRowIdx] = useState(0);
+  const [excelCampaignName, setExcelCampaignName] = useState('');
+  const [excelSenderId, setExcelSenderId] = useState(null);
+  const [excelMessage, setExcelMessage] = useState('');
+  const [sendingExcel, setSendingExcel] = useState(false);
+  const [uploadingExcel, setUploadingExcel] = useState(false);
+  const actionLockRef = useRef(false);
+  const sendIdemKeyRef = useRef(null);
+  const { isCoolingDown, triggerFromError } = useRetryAfterCountdown();
+  useBeforeUnload(uploadingExcel);
+  const excelMsgRef = useRef(null);
+  const excelCursorRef = useRef({ start: null, end: null });
+
+  const insertExcelTagAtCursor = (tag) => {
+    const ta = excelMsgRef.current?.resizableTextArea?.textArea;
+    const len = String(excelMessage || '').length;
+    const start =
+      typeof excelCursorRef.current?.start === 'number'
+        ? Math.min(excelCursorRef.current.start, len)
+        : typeof ta?.selectionStart === 'number'
+          ? ta.selectionStart
+          : len;
+    const end =
+      typeof excelCursorRef.current?.end === 'number'
+        ? Math.min(excelCursorRef.current.end, len)
+        : typeof ta?.selectionEnd === 'number'
+          ? ta.selectionEnd
+          : start;
+    const next = `${String(excelMessage || '').slice(0, start)}${tag}${String(excelMessage || '').slice(end)}`;
+    const nextPos = start + tag.length;
+    excelCursorRef.current = { start: nextPos, end: nextPos };
+    setExcelMessage(next);
+    requestAnimationFrame(() => {
+      const el = excelMsgRef.current?.resizableTextArea?.textArea || excelMsgRef.current;
+      if (el) {
+        el.focus();
+        el.setSelectionRange(nextPos, nextPos);
+      }
+    });
+  };
+  const [campaignForm] = Form.useForm();
+
+  const loadData = useCallback(async () => {
+    if (!user) return;
+    if (user.role === 'super_admin' && !activeClientId) return;
+    setLoading(true);
+    try {
+      const [aRes, tRes, cRes, gRes, ctRes] = await Promise.all([
+        apiRequest('/whatsapp/accounts', { auth: true, ...(user.role === 'super_admin' ? { clientId: false } : {}) }).catch(() => ({ data: [] })),
+        apiRequest('/message-templates', { auth: true }).catch(() => ({ data: [] })),
+        apiRequest('/campaigns', { auth: true, fresh: true }).catch(() => ({ data: [] })),
+        apiRequest('/contact-groups', { auth: true }).catch(() => ({ data: [] })),
+        apiRequest('/contacts', { auth: true }).catch(() => ({ data: [] })),
+      ]);
+      const waAccs = aRes.data || [];
+      setAccounts(waAccs);
+      if (waAccs.length > 0) {
+        const activeAcc =
+          waAccs.find((a) => a.live_status === 'active' || String(a.status || '').toLowerCase() === 'connected') ||
+          waAccs[0];
+        setExcelSenderId((prev) => prev || Number(activeAcc.id));
+      }
+      setTemplates(tRes.data || []);
+      setCampaigns(cRes.data || []);
+      setGroups(gRes.data || []);
+      const cList = ctRes.data || [];
+      setSampleContacts(cList.slice(0, 20));
+    } catch (err) {
+      notifyApiError(err);
+    } finally {
+      setLoading(false);
+    }
+  }, [user, activeClientId]);
+
+  useEffect(() => {
+    let active = true;
+    queueMicrotask(() => {
+      if (active) loadData();
+    });
+    return () => {
+      active = false;
+    };
+  }, [loadData]);
+
+  // Refresh campaign data when WhatsApp link status or campaign progress changes.
+  useEffect(() => {
+    if (!user) return;
+    const unsubWa = socketClient.subscribe('whatsapp:status', () => loadData());
+    const unsubCamp = socketClient.subscribe('campaign:progress', () => loadData());
+    const unsubDone = socketClient.subscribe('campaign:completed', () => loadData());
+    return () => {
+      unsubWa();
+      unsubCamp();
+      unsubDone();
+    };
+  }, [user, loadData]);
+
+  // Auto-refresh while any campaign is still processing so status flips to COMPLETED automatically.
+  useEffect(() => {
+    const hasProcessing = campaigns.some((c) => c.status === 'processing');
+    if (!hasProcessing) return;
+    const timer = setInterval(() => {
+      loadData();
+    }, 2500);
+    return () => clearInterval(timer);
+  }, [campaigns, loadData]);
+
+  const handlePreviewCampaign = async (rec) => {
+    try {
+      const res = await apiRequest(`/campaigns/${rec.id}/preview`, { method: 'POST', auth: true });
+      const unresolved = res.meta?.unresolvedPlaceholders || [];
+      if (unresolved.length > 0) {
+        const first = unresolved[0];
+        notifyWarning(
+          'Missing placeholder data',
+          `${first.affectedCount} contacts are missing a value for {${first.placeholder}}.`
+        );
+      }
+      setInspectorIdx(0);
+      setCampaignInspector({
+        mode: 'preview',
+        title: `Message Preview — ${rec.name}`,
+        rows: res.data || [],
+        campaign: rec,
+        unresolvedPlaceholders: unresolved,
+      });
+    } catch (err) {
+      notifyApiError(err);
+    }
+  };
+
+  const handleReportCampaign = async (rec) => {
+    try {
+      const res = await apiRequest(`/campaigns/${rec.id}/report`, { auth: true });
+      setReportSearch('');
+      setReportStatusFilter('all');
+      setCampaignInspector({
+        mode: 'report',
+        title: `Delivery Report — ${rec.name}`,
+        rows: res.data?.recipients || [],
+        campaign: res.data?.campaign || rec,
+      });
+    } catch (err) {
+      notifyApiError(err);
+    }
+  };
+
+  const handleUploadExcelCampaign = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setUploadingExcel(true);
+    const fd = new FormData();
+    fd.append('file', file);
+    try {
+      const res = await apiUpload('/pdf/excel/parse', fd, { auth: true });
+      setExcelSheet(res.data);
+      setSelectedExcelRowNums([]);
+      setExcelCampaignName(file.name.replace(/\.(xlsx|csv)$/i, ''));
+      notifySuccess('Excel loaded', `Loaded ${res.data.rowCount} recipients from "${res.data.filename}".`);
+    } catch (err) {
+      triggerFromError(err);
+      notifyApiError(err);
+    } finally {
+      setUploadingExcel(false);
+      e.target.value = '';
+    }
+  };
+
+  const renderExcelMessagePreview = (row) => {
+    if (!row) return excelMessage;
+    const lowerMap = {};
+    Object.entries(row).forEach(([k, v]) => {
+      lowerMap[String(k).trim().toLowerCase()] = v;
+    });
+    return excelMessage.replace(/\{([a-zA-Z0-9_ ]+)\}/g, (match, key) => {
+      if (row[key] !== undefined && row[key] !== '') return String(row[key]);
+      const lower = String(key).trim().toLowerCase();
+      if (lowerMap[lower] !== undefined && lowerMap[lower] !== '') return String(lowerMap[lower]);
+      return match;
+    });
+  };
+
+  // Same resolution as renderExcelMessagePreview, but returns React nodes so
+  // unresolved {tags} render with a red outline inside the WhatsApp bubble.
+  const renderExcelPreviewNodes = (row) => {
+    if (!row) return excelMessage;
+    const lowerMap = {};
+    Object.entries(row).forEach(([k, v]) => {
+      lowerMap[String(k).trim().toLowerCase()] = v;
+    });
+    const nodes = [];
+    const re = /\{([a-zA-Z0-9_ ]+)\}/g;
+    let last = 0;
+    let m;
+    while ((m = re.exec(excelMessage)) !== null) {
+      if (m.index > last) nodes.push(<span key={`x${m.index}`}>{excelMessage.slice(last, m.index)}</span>);
+      const key = m[1];
+      let resolved = '';
+      if (row[key] !== undefined && row[key] !== '') resolved = String(row[key]);
+      else {
+        const lv = lowerMap[String(key).trim().toLowerCase()];
+        if (lv !== undefined && lv !== '') resolved = String(lv);
+      }
+      if (resolved) {
+        nodes.push(<span key={`v${m.index}`}>{resolved}</span>);
+      } else {
+        nodes.push(
+          <span
+            key={`t${m.index}`}
+            title="This tag has no matching column in the uploaded Excel file"
+            style={{
+              color: '#B91C1C',
+              borderBottom: '2px solid #EA0038',
+              background: 'rgba(234, 0, 56, 0.08)',
+              borderRadius: 3,
+              padding: '0 2px',
+            }}
+          >
+            {m[0]}
+          </span>
+        );
+      }
+      last = m.index + m[0].length;
+    }
+    if (last < excelMessage.length) nodes.push(<span key={`x${last}`}>{excelMessage.slice(last)}</span>);
+    return nodes;
+  };
+
+  // Placeholders used in the message that have no matching Excel column
+  // (matched case-insensitively, same as the preview renderer).
+  const excelColumnSet = new Set(
+    (excelSheet?.columns || []).map((c) => String(c).trim().toLowerCase())
+  );
+  const missingExcelTags = !excelSheet?.columns?.length
+    ? []
+    : Array.from(
+        new Set(
+          [...String(excelMessage || '').matchAll(/\{([a-zA-Z0-9_ ]+)\}/g)].map((m) => m[1])
+        )
+      ).filter((t) => !excelColumnSet.has(String(t).trim().toLowerCase()));
+
+  const handleSendExcelCampaign = async () => {
+    if (!excelSheet?.rows?.length) {
+      notifyWarning('Check input', 'Please upload an Excel (.xlsx) or CSV file first.');
+      return;
+    }
+    if (!excelSenderId) {
+      notifyWarning('Check input', 'Please select a linked WhatsApp sender first.');
+      return;
+    }
+    const excelSenderAcc = accounts.find((a) => Number(a.id) === Number(excelSenderId));
+    const excelSenderLive = String(excelSenderAcc?.live_status || excelSenderAcc?.status || '').toLowerCase();
+    if (!excelSenderAcc || !['connected', 'active'].includes(excelSenderLive)) {
+      modal.warning({
+        title: 'WhatsApp not linked yet',
+        content: `"${excelSenderAcc?.label || 'This sender'}" is not connected. Link your WhatsApp number on the WhatsApp page first, then try sending again.`,
+        okText: 'OK',
+      });
+      return;
+    }
+    if (!excelMessage.trim()) {
+      notifyWarning('Check input', 'Please write the message to send.');
+      return;
+    }
+    if (missingExcelTags.length > 0) {
+      modal.warning({
+        title: 'Message tags not found in your Excel file',
+        content: `Your message uses {${missingExcelTags.join('}, {')}} but the uploaded file has no matching column. Use the +{column} buttons above the message box, or pick a template that matches your Excel columns.`,
+        okText: 'Got it',
+      });
+      return;
+    }
+    const targetRows =
+      selectedExcelRowNums.length > 0
+        ? excelSheet.rows.filter((r) => selectedExcelRowNums.includes(r._rowNumber))
+        : excelSheet.rows;
+
+    setSendingExcel(true);
+    try {
+      const res = await apiRequest('/campaigns/from-excel', {
+        method: 'POST',
+        auth: true,
+        body: {
+          name: excelCampaignName.trim() || 'Excel Broadcast',
+          whatsappAccountId: Number(excelSenderId),
+          messageText: excelMessage,
+          rows: targetRows,
+          sendNow: true,
+        },
+      });
+      notifySuccess('Sent', res.message || `Messages sent to ${targetRows.length} numbers!`);
+      setSelectedExcelRowNums([]);
+      await loadData();
+    } catch (err) {
+      if (err?.code === 'WHATSAPP_NOT_CONNECTED') {
+        modal.warning({
+          title: 'WhatsApp not linked yet',
+          content: resolveErrorInfo(err).message,
+          okText: 'OK',
+        });
+      } else {
+        notifyApiError(err);
+      }
+    } finally {
+      setSendingExcel(false);
+    }
+  };
+
+  const handleCreateCampaign = async (values) => {
+    try {
+      const res = await apiRequest('/campaigns', {
+        method: 'POST',
+        auth: true,
+        body: values,
+      });
+      setCampaignModalOpen(false);
+      campaignForm.resetFields();
+      notifySuccess('Campaign created', `Campaign created (${res.data.total_recipients} recipients, ${res.data.excludedOptedOut} opted-out excluded).`);
+      await loadData();
+    } catch (err) {
+      notifyApiError(err);
+    }
+  };
+
+  const handleCampaignAction = async (id, action) => {
+    if (actionLockRef.current || isCoolingDown) return;
+    actionLockRef.current = true;
+    const isSend = action === 'send' || action === 'resume';
+    if (isSend && !sendIdemKeyRef.current) {
+      sendIdemKeyRef.current = newIdempotencyKey();
+    }
+    try {
+      const res = await apiRequest(`/campaigns/${id}/${action}`, {
+        method: 'POST',
+        auth: true,
+        ...(isSend ? { idempotencyKey: sendIdemKeyRef.current } : {}),
+      });
+      if (isSend) sendIdemKeyRef.current = null;
+      notifySuccess('Done', res.message);
+      await loadData();
+    } catch (err) {
+      triggerFromError(err);
+      if (err?.code === 'WHATSAPP_NOT_CONNECTED') {
+        modal.warning({
+          title: 'WhatsApp not linked yet',
+          content: resolveErrorInfo(err).message,
+          okText: 'OK',
+        });
+      } else {
+        notifyApiError(err);
+      }
+    } finally {
+      actionLockRef.current = false;
+    }
+  };
+
+  return (
+    <AppShell>
+      {!campaignsEnabled ? (
+        <ModuleDisabledState featureName="Message Campaigns" />
+      ) : (
+      <Space direction="vertical" size={20} style={{ width: '100%' }}>
+        <PageHeader icon={<MessageOutlined />} title={<>Message Campaigns</>} subtitle={<>Create bulk WhatsApp campaigns, pick templates, choose recipients, and track delivery.</>}>
+          <Space wrap>
+            {user && canCampaignAdd && (
+              <Button icon={<SendOutlined />} onClick={() => setCampaignModalOpen(true)}>
+                Send to Contacts
+              </Button>
+            )}
+          </Space>
+        </PageHeader>
+
+        {!user && (
+          <Alert
+            type="info"
+            showIcon
+            message="Sign in to manage WhatsApp accounts and campaigns"
+            action={
+              <Link href="/login">
+                <Button size="small" type="primary">Sign In</Button>
+              </Link>
+            }
+          />
+        )}
+
+
+        <SectionErrorBoundary title="Campaigns" onRetry={loadData}>
+        <Card className="neu-card" variant="borderless">
+          <Tabs
+            activeKey={activeTab === 'excel_send' && (!campaignsEnabled || !canSendExcel) ? 'campaigns' : activeTab}
+            onChange={(k) => {
+              setActiveTab(k);
+              if (k === 'campaigns') loadData();
+            }}
+            items={[
+              {
+                key: 'campaigns',
+                label: `Bulk Campaigns (${campaigns.length})`,
+                children: (() => {
+                  const campStatuses = Array.from(new Set(campaigns.map((c) => String(c.status || '').toLowerCase()).filter(Boolean)));
+                  const filteredCampaigns = campaigns.filter((c) => {
+                    const q = campaignSearch.trim().toLowerCase();
+                    if (q) {
+                      const hay = `${c.name || ''} ${c.message_body || ''} ${c.template_name || ''} ${c.account_label || ''}`.toLowerCase();
+                      if (!hay.includes(q)) return false;
+                    }
+                    if (campaignStatusFilter !== 'all' && String(c.status || '').toLowerCase() !== campaignStatusFilter) {
+                      return false;
+                    }
+                    return true;
+                  });
+                  return (
+                    <Space direction="vertical" size={12} style={{ width: '100%' }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+                        <Space wrap size={8}>
+                          <Input
+                            allowClear
+                            prefix={<SearchOutlined />}
+                            placeholder="Search campaigns..."
+                            value={campaignSearch}
+                            onChange={(e) => setCampaignSearch(e.target.value)}
+                            style={{ width: 240 }}
+                          />
+                          <Select
+                            value={campaignStatusFilter}
+                            onChange={setCampaignStatusFilter}
+                            style={{ width: 170 }}
+                            options={[
+                              { label: 'All Statuses', value: 'all' },
+                              ...campStatuses.map((s) => ({ label: s.toUpperCase(), value: s })),
+                            ]}
+                          />
+                        </Space>
+                        {user && canCampaignAdd && (
+                          <Button type="primary" size="small" icon={<SendOutlined />} onClick={() => setCampaignModalOpen(true)}>
+                            + New Bulk Campaign
+                          </Button>
+                        )}
+                      </div>
+                        <AppTable
+                          tableId="campaigns-list"
+                        size="small"
+                        rowKey="id"
+                        pagination={{ pageSize: 10, showSizeChanger: true, pageSizeOptions: ['10', '25', '50', '100'] }}
+                        dataSource={filteredCampaigns}
+                      columns={[
+                        { title: 'Campaign Name', dataIndex: 'name', render: (n) => <Text strong>{n}</Text> },
+                        { title: 'Sent From (Sender)', dataIndex: 'account_label' },
+                        { title: 'Message Sent', dataIndex: 'template_name' },
+                        {
+                          title: 'Receivers',
+                          render: (_, rec) => (
+                            <span>
+                              {rec.sent_count}/{rec.total_recipients} sent
+                              {Number(rec.failed_count) > 0 ? ` · ${rec.failed_count} failed` : ''}
+                            </span>
+                          ),
+                        },
+                        {
+                          title: 'Status',
+                          dataIndex: 'status',
+                          render: (s) => <StatusTag value={s} color={campaignStatusColor(s)} />,
+                        },
+                        {
+                          title: 'Controls',
+                          render: (_, rec) => {
+                            const status = rec.status;
+                            const isActiveFlow = status === 'draft' || status === 'scheduled' || status === 'processing' || status === 'paused';
+                            const isDoneStatus = status === 'completed' || status === 'cancelled';
+                            const moreItems = [
+                              {
+                                key: 'preview',
+                                icon: <EyeOutlined />,
+                                label: 'Preview WhatsApp DM',
+                                onClick: () => handlePreviewCampaign(rec),
+                              },
+                              ...(!isDoneStatus
+                                ? [
+                                    {
+                                      key: 'report',
+                                      icon: <BarChartOutlined />,
+                                      label: 'Delivery Report',
+                                      onClick: () => handleReportCampaign(rec),
+                                    },
+                                  ]
+                                : []),
+                              ...(canCampaignSend && Number(rec.failed_count) > 0 && status !== 'cancelled'
+                                ? [
+                                    {
+                                      key: 'retry',
+                                      icon: <RedoOutlined />,
+                                      label: 'Retry Failed',
+                                      onClick: () => handleCampaignAction(rec.id, 'retry'),
+                                    },
+                                  ]
+                                : []),
+                              ...(isActiveFlow && canCampaignEdit
+                                ? [
+                                    { type: 'divider' },
+                                    ...(status === 'processing'
+                                      ? [
+                                          {
+                                            key: 'pause',
+                                            icon: <PauseCircleOutlined />,
+                                            label: 'Pause',
+                                            onClick: () => handleCampaignAction(rec.id, 'pause'),
+                                          },
+                                        ]
+                                      : []),
+                                    ...(status === 'paused' && canCampaignSend
+                                      ? [
+                                          {
+                                            key: 'resume',
+                                            icon: <PlayCircleOutlined />,
+                                            label: 'Resume',
+                                            onClick: () => handleCampaignAction(rec.id, 'resume'),
+                                          },
+                                        ]
+                                      : []),
+                                    {
+                                      key: 'cancel',
+                                      danger: true,
+                                      icon: <StopOutlined />,
+                                      label: 'Cancel Campaign',
+                                      onClick: () => handleCampaignAction(rec.id, 'cancel'),
+                                    },
+                                  ]
+                                : []),
+                            ];
+
+                            return (
+                              <Space>
+                                {(status === 'draft' || status === 'scheduled') && (
+                                  <Button
+                                    size="small"
+                                    type="primary"
+                                    disabled={!canCampaignSend}
+                                    aria-label={`Send campaign ${rec.name}`}
+                                    icon={<SendOutlined />}
+                                    onClick={() => handleCampaignAction(rec.id, 'send')}
+                                  >
+                                    Send Now
+                                  </Button>
+                                )}
+                                {status === 'processing' && (
+                                  <Button
+                                    size="small"
+                                    disabled={!canCampaignEdit}
+                                    icon={<PauseCircleOutlined />}
+                                    onClick={() => handleCampaignAction(rec.id, 'pause')}
+                                  >
+                                    Pause
+                                  </Button>
+                                )}
+                                {status === 'paused' && (
+                                  <Button
+                                    size="small"
+                                    type="primary"
+                                    disabled={!canCampaignSend}
+                                    icon={<PlayCircleOutlined />}
+                                    onClick={() => handleCampaignAction(rec.id, 'resume')}
+                                  >
+                                    Resume
+                                  </Button>
+                                )}
+                                {(status === 'completed' || status === 'cancelled') && (
+                                  <Button
+                                    size="small"
+                                    icon={<BarChartOutlined />}
+                                    onClick={() => handleReportCampaign(rec)}
+                                  >
+                                    Report
+                                  </Button>
+                                )}
+                                <Dropdown menu={{ items: moreItems }}>
+                                  <Button size="small" aria-label={`More actions for ${rec.name}`}>
+                                    More ▾
+                                  </Button>
+                                </Dropdown>
+                              </Space>
+                            );
+                          },
+                        },
+                      ]}
+                    />
+                  </Space>
+                  );
+                })(),
+              },
+              campaignsEnabled && canSendExcel
+                ? {
+                    key: 'excel_send',
+                label: (
+                  <span>
+                    <FileExcelOutlined /> Send from Excel / CSV{excelSheet ? ` (${excelSheet.rowCount})` : ''}
+                  </span>
+                ),
+                children: (() => {
+                  const previewRow = excelSheet?.rows?.[previewRowIdx] || excelSheet?.rows?.[0] || null;
+                  const previewName = previewRow
+                    ? String(previewRow.full_name || previewRow.name || previewRow.Name || previewRow.guest_name || `Row ${previewRow._rowNumber}`)
+                    : 'Recipient Name';
+                  const previewPhone = previewRow
+                    ? String(
+                        previewRow.mobile_number ||
+                          previewRow.mobile ||
+                          previewRow.phone ||
+                          previewRow.phone_number ||
+                          previewRow.Phone ||
+                          previewRow.Mobile ||
+                          'Phone from Excel'
+                      )
+                    : '+91 98765 43210';
+                  const senderAcc = accounts.find((a) => Number(a.id) === Number(excelSenderId));
+                  const filteredRows = (excelSheet?.rows || []).filter((r) => {
+                    const q = excelSearch.trim().toLowerCase();
+                    if (!q) return true;
+                    return Object.values(r).some((v) => String(v ?? '').toLowerCase().includes(q));
+                  });
+
+                  return (
+                    <Row gutter={[24, 24]} align="top">
+                      <Col xs={24} lg={11} style={{ minWidth: 0 }}>
+                        <Space direction="vertical" size={16} style={{ width: '100%' }}>
+                          <div className="inset">
+                            <Text strong style={{ display: 'block', marginBottom: 10 }}>
+                              1. Upload Excel (.xlsx) or CSV
+                            </Text>
+                            <Space wrap size={10}>
+                              <label className="button button--primary" style={{ cursor: 'pointer' }}>
+                                <FileExcelOutlined />
+                                <span>{excelSheet ? `${excelSheet.filename} (${excelSheet.rowCount})` : 'Upload Excel / CSV'}</span>
+                                <input
+                                  type="file"
+                                  accept=".xlsx,.csv"
+                                  style={{ display: 'none' }}
+                                  onChange={handleUploadExcelCampaign}
+                                  disabled={!user || !canCampaignSend}
+                                />
+                              </label>
+                              {excelSheet && (
+                                <Button
+                                  danger
+                                  size="large"
+                                  icon={<DeleteOutlined />}
+                                  onClick={() => {
+                                    setExcelSheet(null);
+                                    setSelectedExcelRowNums([]);
+                                    setPreviewRowIdx(0);
+                                    setExcelSearch('');
+                                  }}
+                                >
+                                  Remove File
+                                </Button>
+                              )}
+                            </Space>
+                            <Text style={{ fontSize: 12.5, color: 'var(--neu-muted)', display: 'block', marginTop: 8 }}>
+                              Include a phone column (<code>phone</code> / <code>mobile_number</code>) and any personalization columns (e.g. <code>name</code>).
+                            </Text>
+                          </div>
+
+                          <Row gutter={12}>
+                            <Col xs={24} sm={12}>
+                              <Text strong style={{ display: 'block', marginBottom: 6 }}>2. Send From</Text>
+                              <Select
+                                style={{ width: '100%' }}
+                                placeholder="Pick active sender..."
+                                value={excelSenderId}
+                                onChange={(v) => setExcelSenderId(v)}
+                                options={whatsappSenderOptions(accounts)}
+                              />
+                            </Col>
+                            <Col xs={24} sm={12}>
+                              <Text strong style={{ display: 'block', marginBottom: 6 }}>3. Campaign Name</Text>
+                              <Input
+                                value={excelCampaignName}
+                                onChange={(e) => setExcelCampaignName(e.target.value)}
+                                placeholder="e.g. Birthday Wishes"
+                              />
+                            </Col>
+                          </Row>
+
+                          <div>
+                            <Text strong style={{ display: 'block', marginBottom: 8 }}>
+                              4. Quick Text Templates
+                            </Text>
+                            <Space wrap size={[8, 8]}>
+                              {QUICK_EXCEL_TEMPLATES.map((tpl) => (
+                                <Button
+                                  key={tpl.key}
+                                  size="middle"
+                                  type={excelMessage === tpl.body ? 'primary' : 'default'}
+                                  onClick={() => {
+                                    setExcelMessage(tpl.body);
+                                    if (!excelCampaignName.trim()) setExcelCampaignName(tpl.label);
+                                  }}
+                                >
+                                  {tpl.label}
+                                </Button>
+                              ))}
+                              {templates
+                                .filter((tpl) => !String(tpl.name || '').endsWith('(Excel)'))
+                                .map((tpl) => (
+                                <Button
+                                  key={`saved-${tpl.id}`}
+                                  size="middle"
+                                  type={excelMessage === tpl.body ? 'primary' : 'default'}
+                                  onClick={() => setExcelMessage(tpl.body)}
+                                >
+                                  {tpl.name}
+                                </Button>
+                              ))}
+                            </Space>
+                          </div>
+
+                          <div>
+                            <Text strong style={{ display: 'block', marginBottom: 6 }}>
+                              5. Customize Message &amp; Insert Excel Tags
+                            </Text>
+                            {excelSheet?.columns?.length > 0 && (
+                              <div
+                                style={{
+                                  display: 'flex',
+                                  flexWrap: 'wrap',
+                                  gap: 8,
+                                  marginBottom: 10,
+                                  maxHeight: 96,
+                                  overflowY: 'auto',
+                                  padding: '2px 0',
+                                }}
+                              >
+                                {excelSheet.columns.map((col) => (
+                                  <button
+                                    key={col}
+                                    type="button"
+                                    onMouseDown={(e) => e.preventDefault()}
+                                    onClick={() => insertExcelTagAtCursor(`{${col}}`)}
+                                    style={{
+                                      border: '1px solid rgba(123, 104, 238, 0.35)',
+                                      background: 'rgba(123, 104, 238, 0.08)',
+                                      color: '#5B4BC4',
+                                      borderRadius: 999,
+                                      padding: '4px 12px',
+                                      fontSize: 12.5,
+                                      fontWeight: 600,
+                                      cursor: 'pointer',
+                                    }}
+                                  >
+                                    +{`{${col}}`}
+                                  </button>
+                                ))}
+                              </div>
+                            )}
+                            <Input.TextArea
+                              ref={excelMsgRef}
+                              rows={4}
+                              status={missingExcelTags.length > 0 ? 'error' : undefined}
+                              value={excelMessage}
+                              onChange={(e) => {
+                                excelCursorRef.current = { start: e.target.selectionStart, end: e.target.selectionEnd };
+                                setExcelMessage(e.target.value);
+                              }}
+                              onSelect={(e) => {
+                                excelCursorRef.current = { start: e.target.selectionStart, end: e.target.selectionEnd };
+                              }}
+                              onClick={(e) => {
+                                excelCursorRef.current = { start: e.target.selectionStart, end: e.target.selectionEnd };
+                              }}
+                              onKeyUp={(e) => {
+                                excelCursorRef.current = { start: e.target.selectionStart, end: e.target.selectionEnd };
+                              }}
+                              placeholder="Pick a quick template above or write your message using {column} tags..."
+                              style={{ borderRadius: 8 }}
+                            />
+                            {missingExcelTags.length > 0 && (
+                              <div
+                                style={{
+                                  marginTop: 8,
+                                  padding: '8px 12px',
+                                  borderRadius: 8,
+                                  background: '#FEF2F2',
+                                  border: '1px solid #FECACA',
+                                  display: 'flex',
+                                  alignItems: 'flex-start',
+                                  gap: 8,
+                                }}
+                              >
+                                <ExclamationCircleOutlined style={{ color: '#DC2626', marginTop: 3, flexShrink: 0 }} />
+                                <div style={{ fontSize: 12.5, lineHeight: 1.5, color: '#991B1B', minWidth: 0 }}>
+                                  <div>
+                                    Missing Excel column{missingExcelTags.length > 1 ? 's' : ''} for{' '}
+                                    {missingExcelTags.map((t) => (
+                                      <Tag key={t} color="error" style={{ marginInline: 2, fontFamily: 'monospace' }}>
+                                        {`{${t}}`}
+                                      </Tag>
+                                    ))}
+                                    — fix or remove to send.
+                                  </div>
+                                  {excelSheet?.columns?.length > 0 && (
+                                    <div style={{ marginTop: 4, display: 'flex', flexWrap: 'wrap', gap: 4, alignItems: 'center' }}>
+                                      <span style={{ color: '#7F1D1D', fontSize: 11.5 }}>Valid tags:</span>
+                                      {excelSheet.columns.slice(0, 6).map((col) => (
+                                        <Tag
+                                          key={col}
+                                          color="default"
+                                          style={{ cursor: 'pointer', margin: 0, fontSize: 11 }}
+                                          onClick={() => insertExcelTagAtCursor(`{${col}}`)}
+                                        >
+                                          {`+${col}`}
+                                        </Tag>
+                                      ))}
+                                    </div>
+                                  )}
+                                </div>
+                              </div>
+                            )}
+                          </div>
+
+                          <Button
+                            type="primary"
+                            size="large"
+                            icon={<SendOutlined />}
+                            loading={sendingExcel}
+                            disabled={!canCampaignSend || !excelSheet?.rows?.length || !excelSenderId || !excelMessage.trim() || missingExcelTags.length > 0}
+                            onClick={handleSendExcelCampaign}
+                            block
+                            style={{ height: 48, fontSize: 15, fontWeight: 600 }}
+                          >
+                            {selectedExcelRowNums.length > 0
+                              ? `Send to Selected (${selectedExcelRowNums.length})`
+                              : `Send to All ${excelSheet?.rowCount || 0} Numbers`}
+                          </Button>
+                        </Space>
+                      </Col>
+
+                      <Col xs={24} lg={13} style={{ minWidth: 0 }}>
+                        <Space direction="vertical" size={16} style={{ width: '100%' }}>
+                          <Text strong style={{ fontSize: 15 }}>
+                            Live Preview — exactly what each recipient will receive
+                          </Text>
+                          {/* Replicated Single-User WhatsApp DM Preview */}
+                          <div
+                            style={{
+                              borderRadius: 16,
+                              overflow: 'hidden',
+                              border: '1px solid rgba(0,0,0,0.08)',
+                              boxShadow: '0 8px 24px rgba(0,0,0,0.08)',
+                            }}
+                          >
+                            <div
+                              style={{
+                                background: '#075E54',
+                                color: '#FFFFFF',
+                                padding: '12px 16px',
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'space-between',
+                                gap: 12,
+                              }}
+                            >
+                              <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
+                                <div
+                                  style={{
+                                    width: 36,
+                                    height: 36,
+                                    borderRadius: '50%',
+                                    background: 'rgba(255,255,255,0.2)',
+                                    display: 'grid',
+                                    placeItems: 'center',
+                                    fontWeight: 700,
+                                    flexShrink: 0,
+                                  }}
+                                >
+                                  {previewName.charAt(0).toUpperCase()}
+                                </div>
+                                <div style={{ minWidth: 0 }}>
+                                  <div style={{ fontWeight: 700, fontSize: 14.5, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                                    {previewName}
+                                  </div>
+                                  <div style={{ fontSize: 12, opacity: 0.85 }}>
+                                    {previewPhone} {senderAcc ? `· via ${senderAcc.label}` : ''}
+                                  </div>
+                                </div>
+                              </div>
+                              {excelSheet?.rows?.length > 1 && (
+                                <Space size={6}>
+                                  <Button
+                                    size="small"
+                                    icon={<LeftOutlined />}
+                                    disabled={previewRowIdx <= 0}
+                                    onClick={() => setPreviewRowIdx((i) => Math.max(0, i - 1))}
+                                  />
+                                  <Text style={{ color: '#FFFFFF', fontSize: 12 }}>
+                                    {previewRowIdx + 1} / {excelSheet.rows.length}
+                                  </Text>
+                                  <Button
+                                    size="small"
+                                    icon={<RightOutlined />}
+                                    disabled={previewRowIdx >= excelSheet.rows.length - 1}
+                                    onClick={() => setPreviewRowIdx((i) => Math.min(excelSheet.rows.length - 1, i + 1))}
+                                  />
+                                </Space>
+                              )}
+                            </div>
+
+                            <div
+                              style={{
+                                background: '#EFEAE2',
+                                padding: '22px 20px',
+                                minHeight: 140,
+                                display: 'flex',
+                                justifyContent: 'flex-end',
+                                alignItems: 'flex-end',
+                              }}
+                            >
+                              <div
+                                style={{
+                                  maxWidth: '82%',
+                                  background: '#D9FDD3',
+                                  color: '#111B21',
+                                  padding: '10px 14px 8px',
+                                  borderRadius: '12px 2px 12px 12px',
+                                  boxShadow: '0 1px 2px rgba(0,0,0,0.14)',
+                                  fontSize: 14.5,
+                                  lineHeight: 1.45,
+                                  whiteSpace: 'pre-wrap',
+                                  wordBreak: 'break-word',
+                                }}
+                              >
+                                {excelMessage.trim()
+                                  ? renderExcelPreviewNodes(previewRow)
+                                  : <span style={{ color: '#667781', fontStyle: 'italic' }}>Select a template or type a message to preview how it looks in WhatsApp DM...</span>}
+                                <div
+                                  style={{
+                                    display: 'flex',
+                                    justifyContent: 'flex-end',
+                                    alignItems: 'center',
+                                    gap: 4,
+                                    marginTop: 4,
+                                    fontSize: 11,
+                                    color: '#667781',
+                                  }}
+                                >
+                                  <span>Now</span>
+                                  <span style={{ color: '#53BDEB', fontWeight: 700 }}>✓✓</span>
+                                </div>
+                              </div>
+                            </div>
+                          </div>
+
+                          <Input
+                            allowClear
+                            prefix={<SearchOutlined style={{ color: 'var(--neu-muted)' }} />}
+                            placeholder="Search recipients & click any row to preview their DM..."
+                            value={excelSearch}
+                            onChange={(e) => setExcelSearch(e.target.value)}
+                          />
+                            <AppTable
+                              tableId="campaigns-excel-rows"
+                              size="small"
+                              rowKey="_rowNumber"
+                              pagination={{ pageSize: 8, showSizeChanger: true, pageSizeOptions: ['8', '20', '50', '100'] }}
+                              rowSelection={{
+                                selectedRowKeys: selectedExcelRowNums,
+                                onChange: (keys) => setSelectedExcelRowNums(keys),
+                              }}
+                              onRow={(rec) => {
+                                const globalIdx = (excelSheet?.rows || []).findIndex((r) => r._rowNumber === rec._rowNumber);
+                                return {
+                                  onClick: () => {
+                                    if (globalIdx >= 0) setPreviewRowIdx(globalIdx);
+                                  },
+                                  style: {
+                                    cursor: 'pointer',
+                                    background: globalIdx === previewRowIdx ? 'rgba(123, 104, 238, 0.1)' : undefined,
+                                  },
+                                };
+                              }}
+                              dataSource={filteredRows}
+                              columns={[
+                                { title: 'Row', dataIndex: '_rowNumber', width: 64 },
+                                ...(excelSheet?.columns?.slice(0, 3) || []).map((c) => ({
+                                  title: c,
+                                  dataIndex: c,
+                                  ellipsis: true,
+                                })),
+                              ]}
+                            />
+                        </Space>
+                      </Col>
+                    </Row>
+                    );
+                  })(),
+                }
+                : null,
+            ].filter(Boolean)}
+          />
+        </Card>
+        </SectionErrorBoundary>
+      </Space>
+      )}
+      <Modal open={campaignModalOpen} onCancel={() => setCampaignModalOpen(false)} onOk={() => campaignForm.submit()} title="Send a WhatsApp Campaign" okText="Create Campaign">
+        <Form form={campaignForm} layout="vertical" onFinish={handleCreateCampaign}>
+          <Form.Item label="Campaign Name" name="name" rules={[{ required: true, message: 'Enter a campaign name' }]}>
+            <Input placeholder="e.g. Voter Reminder" />
+          </Form.Item>
+          <Form.Item label="Send From (Your Linked WhatsApp)" name="whatsappAccountId" rules={[{ required: true, message: 'Select a sender WhatsApp account' }]}>
+            <Select
+              placeholder="Choose sender..."
+              options={whatsappSenderOptions(accounts)}
+            />
+          </Form.Item>
+          <Form.Item
+            label="Message to Send"
+            name="messageTemplateId"
+            rules={[{ required: true, message: 'Select a message template' }]}
+            extra={
+              <span>
+                Manage or create templates in{' '}
+                <Link href="/settings">Settings → Message Templates</Link>.
+              </span>
+            }
+          >
+            <Select placeholder="Choose message template..." options={templates.map((t) => ({ value: Number(t.id), label: t.name }))} />
+          </Form.Item>
+          <Form.Item
+            label="Target Contact Group (optional)"
+            name="contactGroupId"
+            extra={
+              <span>
+                Select a group created in{' '}
+                <Link href="/contacts">Contacts &amp; Groups → Contact Groups</Link>, or pick specific receivers below.
+              </span>
+            }
+          >
+            <Select
+              allowClear
+              placeholder="All allowed contacts (or pick a Contact Group)"
+              options={groups.map((g) => ({ value: Number(g.id), label: `${g.name} (${g.member_count})` }))}
+            />
+          </Form.Item>
+          <Form.Item label="Or Pick Specific Receivers" name="contactIds">
+            <Select
+              mode="multiple"
+              allowClear
+              showSearch
+              optionFilterProp="label"
+              placeholder="Optional: select specific people to receive this..."
+              options={sampleContacts
+                .filter((c) => !c.is_opted_out)
+                .map((c) => ({
+                  value: Number(c.id),
+                  label: `${c.full_name} (${formatDisplayPhone(c.mobile_number) || c.mobile_number})`,
+                }))}
+            />
+          </Form.Item>
+        </Form>
+      </Modal>
+      <Modal
+        open={Boolean(campaignInspector)}
+        width={880}
+        onCancel={() => setCampaignInspector(null)}
+        footer={[
+          <Button key="close" type="primary" onClick={() => setCampaignInspector(null)}>
+            Close
+          </Button>,
+        ]}
+        title={campaignInspector?.title || 'Campaign Details'}
+      >
+        {campaignInspector && campaignInspector.mode === 'preview' ? (
+          (() => {
+            const rows = campaignInspector.rows || [];
+            const activeRow = rows[inspectorIdx] || rows[0] || null;
+            return (
+              <Space direction="vertical" size={12} style={{ width: '100%' }}>
+                {rows.length === 0 ? (
+                  <Alert type="info" showIcon message="No recipients found for this campaign." />
+                ) : (
+                  <>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                      <Text type="secondary">
+                        Recipient {inspectorIdx + 1} of {rows.length}: <strong>{activeRow.full_name}</strong> ({activeRow.mobile_number})
+                      </Text>
+                      <Space>
+                        <Button size="small" disabled={inspectorIdx <= 0} onClick={() => setInspectorIdx((i) => Math.max(0, i - 1))}>
+                          Previous
+                        </Button>
+                        <Button size="small" disabled={inspectorIdx >= rows.length - 1} onClick={() => setInspectorIdx((i) => Math.min(rows.length - 1, i + 1))}>
+                          Next
+                        </Button>
+                      </Space>
+                    </div>
+                    <div
+                      style={{
+                        borderRadius: 14,
+                        overflow: 'hidden',
+                        border: '1px solid rgba(15, 23, 42, 0.08)',
+                        background: '#EFEAE2',
+                      }}
+                    >
+                      <div
+                        style={{
+                          background: '#075E54',
+                          color: '#fff',
+                          padding: '10px 14px',
+                          display: 'flex',
+                          justifyContent: 'space-between',
+                          alignItems: 'center',
+                        }}
+                      >
+                        <div>
+                          <div style={{ fontWeight: 600, fontSize: 14 }}>{activeRow.full_name || 'Recipient'}</div>
+                          <div style={{ fontSize: 11.5, opacity: 0.85 }}>{activeRow.mobile_number}</div>
+                        </div>
+                        <Tag color="green" style={{ margin: 0 }}>WhatsApp Preview</Tag>
+                      </div>
+                      <div style={{ padding: '18px 16px', minHeight: 120, display: 'flex', justifyContent: 'flex-end' }}>
+                        <div
+                          style={{
+                            maxWidth: '82%',
+                            background: '#DCF8C6',
+                            color: '#111B21',
+                            padding: '10px 14px',
+                            borderRadius: '12px 12px 2px 12px',
+                            boxShadow: '0 1px 2px rgba(0,0,0,0.08)',
+                            whiteSpace: 'pre-wrap',
+                            fontSize: 14,
+                            lineHeight: 1.5,
+                          }}
+                        >
+                          {activeRow.rendered_message}
+                        </div>
+                      </div>
+                    </div>
+                  </>
+                )}
+              </Space>
+            );
+          })()
+        ) : campaignInspector && (() => {
+          const reportRows = campaignInspector.rows || [];
+          const reportStatuses = Array.from(new Set(reportRows.map((r) => String(r.status || 'pending').toLowerCase()).filter(Boolean)));
+          const filteredReportRows = reportRows.filter((r) => {
+            const q = reportSearch.trim().toLowerCase();
+            if (q) {
+              const hay = `${r.full_name || ''} ${r.mobile_number || ''} ${r.error_message || ''}`.toLowerCase();
+              if (!hay.includes(q)) return false;
+            }
+            if (reportStatusFilter !== 'all' && String(r.status || 'pending').toLowerCase() !== reportStatusFilter) {
+              return false;
+            }
+            return true;
+          });
+          return (
+          <Space direction="vertical" size={12} style={{ width: '100%' }}>
+            {campaignInspector.campaign?.failure_reason && (
+              <Alert
+                type={campaignInspector.campaign?.status === 'failed' ? 'error' : 'warning'}
+                showIcon
+                message={campaignInspector.campaign.failure_reason}
+              />
+            )}
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+              <Text>
+                Total recipients: <strong>{campaignInspector.campaign?.total_recipients ?? reportRows.length}</strong> · Sent:{' '}
+                <strong>{campaignInspector.campaign?.sent_count ?? 0}</strong> · Failed:{' '}
+                <strong>{campaignInspector.campaign?.failed_count ?? 0}</strong>
+              </Text>
+              <Space wrap size={8}>
+                <Input
+                  allowClear
+                  size="small"
+                  prefix={<SearchOutlined />}
+                  placeholder="Search recipient or mobile..."
+                  value={reportSearch}
+                  onChange={(e) => setReportSearch(e.target.value)}
+                  style={{ width: 220 }}
+                />
+                <Select
+                  size="small"
+                  value={reportStatusFilter}
+                  onChange={setReportStatusFilter}
+                  style={{ width: 145 }}
+                  options={[
+                    { label: 'All Statuses', value: 'all' },
+                    ...reportStatuses.map((s) => ({ label: s.toUpperCase(), value: s })),
+                  ]}
+                />
+              </Space>
+            </div>
+              <AppTable
+                tableId="campaigns-delivery-report"
+                size="small"
+                rowKey={(r) => r.id || `${r.contact_id ?? 'x'}-${r.mobile_number ?? ''}`}
+                pagination={{ pageSize: 10, showSizeChanger: true, pageSizeOptions: ['10', '25', '50', '100'] }}
+                dataSource={filteredReportRows}
+                columns={[
+                  { title: 'Recipient', dataIndex: 'full_name' },
+                  { title: 'Mobile', dataIndex: 'mobile_number', render: (m) => <Text code>{m}</Text> },
+                  {
+                    title: 'Status',
+                    dataIndex: 'status',
+                    render: (s) => (
+                      <StatusTag value={s || 'pending'} color={deliveryStatusColor(s)} />
+                    ),
+                  },
+                  {
+                    title: 'Failure Reason',
+                    dataIndex: 'failure_reason',
+                    render: (reason, rec) => {
+                      const msg = reason || rec.error_message;
+                      if (!msg) return <Text type="secondary">—</Text>;
+                      return <Text type="danger" style={{ fontSize: 12.5 }}>{msg}</Text>;
+                    },
+                  },
+                  {
+                    title: 'Rendered Message',
+                    dataIndex: 'rendered_message',
+                    render: (msg) => <Text style={{ whiteSpace: 'pre-wrap' }}>{msg}</Text>,
+                  },
+                ]}
+              />
+          </Space>
+          );
+        })()}
+      </Modal>
+    </AppShell>
+  );
+}
