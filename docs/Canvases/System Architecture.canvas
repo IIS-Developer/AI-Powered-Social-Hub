@@ -1,0 +1,186 @@
+{
+  "nodes": [
+    {
+      "id": "1000000000000001",
+      "type": "group",
+      "x": -620,
+      "y": -260,
+      "width": 440,
+      "height": 420,
+      "color": "5",
+      "label": "Frontend (apps/web :3000)"
+    },
+    {
+      "id": "1000000000000002",
+      "type": "group",
+      "x": -80,
+      "y": -320,
+      "width": 520,
+      "height": 540,
+      "color": "4",
+      "label": "API Server (apps/api/src/server.js :4000)"
+    },
+    {
+      "id": "1000000000000003",
+      "type": "group",
+      "x": 560,
+      "y": -260,
+      "width": 440,
+      "height": 420,
+      "color": "3",
+      "label": "Background Workers (workers/index.js)"
+    },
+    {
+      "id": "1000000000000004",
+      "type": "group",
+      "x": -80,
+      "y": 300,
+      "width": 1080,
+      "height": 240,
+      "color": "2",
+      "label": "Data, Queues & Schema"
+    },
+    {
+      "id": "2000000000000001",
+      "type": "file",
+      "x": -590,
+      "y": -210,
+      "width": 380,
+      "height": 150,
+      "file": "Modules/Frontend & UI System.md"
+    },
+    {
+      "id": "2000000000000002",
+      "type": "text",
+      "x": -590,
+      "y": -20,
+      "width": 380,
+      "height": 140,
+      "text": "### Client Transport\n- `apiClient.js`: REST `/api/v1` + JWT/cookie refresh\n- `socketClient.js`: Socket.IO client with dynamic per-handshake auth"
+    },
+    {
+      "id": "2000000000000003",
+      "type": "file",
+      "x": -50,
+      "y": -270,
+      "width": 460,
+      "height": 130,
+      "file": "Modules/Auth, Tenants & RBAC.md"
+    },
+    {
+      "id": "2000000000000004",
+      "type": "file",
+      "x": -50,
+      "y": -110,
+      "width": 460,
+      "height": 140,
+      "file": "Modules/WhatsApp & Baileys.md"
+    },
+    {
+      "id": "2000000000000005",
+      "type": "file",
+      "x": -50,
+      "y": 60,
+      "width": 460,
+      "height": 130,
+      "file": "Modules/Contacts & Dynamic Fields.md"
+    },
+    {
+      "id": "2000000000000006",
+      "type": "file",
+      "x": 590,
+      "y": -210,
+      "width": 380,
+      "height": 150,
+      "file": "Modules/Campaigns & Workers.md"
+    },
+    {
+      "id": "2000000000000007",
+      "type": "file",
+      "x": 590,
+      "y": -20,
+      "width": 380,
+      "height": 140,
+      "file": "Modules/PDF Studio & Delivery.md"
+    },
+    {
+      "id": "2000000000000008",
+      "type": "text",
+      "x": -50,
+      "y": 340,
+      "width": 320,
+      "height": 160,
+      "text": "### PostgreSQL 16\n- Multi-tenant `client_id` isolation\n- `campaigns`, `campaign_recipients`, `messages`\n- `whatsapp_accounts`, `whatsapp_sessions`\n- `pdf_templates`, `generated_documents`"
+    },
+    {
+      "id": "2000000000000009",
+      "type": "text",
+      "x": 310,
+      "y": 340,
+      "width": 320,
+      "height": 160,
+      "text": "### Redis & BullMQ\n- `campaign-send` queue\n- `pdf-generate` queue\n- `pdf-deliver` queue\n- Idempotency keys & Socket pub/sub"
+    },
+    {
+      "id": "2000000000000010",
+      "type": "file",
+      "x": 670,
+      "y": 340,
+      "width": 300,
+      "height": 160,
+      "file": "database-erd.md"
+    }
+  ],
+  "edges": [
+    {
+      "id": "3000000000000001",
+      "fromNode": "2000000000000002",
+      "fromSide": "right",
+      "toNode": "2000000000000003",
+      "toSide": "left",
+      "label": "REST /api/v1 + Socket.IO"
+    },
+    {
+      "id": "3000000000000002",
+      "fromNode": "2000000000000006",
+      "fromSide": "left",
+      "toNode": "2000000000000004",
+      "toSide": "right",
+      "color": "1",
+      "label": "POST /internal/whatsapp/* (socket bridge)"
+    },
+    {
+      "id": "3000000000000003",
+      "fromNode": "2000000000000007",
+      "fromSide": "left",
+      "toNode": "2000000000000004",
+      "toSide": "right",
+      "color": "1",
+      "label": "sendDocument via bridge"
+    },
+    {
+      "id": "3000000000000004",
+      "fromNode": "2000000000000005",
+      "fromSide": "bottom",
+      "toNode": "2000000000000008",
+      "toSide": "top",
+      "label": "pg pool"
+    },
+    {
+      "id": "3000000000000005",
+      "fromNode": "2000000000000006",
+      "fromSide": "bottom",
+      "toNode": "2000000000000009",
+      "toSide": "top",
+      "label": "BullMQ"
+    },
+    {
+      "id": "3000000000000006",
+      "fromNode": "2000000000000004",
+      "fromSide": "bottom",
+      "toNode": "2000000000000008",
+      "toSide": "top",
+      "label": "sessions & logs"
+    }
+  ]
+}

@@ -1,0 +1,116 @@
+'use client';
+
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { apiRequest } from '../../services/apiClient';
+
+const DEFAULT_PAGE_SIZE = 20;
+
+/**
+ * Server-side table data hook for AppTable's serverPagination/onTableChange mode.
+ *
+ * Usage:
+ *   const { items, total, loading, tableParams, refetch, setQuery } =
+ *     useServerTable('/contacts', { extraParams, mapData, enabled });
+ *   <AppTable serverPagination={tableParams} onTableChange={handleTableChange}
+ *             dataSource={items} loading={loading} />
+ *
+ * - `endpoint`: API path (e.g. '/contacts'); `page`, `limit`, `q`, `sortBy`,
+ *   `sortOrder` are appended automatically.
+ * - `extraParams`: object merged into query (e.g. { groupId, status }).
+ * - `mapData`: optional fn(res.data) -> array when the endpoint returns a
+ *   plain array instead of the {items,pagination} envelope.
+ * - `enabled`: gate fetching (e.g. waits for user/workspace).
+ */
+export function useServerTable(endpoint, { extraParams = {}, mapData, enabled = true, deps = [] } = {}) {
+  const [state, setState] = useState({ page: 1, pageSize: DEFAULT_PAGE_SIZE, sortBy: null, sortOrder: null, q: '' });
+  const [items, setItems] = useState([]);
+  const [total, setTotal] = useState(0);
+  const [loading, setLoading] = useState(false);
+  const [nonce, setNonce] = useState(0);
+  const seq = useRef(0);
+  const mapDataRef = useRef(mapData);
+  useEffect(() => {
+    mapDataRef.current = mapData;
+  }, [mapData]);
+
+  const extraKey = JSON.stringify(extraParams);
+  const depsKey = JSON.stringify(deps);
+
+  const fetchPage = useCallback(async () => {
+    if (!enabled || !endpoint) return;
+    const mySeq = ++seq.current;
+    setLoading(true);
+    try {
+      const params = new URLSearchParams();
+      params.set('page', String(state.page));
+      params.set('limit', String(state.pageSize));
+      params.set('paginated', '1');
+      if (state.q) params.set('q', state.q);
+      if (state.sortBy) params.set('sortBy', state.sortBy);
+      if (state.sortOrder) params.set('sortOrder', state.sortOrder);
+      const extras = JSON.parse(extraKey);
+      Object.entries(extras).forEach(([k, v]) => {
+        if (v !== undefined && v !== null && v !== '') params.set(k, String(v));
+      });
+      const res = await apiRequest(`${endpoint}?${params.toString()}`, { auth: true });
+      if (mySeq !== seq.current) return;
+      const d = res?.data;
+      if (d && Array.isArray(d.items)) {
+        setItems(d.items);
+        setTotal(d.pagination?.total ?? d.items.length);
+      } else {
+        const arr = mapDataRef.current ? mapDataRef.current(d) : (Array.isArray(d) ? d : []);
+        setItems(arr);
+        setTotal(arr.length);
+      }
+    } catch {
+      if (mySeq === seq.current) {
+        setItems([]);
+        setTotal(0);
+      }
+    } finally {
+      if (mySeq === seq.current) setLoading(false);
+    }
+  }, [endpoint, state.page, state.pageSize, state.q, state.sortBy, state.sortOrder, extraKey, enabled]);
+
+ useEffect(() => {
+    let active = true;
+    void depsKey;
+    void nonce;
+    queueMicrotask(() => {
+      if (active) fetchPage();
+    });
+    return () => {
+      active = false;
+    };
+  }, [fetchPage, depsKey, nonce]);
+
+  const handleTableChange = useCallback(({ page, pageSize, sortBy, sortOrder }) => {
+    setState((s) => ({
+      ...s,
+      page: page ?? 1,
+      pageSize: pageSize ?? s.pageSize,
+      sortBy: sortBy ?? null,
+      sortOrder: sortOrder ?? null,
+    }));
+  }, []);
+
+  const setQuery = useCallback((q) => {
+    setState((s) => ({ ...s, q: String(q || '').trim(), page: 1 }));
+  }, []);
+
+  const refetch = useCallback(() => setNonce((n) => n + 1), []);
+
+  return {
+    items,
+    total,
+    loading,
+    tableParams: { current: state.page, pageSize: state.pageSize, total },
+    handleTableChange,
+    setQuery,
+    refetch,
+    query: state.q,
+  };
+}
+
+export default useServerTable;

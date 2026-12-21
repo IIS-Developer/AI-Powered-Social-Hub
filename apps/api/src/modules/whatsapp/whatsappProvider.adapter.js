@@ -1,0 +1,1051 @@
+import crypto from 'node:crypto';
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import makeWASocket, {
+  Browsers,
+  DisconnectReason,
+  fetchLatestBaileysVersion,
+  makeCacheableSignalKeyStore,
+  useMultiFileAuthState,
+} from '@whiskeysockets/baileys';
+import pino from 'pino';
+import QRCode from 'qrcode';
+import { query } from '../../config/db.js';
+import { env } from '../../config/env.js';
+import { emitToClient } from '../../config/socket.js';
+import { recordAuditLog } from '../../services/audit.service.js';
+import { phonesMatch } from '../../utils/phone.js';
+
+const silentLogger = pino({ level: 'silent' });
+const activeSockets = new Map();
+const MAX_QR_ATTEMPTS = Number(process.env.WHATSAPP_MAX_QR_ATTEMPTS || 4);
+let socketOwnerProcess = false;
+
+export function markSocketOwnerProcess() {
+  socketOwnerProcess = true;
+}
+
+export function getInternalBridgeToken() {
+  return crypto.createHmac('sha256', env.jwtAccessSecret).update('internal-wa-bridge').digest('hex');
+}
+
+async function proxyToSocketOwner(endpoint, body) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 30_000);
+  try {
+    const res = await fetch(`http://127.0.0.1:${env.port}/internal/whatsapp/${endpoint}`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        'x-internal-wa-token': getInternalBridgeToken(),
+      },
+      body: JSON.stringify(body),
+      signal: controller.signal,
+    });
+    if (!res.ok) return null;
+    return await res.json();
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export const WHATSAPP_ERROR_CODES = Object.freeze({
+  NOT_CONNECTED: 'WHATSAPP_NOT_CONNECTED',
+  SESSION_LOGGED_OUT: 'WHATSAPP_SESSION_LOGGED_OUT',
+  NOT_ON_WHATSAPP: 'NOT_ON_WHATSAPP',
+  NEEDS_RECONNECT: 'WHATSAPP_NEEDS_RECONNECT',
+  SEND_FAILED: 'WHATSAPP_SEND_FAILED',
+  DAILY_CAP_REACHED: 'WHATSAPP_DAILY_CAP_REACHED',
+});
+
+function mapBaileysSendError(err) {
+  const msg = String(err?.message || '');
+  const statusCode = err?.output?.statusCode;
+  if (statusCode === 401 || /logged\s*out/i.test(msg)) {
+    return {
+      errorCode: WHATSAPP_ERROR_CODES.SESSION_LOGGED_OUT,
+      error: 'WhatsApp session was logged out from the phone. Please reconnect.',
+    };
+  }
+  if (/bad decrypt|unsupported state|unable to authenticate|decrypt/i.test(msg)) {
+    return {
+      errorCode: WHATSAPP_ERROR_CODES.NEEDS_RECONNECT,
+      error: 'WhatsApp session credentials need to be re-linked. Please reconnect.',
+    };
+  }
+  if (statusCode === 515 || /stream errored|connection (closed|lost)|not connected|socket|timed?\s*out/i.test(msg)) {
+    return {
+      errorCode: WHATSAPP_ERROR_CODES.NOT_CONNECTED,
+      error: 'WhatsApp connection was interrupted. Reconnecting...',
+    };
+  }
+  return {
+    errorCode: WHATSAPP_ERROR_CODES.SEND_FAILED,
+    error: 'WhatsApp message delivery failed. Please try again.',
+  };
+}
+
+// Maps raw Baileys/socket errors to a clear user-facing message so the UI
+// never shows cryptic strings like "Stream Errored" during QR pairing.
+function friendlySocketError(raw) {
+  const msg = String(raw || '');
+  if (/stream errored|connection (closed|lost|failure)|timed?\s*out|econnreset|socket hang up|restart required/i.test(msg)) {
+    return 'WhatsApp connection interrupted during pairing. Please scan the QR code again.';
+  }
+  return msg || 'WhatsApp connection failed. Please try again.';
+}
+
+function getEncryptionKey() {
+  const raw = process.env.SESSION_ENCRYPTION_KEY || env.jwtAccessSecret;
+  return crypto.createHash('sha256').update(String(raw)).digest();
+}
+
+export function encryptSessionPayload(payloadObj) {
+  const iv = crypto.randomBytes(12);
+  const cipher = crypto.createCipheriv('aes-256-gcm', getEncryptionKey(), iv);
+  const plaintext = JSON.stringify(payloadObj);
+  const encrypted = Buffer.concat([cipher.update(plaintext, 'utf8'), cipher.final()]);
+  const tag = cipher.getAuthTag();
+  return {
+    encryptedCredentials: Buffer.concat([encrypted, tag]).toString('base64'),
+    encryptionIv: iv.toString('hex'),
+  };
+}
+
+export function decryptSessionPayload(encryptedBase64, ivHex) {
+  if (!encryptedBase64 || !ivHex) return null;
+  const raw = Buffer.from(encryptedBase64, 'base64');
+  const tag = raw.subarray(raw.length - 16);
+  const data = raw.subarray(0, raw.length - 16);
+  const decipher = crypto.createDecipheriv('aes-256-gcm', getEncryptionKey(), Buffer.from(ivHex, 'hex'));
+  decipher.setAuthTag(tag);
+  return JSON.parse(decipher.update(data, undefined, 'utf8') + decipher.final('utf8'));
+}
+
+function getAuthDir(clientId, accountId) {
+  const scopeDir = clientId !== null && clientId !== undefined ? path.join('clients', String(clientId)) : 'platform';
+  return path.join(env.storageRoot, scopeDir, 'whatsapp', `acc-${accountId}`);
+}
+
+
+function normalizeClientId(clientId) {
+  if (clientId === null || clientId === undefined || clientId === '') return null;
+  const n = Number(clientId);
+  return Number.isInteger(n) && n > 0 ? n : null;
+}
+
+export function normalizeWhatsappDigits(phone, explicitCountryCode = '') {
+  const raw = String(phone || '').trim();
+  if (!raw) return '';
+
+  // Reject Excel error values and obvious garbage before any processing.
+  if (/^#(N\/A|VALUE!|REF!|DIV\/0!|NULL!|NAME\?|NUM!|ERROR!)$/i.test(raw)) return '';
+
+  // Handle Excel scientific notation: "9.19825E+11" -> "919825000000" (may be wrong digits).
+  // Detect and reject: a true E-notation number cannot safely round-trip, so we parse it
+  // as a float and work from that integer — but flag if it produces an unlikely digit count.
+  let coerced = raw;
+  if (/^[0-9.]+e[+\-]?[0-9]+$/i.test(raw)) {
+    const parsed = parseFloat(raw);
+    if (!isFinite(parsed) || parsed < 0) return '';
+    coerced = Math.round(parsed).toString();
+  }
+
+  // Strip trailing ".0" that Excel sometimes appends to numeric phone cells.
+  coerced = coerced.replace(/\.0+$/, '');
+
+  const hasPlus = coerced.startsWith('+');
+  // Strip all non-digit chars (spaces, dashes, parens, dots).
+  let digits = coerced.replace(/\D/g, '');
+  if (!digits) return '';
+
+  // "00" international exit code -> treat as "+" prefix (e.g. 0091... -> 91...).
+  if (!hasPlus && digits.startsWith('00') && digits.length > 4) {
+    digits = digits.slice(2);
+  }
+
+  const cc = String(explicitCountryCode || process.env.DEFAULT_WHATSAPP_COUNTRY_CODE || '').replace(/\D/g, '');
+
+  // Single leading "0" trunk prefix on an 11-digit number (common in India/UK/EU).
+  // e.g. "09825012345" -> strip leading 0 -> "9825012345" (10 digits) -> prepend CC.
+  if (!hasPlus && digits.length === 11 && digits.startsWith('0') && cc) {
+    digits = digits.slice(1); // now 10 digits
+  }
+
+  // Reject values that are too short or unreasonably long (E.164 max = 15 digits after +).
+  if (digits.length < 7 || digits.length > 15) return '';
+
+  // If the original had a '+' or the digits are already >10, preserve as-is
+  // (caller provided a fully-qualified international number).
+  if (hasPlus || digits.length > 10) {
+    return digits;
+  }
+
+  if (digits.length === 10 && cc) {
+    return `${cc}${digits}`;
+  }
+  return digits;
+}
+
+export function toWhatsappJid(phone, explicitCountryCode = '') {
+  const digits = normalizeWhatsappDigits(phone, explicitCountryCode);
+  return digits ? `${digits}@s.whatsapp.net` : null;
+}
+
+function inferSenderCountryCode(account, runtime = null) {
+  const sockDigits = String(runtime?.sock?.user?.id || '').split(/[:@]/)[0].replace(/\D/g, '');
+  const raw = String(account?.phone_number || account?.wa_phone_number || sockDigits || '').replace(/\D/g, '');
+  if (raw.length > 10 && raw.length <= 14) {
+    return raw.slice(0, raw.length - 10);
+  }
+  return '';
+}
+
+async function resolveRecipientJid(runtime, account, toMobile) {
+  const fallbackCc = inferSenderCountryCode(account, runtime);
+  const digits = normalizeWhatsappDigits(toMobile, fallbackCc);
+  if (!digits) {
+    return { ok: false, errorCode: WHATSAPP_ERROR_CODES.SEND_FAILED, error: 'Invalid recipient phone number.' };
+  }
+  let jid = `${digits}@s.whatsapp.net`;
+  if (runtime?.sock && typeof runtime.sock.onWhatsApp === 'function') {
+    try {
+      const results = await runtime.sock.onWhatsApp(jid);
+      if (Array.isArray(results)) {
+        const match = results[0] || null;
+        if (results.length === 0 || match?.exists === false) {
+          return {
+            ok: false,
+            errorCode: WHATSAPP_ERROR_CODES.NOT_ON_WHATSAPP,
+            error: `Number +${digits} is not registered on WhatsApp (verify country code).`,
+          };
+        }
+        if (match?.jid) {
+          jid = match.jid;
+        }
+      }
+    } catch {
+      // Proceed with normalized JID if lookup is temporarily unavailable
+    }
+  }
+  return { ok: true, jid };
+}
+
+async function persistSessionState({ clientId, accountId, secretSnapshot, stateObj }) {
+  const { encryptedCredentials, encryptionIv } = encryptSessionPayload({
+    adapter: stateObj.mode || 'baileys',
+    accountId,
+    clientId,
+    updatedAt: new Date().toISOString(),
+    ...secretSnapshot,
+  });
+
+  await query(
+    `INSERT INTO whatsapp_sessions (client_id, whatsapp_account_id, encrypted_credentials, encryption_iv, session_state)
+     VALUES ($1, $2, $3, $4, $5::jsonb)
+     ON CONFLICT (whatsapp_account_id) DO UPDATE SET
+       encrypted_credentials = EXCLUDED.encrypted_credentials,
+       encryption_iv = EXCLUDED.encryption_iv,
+       session_state = EXCLUDED.session_state,
+       updated_at = NOW()`,
+    [clientId, accountId, encryptedCredentials, encryptionIv, JSON.stringify(stateObj)]
+  );
+}
+
+async function closeRuntimeSocket(accountId, { logout = false } = {}) {
+  const runtime = activeSockets.get(Number(accountId));
+  if (!runtime) return;
+  runtime.manualDisconnect = true;
+  if (runtime.reconnectTimer) {
+    clearTimeout(runtime.reconnectTimer);
+    runtime.reconnectTimer = null;
+  }
+  if (runtime.sock) {
+    try {
+      if (logout) {
+        await runtime.sock.logout('Disconnected by tenant admin').catch(() => {});
+      }
+      runtime.sock.end(undefined);
+    } catch {
+      // ignore socket teardown error
+    }
+  }
+  activeSockets.delete(Number(accountId));
+}
+
+async function isTestSessionMode(accountId) {
+  const res = await query(
+    `SELECT session_state->>'mode' AS mode FROM whatsapp_sessions WHERE whatsapp_account_id = $1`,
+    [Number(accountId)]
+  );
+  return res.rows[0]?.mode === 'test_adapter';
+}
+
+async function resolveBaileysVersion() {
+  try {
+    const timeout = new Promise((_, reject) =>
+      setTimeout(() => reject(new Error('Version check timeout')), 4000)
+    );
+    const result = await Promise.race([fetchLatestBaileysVersion(), timeout]);
+    if (result?.version) return result.version;
+  } catch {
+    // Fallback to Baileys default bundled protocol version if offline/blocked
+  }
+  return undefined;
+}
+
+async function ensureLiveSocket(account) {
+  const accountId = Number(account.id);
+  let runtime = activeSockets.get(accountId);
+  if (runtime?.sock && runtime.status === 'connected') {
+    return runtime;
+  }
+  if (runtime && runtime.status === 'connecting') {
+    for (let i = 0; i < 20; i += 1) {
+      await new Promise((r) => setTimeout(r, 250));
+      runtime = activeSockets.get(accountId);
+      if (!runtime || runtime.status !== 'connecting') break;
+    }
+    if (runtime?.sock && runtime.status === 'connected') {
+      return runtime;
+    }
+  }
+  // client_id may be NULL for Super Admin platform connectors — getAuthDir()
+  // maps that to the 'platform' auth directory, so only skip when the field
+  // was never provided at all.
+  if (account.client_id !== undefined && account.status === 'connected') {
+    const authDir = getAuthDir(account.client_id, accountId);
+    try {
+      await fs.access(path.join(authDir, 'creds.json'));
+      await whatsappProvider.initConnection({
+        clientId: account.client_id,
+        accountId,
+        label: account.label || `Account ${accountId}`,
+        phoneNumber: account.phone_number,
+        method: 'qr',
+        clearAuth: false,
+      });
+      runtime = activeSockets.get(accountId);
+      if (runtime?.sock && runtime.status === 'connected') return runtime;
+    } catch {
+      // no creds on disk
+    }
+  }
+  return null;
+}
+
+/**
+ * Real Baileys (@whiskeysockets/baileys) WhatsApp Web Multi-Device provider.
+ * Stores isolated multi-file Signal keys per tenant/account and backs up encrypted state in PostgreSQL.
+ */
+export const whatsappProvider = {
+  getRuntimeStatus(accountId) {
+    const rt = activeSockets.get(Number(accountId));
+    if (!rt) return null;
+    return {
+      accountId: rt.accountId,
+      status: rt.status,
+      method: rt.method,
+      qrPayload: rt.qrPayload || null,
+      qrDataUrl: rt.qrDataUrl || null,
+      pairingCode: rt.pairingCode || null,
+      phoneNumber: rt.phoneNumber || null,
+      pushName: rt.pushName || null,
+      lastError: rt.lastError || null,
+    };
+  },
+
+  async getAccountLiveStatus(row) {
+    if (!socketOwnerProcess && env.nodeEnv !== 'test') {
+      const bridged = await proxyToSocketOwner('live-status', { account: row });
+      if (bridged?.liveStatus) return bridged.liveStatus;
+    }
+    const rt = activeSockets.get(Number(row.id));
+    if (rt?.sock && rt.status === 'connected') return 'active';
+    if (rt?.status === 'connecting') return 'connecting';
+    if (rt?.status === 'qr_ready') return 'qr_ready';
+    if (env.nodeEnv === 'test' && row.status === 'connected' && (await isTestSessionMode(row.id))) {
+      return 'active';
+    }
+    return 'disconnected';
+  },
+
+  async initConnection({ clientId, accountId, label, phoneNumber, method = 'qr', clearAuth = false, retryCount = 0 }) {
+    const accId = Number(accountId);
+    const cId = normalizeClientId(clientId);
+
+    if (env.nodeEnv === 'test') {
+      const qrPayload = `baileys-test://client-${cId}/acc-${accId}/${crypto.randomUUID()}`;
+      await persistSessionState({
+        clientId: cId,
+        accountId: accId,
+        secretSnapshot: { label },
+        stateObj: { mode: 'baileys', method, qrPayload, label, phoneNumber: phoneNumber || null },
+      });
+      return { status: 'qr_ready', method, pairingCode: null, qrPayload, qrDataUrl: null };
+    }
+
+    await closeRuntimeSocket(accId);
+    const authDir = getAuthDir(cId, accId);
+    if (clearAuth) {
+      await fs.rm(authDir, { recursive: true, force: true }).catch(() => {});
+    }
+    await fs.mkdir(authDir, { recursive: true });
+
+    let state;
+    let saveCreds;
+    try {
+      ({ state, saveCreds } = await useMultiFileAuthState(authDir));
+    } catch {
+      await query(
+        `UPDATE whatsapp_accounts SET status = 'needs_reconnect', updated_at = NOW() WHERE id = $1 AND client_id IS NOT DISTINCT FROM $2`,
+        [accId, cId]
+      ).catch(() => {});
+      emitToClient(cId, 'whatsapp:status', {
+        accountId: accId,
+        status: 'needs_reconnect',
+        errorCode: WHATSAPP_ERROR_CODES.NEEDS_RECONNECT,
+        phoneNumber: phoneNumber || null,
+      }).catch(() => {});
+      return {
+        status: 'needs_reconnect',
+        errorCode: WHATSAPP_ERROR_CODES.NEEDS_RECONNECT,
+        method,
+        qrPayload: null,
+        qrDataUrl: null,
+        pairingCode: null,
+        phoneNumber: phoneNumber || null,
+        lastError: 'WhatsApp credentials could not be read. Please reconnect.',
+      };
+    }
+    const version = await resolveBaileysVersion();
+
+    const runtime = {
+      clientId: cId,
+      accountId: accId,
+      label,
+      method,
+      status: 'connecting',
+      qrCount: 0,
+      qrPayload: null,
+      qrDataUrl: null,
+      pairingCode: null,
+      phoneNumber: phoneNumber || null,
+      expectedPhoneNumber: phoneNumber ? String(phoneNumber).replace(/\D/g, '') : null,
+      pushName: null,
+      lastError: null,
+      manualDisconnect: false,
+      pairingRequested: false,
+      reconnectTimer: null,
+      sock: null,
+    };
+    activeSockets.set(accId, runtime);
+
+    const sockConfig = {
+      logger: silentLogger,
+      auth: {
+        creds: state.creds,
+        keys: makeCacheableSignalKeyStore(state.keys, silentLogger),
+      },
+      browser: Browsers.windows('Chrome'),
+      markOnlineOnConnect: false,
+      generateHighQualityLinkPreview: false,
+      syncFullHistory: false,
+    };
+    if (version) {
+      sockConfig.version = version;
+    }
+
+    const sock = makeWASocket(sockConfig);
+    runtime.sock = sock;
+
+    let settled = false;
+    let resolveReady;
+    const readyPromise = new Promise((resolve) => {
+      resolveReady = resolve;
+    });
+    const finishReady = () => {
+      if (!settled) {
+        settled = true;
+        resolveReady({
+          status: runtime.status,
+          method: runtime.method,
+          qrPayload: runtime.qrPayload,
+          qrDataUrl: runtime.qrDataUrl,
+          pairingCode: runtime.pairingCode,
+          phoneNumber: runtime.phoneNumber,
+          lastError: runtime.lastError,
+        });
+      }
+    };
+    const initTimer = setTimeout(finishReady, 12000);
+
+    sock.ev.on('creds.update', async () => {
+      try {
+        await saveCreds();
+        await persistSessionState({
+          clientId: cId,
+          accountId: accId,
+          secretSnapshot: { registered: Boolean(state.creds?.registered), me: state.creds?.me || null },
+          stateObj: {
+            mode: 'baileys',
+            method: runtime.method,
+            label,
+            phoneNumber: runtime.phoneNumber,
+            pairingCode: runtime.pairingCode,
+            qrPayload: runtime.qrPayload,
+            qrDataUrl: runtime.qrDataUrl,
+          },
+        });
+      } catch (err) {
+        runtime.lastError = err.message;
+      }
+    });
+
+    sock.ev.on('connection.update', async (update) => {
+      try {
+        const { connection, lastDisconnect, qr } = update;
+
+        if (qr) {
+          runtime.qrCount += 1;
+          if (runtime.qrCount > MAX_QR_ATTEMPTS) {
+            runtime.status = 'qr_expired';
+            runtime.qrPayload = null;
+            runtime.qrDataUrl = null;
+            await query(
+              `UPDATE whatsapp_accounts SET status = 'qr_expired', updated_at = NOW() WHERE id = $1 AND client_id IS NOT DISTINCT FROM $2`,
+              [accId, cId]
+            ).catch(() => {});
+            emitToClient(cId, 'whatsapp:status', {
+              accountId: accId,
+              status: 'qr_expired',
+              phoneNumber: runtime.phoneNumber || null,
+            }).catch(() => {});
+            clearTimeout(initTimer);
+            finishReady();
+            await closeRuntimeSocket(accId);
+            return;
+          }
+
+          runtime.qrPayload = qr;
+          runtime.qrDataUrl = await QRCode.toDataURL(qr, { width: 320, margin: 2 });
+          runtime.status = 'qr_ready';
+
+          await query(
+            `UPDATE whatsapp_accounts SET status = 'qr_ready', provider = 'baileys', updated_at = NOW() WHERE id = $1 AND client_id IS NOT DISTINCT FROM $2`,
+            [accId, cId]
+          ).catch(() => {});
+          emitToClient(cId, 'whatsapp:status', {
+            accountId: accId,
+            status: 'qr_ready',
+            phoneNumber: runtime.phoneNumber || null,
+          }).catch(() => {});
+
+          await persistSessionState({
+            clientId: cId,
+            accountId: accId,
+            secretSnapshot: { hasQr: true },
+            stateObj: {
+              mode: 'baileys',
+              method: runtime.method,
+              label,
+              phoneNumber: runtime.phoneNumber,
+              pairingCode: runtime.pairingCode,
+              qrPayload: runtime.qrPayload,
+              qrDataUrl: runtime.qrDataUrl,
+            },
+          }).catch(() => {});
+
+          clearTimeout(initTimer);
+          finishReady();
+        }
+
+        if (connection === 'open') {
+          const rawId = sock.user?.id || state.creds?.me?.id || '';
+          const linkedPhone = rawId ? rawId.split(':')[0].split('@')[0] : runtime.phoneNumber;
+
+          if (runtime.expectedPhoneNumber && linkedPhone && !phonesMatch(runtime.expectedPhoneNumber, linkedPhone)) {
+            const mask = (p) => {
+              const d = String(p || '').replace(/\D/g, '');
+              return d.length > 4 ? `+${d.slice(0, 3)} XXXXX-${d.slice(-4)}` : 'unknown';
+            };
+            const mismatchMsg = `Different WhatsApp account detected. This slot is linked to ${mask(runtime.expectedPhoneNumber)}. Please scan using the original phone or create a new WhatsApp account slot.`;
+            runtime.manualDisconnect = true;
+            runtime.status = 'disconnected';
+            runtime.lastError = mismatchMsg;
+            activeSockets.delete(accId);
+            // logout() sends the companion-device unlink to WhatsApp; end()
+            // guarantees the socket is torn down even if logout stalls.
+            await sock.logout().catch(() => {});
+            await sock.end(undefined).catch(() => {});
+            await fs.rm(authDir, { recursive: true, force: true }).catch(() => {});
+            // phone_number & label intentionally untouched — original identity preserved.
+            await query(
+              `UPDATE whatsapp_accounts SET status = 'disconnected', updated_at = NOW() WHERE id = $1 AND client_id IS NOT DISTINCT FROM $2`,
+              [accId, cId]
+            ).catch(() => {});
+            emitToClient(cId, 'whatsapp:status', {
+              accountId: accId,
+              status: 'mismatch',
+              expectedPhone: mask(runtime.expectedPhoneNumber),
+              scannedPhone: mask(linkedPhone),
+              error: mismatchMsg,
+            }).catch(() => {});
+            clearTimeout(initTimer);
+            finishReady();
+            return;
+          }
+
+          runtime.status = 'connected';
+          runtime.phoneNumber = linkedPhone || runtime.phoneNumber;
+          runtime.pushName = sock.user?.name || state.creds?.me?.name || label;
+          runtime.qrPayload = null;
+          runtime.qrDataUrl = null;
+          runtime.pairingCode = null;
+          runtime.lastError = null;
+
+          await query(
+            `UPDATE whatsapp_accounts
+             SET status = 'connected',
+                 provider = 'baileys',
+                 phone_number = COALESCE($1, phone_number),
+                 last_activity_at = NOW(),
+                 updated_at = NOW()
+             WHERE id = $2 AND client_id IS NOT DISTINCT FROM $3`,
+            [runtime.phoneNumber, accId, cId]
+          ).catch(() => {});
+          emitToClient(cId, 'whatsapp:status', {
+            accountId: accId,
+            status: 'connected',
+            phoneNumber: runtime.phoneNumber || null,
+          }).catch(() => {});
+
+          await persistSessionState({
+            clientId: cId,
+            accountId: accId,
+            secretSnapshot: { registered: true, me: sock.user || state.creds?.me || null },
+            stateObj: {
+              mode: 'baileys',
+              method: runtime.method,
+              label,
+              phoneNumber: runtime.phoneNumber,
+              pushName: runtime.pushName,
+            },
+          }).catch(() => {});
+
+          await recordAuditLog({
+            clientId: cId,
+            actorType: 'system',
+            actorId: null,
+            action: 'WHATSAPP_ACTIVE',
+            entityType: 'whatsapp_account',
+            entityId: accId,
+            metadata: { label, phoneNumber: runtime.phoneNumber },
+          }).catch(() => {});
+
+          clearTimeout(initTimer);
+          finishReady();
+        }
+
+        if (connection === 'close') {
+          const err = lastDisconnect?.error;
+          const statusCode = err?.output?.statusCode;
+          runtime.lastError = friendlySocketError(err?.message);
+
+          if (runtime.manualDisconnect) {
+            runtime.status = 'disconnected';
+            clearTimeout(initTimer);
+            finishReady();
+            return;
+          }
+
+          if (statusCode === DisconnectReason.loggedOut) {
+            runtime.status = 'disconnected';
+            activeSockets.delete(accId);
+            await fs.rm(authDir, { recursive: true, force: true }).catch(() => {});
+            await query(
+              `UPDATE whatsapp_accounts SET status = 'disconnected', updated_at = NOW() WHERE id = $1 AND client_id IS NOT DISTINCT FROM $2`,
+              [accId, cId]
+            ).catch(() => {});
+            emitToClient(cId, 'whatsapp:status', {
+              accountId: accId,
+              status: 'disconnected',
+              phoneNumber: runtime.phoneNumber || null,
+            }).catch(() => {});
+            clearTimeout(initTimer);
+            finishReady();
+            return;
+          }
+
+          const shouldAutoReconnect = retryCount < 5;
+          if (shouldAutoReconnect) {
+            runtime.status = 'connecting';
+            clearTimeout(initTimer);
+            const delayMs =
+              statusCode === 515 || statusCode === DisconnectReason.restartRequired
+                ? 500 + retryCount * 500
+                : Math.min(15000, 1000 * 2 ** retryCount) + Math.floor(Math.random() * 400);
+            runtime.reconnectTimer = setTimeout(() => {
+              whatsappProvider
+                .initConnection({
+                  clientId: cId,
+                  accountId: accId,
+                  label,
+                  phoneNumber: runtime.phoneNumber,
+                  method: runtime.method,
+                  clearAuth: false,
+                  retryCount: retryCount + 1,
+                })
+                .then((retryRes) => {
+                  if (!settled) {
+                    settled = true;
+                    resolveReady(retryRes);
+                  }
+                })
+                .catch(() => {
+                  finishReady();
+                });
+            }, delayMs);
+          } else {
+            runtime.status = 'disconnected';
+            clearTimeout(initTimer);
+            finishReady();
+          }
+        }
+      } catch (handlerErr) {
+        runtime.lastError = friendlySocketError(handlerErr.message);
+        clearTimeout(initTimer);
+        finishReady();
+      }
+    });
+
+    sock.ev.on('messages.update', async (updates) => {
+      try {
+        for (const item of updates || []) {
+          const msgId = item?.key?.id;
+          const ack = item?.update?.status;
+          if (!msgId || (ack !== 3 && ack !== 4)) continue;
+          const nextStatus = ack === 4 ? 'read' : 'delivered';
+          await query(
+            `UPDATE messages
+             SET status = $1,
+                 delivered_at = CASE WHEN $1 = 'delivered' AND delivered_at IS NULL THEN NOW() ELSE delivered_at END,
+                 read_at = CASE WHEN $1 = 'read' AND read_at IS NULL THEN NOW() ELSE read_at END,
+                 updated_at = NOW()
+             WHERE provider_message_id = $2`,
+            [nextStatus, msgId]
+          ).catch(() => {});
+        }
+      } catch {
+        // never crash on receipt update
+      }
+    });
+
+    await persistSessionState({
+      clientId: cId,
+      accountId: accId,
+      secretSnapshot: { initialized: true },
+      stateObj: { mode: 'baileys', method, label, phoneNumber: phoneNumber || null },
+    });
+
+    return readyPromise;
+  },
+
+  async confirmConnected({ clientId, accountId, phoneNumber }) {
+    const accId = Number(accountId);
+    const cId = normalizeClientId(clientId);
+    await closeRuntimeSocket(accId);
+
+    await persistSessionState({
+      clientId: cId,
+      accountId: accId,
+      secretSnapshot: { adapter: 'test_adapter', verifiedAt: new Date().toISOString() },
+      stateObj: { mode: 'test_adapter', phoneNumber: phoneNumber || '9000000099' },
+    });
+
+    await query(
+      `UPDATE whatsapp_accounts
+       SET status = 'connected', phone_number = COALESCE($1, phone_number), last_activity_at = NOW(), updated_at = NOW()
+       WHERE id = $2 AND client_id IS NOT DISTINCT FROM $3`,
+      [phoneNumber || null, accId, cId]
+    );
+    return { status: 'connected', mode: 'test_adapter' };
+  },
+
+  async disconnect({ clientId, accountId }) {
+    const accId = Number(accountId);
+    const cId = normalizeClientId(clientId);
+    // Capture the stored identity BEFORE closing so the UI/log keeps showing
+    // who owns this slot — label & phone_number are intentionally preserved.
+    const identityRes = await query(
+      `SELECT label, phone_number FROM whatsapp_accounts WHERE id = $1 AND client_id IS NOT DISTINCT FROM $2`,
+      [accId, cId]
+    ).catch(() => ({ rows: [] }));
+    const keptLabel = identityRes.rows[0]?.label || null;
+    const keptPhone = identityRes.rows[0]?.phone_number || null;
+    await closeRuntimeSocket(accId, { logout: true });
+    await fs.rm(getAuthDir(cId, accId), { recursive: true, force: true }).catch(() => {});
+    await query(
+      `UPDATE whatsapp_accounts SET status = 'disconnected', updated_at = NOW() WHERE id = $1 AND client_id IS NOT DISTINCT FROM $2`,
+      [accId, cId]
+    );
+    emitToClient(cId, 'whatsapp:status', {
+      accountId: accId,
+      status: 'disconnected',
+      phoneNumber: keptPhone,
+      label: keptLabel,
+    }).catch(() => {});
+    return { status: 'disconnected', label: keptLabel, phoneNumber: keptPhone };
+  },
+
+  async markStaleDisconnectedOnBoot() {
+    if (env.nodeEnv === 'test') return;
+    try {
+      await query(
+        `UPDATE whatsapp_accounts
+         SET status = 'disconnected', updated_at = NOW()
+         WHERE status IN ('connected', 'connecting', 'qr_ready') AND provider = 'baileys'`
+      );
+    } catch (err) {
+      console.error('[WhatsApp Boot Cleanup Warning]', err.message);
+    }
+  },
+
+  async disconnectAllForClient(clientId) {
+    if (!clientId) return;
+    try {
+      const res = await query(
+        `SELECT id FROM whatsapp_accounts
+         WHERE client_id = $1 AND provider = 'baileys' AND status IN ('connected', 'connecting', 'qr_ready')`,
+        [Number(clientId)]
+      );
+      for (const row of res.rows) {
+        await whatsappProvider.disconnect({ clientId: Number(clientId), accountId: Number(row.id) }).catch(() => {});
+      }
+    } catch (err) {
+      console.error('[WhatsApp Logout Cleanup Warning]', err.message);
+    }
+  },
+
+  async restoreConnectedSessions() {
+    if (env.nodeEnv === 'test') return;
+    try {
+      const res = await query(
+        `SELECT wa.id, wa.client_id, wa.label, wa.phone_number, ws.session_state->>'mode' AS mode
+         FROM whatsapp_accounts wa
+         LEFT JOIN whatsapp_sessions ws ON ws.whatsapp_account_id = wa.id
+         WHERE wa.is_active = TRUE AND wa.status = 'connected' AND wa.provider = 'baileys'`
+      );
+      for (const row of res.rows) {
+        if (row.mode === 'test_adapter') continue;
+        const authDir = getAuthDir(row.client_id, row.id);
+        try {
+          await fs.access(path.join(authDir, 'creds.json'));
+          whatsappProvider
+            .initConnection({
+              clientId: row.client_id,
+              accountId: row.id,
+              label: row.label,
+              phoneNumber: row.phone_number,
+              method: 'qr',
+              clearAuth: false,
+            })
+            .catch(() => {});
+        } catch {
+          // Account has no saved Baileys keys yet
+        }
+      }
+    } catch {
+      // Non-fatal if DB unavailable during startup race
+    }
+  },
+
+  async sendText({ account, toMobile, text }) {
+    if (account.status === 'needs_reconnect') {
+      return {
+        ok: false,
+        status: 'failed',
+        errorCode: WHATSAPP_ERROR_CODES.NEEDS_RECONNECT,
+        error: 'WhatsApp credentials need to be re-linked. Please reconnect.',
+      };
+    }
+    if (account.status !== 'connected') {
+      return {
+        ok: false,
+        status: 'failed',
+        errorCode: WHATSAPP_ERROR_CODES.NOT_CONNECTED,
+        error: 'WhatsApp account is not connected.',
+      };
+    }
+    if (account.messages_sent_today >= account.daily_cap) {
+      return {
+        ok: false,
+        status: 'failed',
+        errorCode: WHATSAPP_ERROR_CODES.DAILY_CAP_REACHED,
+        error: `Daily cap reached (${account.daily_cap}).`,
+      };
+    }
+
+    if (!socketOwnerProcess && env.nodeEnv !== 'test') {
+      const bridged = await proxyToSocketOwner('send-text', { account, toMobile, text });
+      if (bridged && typeof bridged.ok === 'boolean') return bridged;
+      return {
+        ok: false,
+        status: 'failed',
+        errorCode: WHATSAPP_ERROR_CODES.NOT_CONNECTED,
+        error: 'WhatsApp API server socket is offline. Please ensure the API server is running and connected.',
+      };
+    }
+
+    const runtime = await ensureLiveSocket(account);
+    if (runtime?.sock && runtime.status === 'connected') {
+      const target = await resolveRecipientJid(runtime, account, toMobile);
+      if (!target.ok) {
+        return {
+          ok: false,
+          status: 'failed',
+          errorCode: target.errorCode || WHATSAPP_ERROR_CODES.SEND_FAILED,
+          error: target.error,
+        };
+      }
+      try {
+        const sent = await runtime.sock.sendMessage(target.jid, { text });
+        if (!sent?.key?.id) {
+          return {
+            ok: false,
+            status: 'failed',
+            errorCode: WHATSAPP_ERROR_CODES.SEND_FAILED,
+            error: 'WhatsApp did not return a message confirmation ID.',
+          };
+        }
+        return {
+          ok: true,
+          status: 'sent',
+          providerMessageId: sent.key.id,
+          toMobile,
+        };
+      } catch (err) {
+        const mapped = mapBaileysSendError(err);
+        return { ok: false, status: 'failed', errorCode: mapped.errorCode, error: mapped.error };
+      }
+    }
+
+    if (process.env.NODE_ENV !== 'production' && account.id && (await isTestSessionMode(account.id))) {
+      const jid = toWhatsappJid(toMobile, inferSenderCountryCode(account));
+      if (!jid) {
+        return { ok: false, status: 'failed', errorCode: WHATSAPP_ERROR_CODES.SEND_FAILED, error: 'Invalid recipient phone number.' };
+      }
+      return {
+        ok: true,
+        status: 'sent',
+        providerMessageId: `test_${crypto.randomUUID()}`,
+        toMobile,
+        mode: 'test_adapter',
+      };
+    }
+
+    return {
+      ok: false,
+      status: 'failed',
+      errorCode: WHATSAPP_ERROR_CODES.NOT_CONNECTED,
+      error: 'WhatsApp session is offline. Click Reconnect to scan QR or pair.',
+    };
+  },
+
+  async sendDocument({ account, toMobile, filename, relativePath }) {
+    if (account.status === 'needs_reconnect') {
+      return {
+        ok: false,
+        status: 'failed',
+        errorCode: WHATSAPP_ERROR_CODES.NEEDS_RECONNECT,
+        error: 'WhatsApp credentials need to be re-linked. Please reconnect.',
+      };
+    }
+    if (account.status !== 'connected') {
+      return {
+        ok: false,
+        status: 'failed',
+        errorCode: WHATSAPP_ERROR_CODES.NOT_CONNECTED,
+        error: 'WhatsApp account is not connected.',
+      };
+    }
+
+    if (!socketOwnerProcess && env.nodeEnv !== 'test') {
+      const bridged = await proxyToSocketOwner('send-document', { account, toMobile, filename, relativePath });
+      if (bridged && typeof bridged.ok === 'boolean') return bridged;
+      return {
+        ok: false,
+        status: 'failed',
+        errorCode: WHATSAPP_ERROR_CODES.NOT_CONNECTED,
+        error: 'WhatsApp API server socket is offline. Please ensure the API server is running and connected.',
+      };
+    }
+
+    const runtime = await ensureLiveSocket(account);
+    if (runtime?.sock && runtime.status === 'connected') {
+      const target = await resolveRecipientJid(runtime, account, toMobile);
+      if (!target.ok) {
+        return {
+          ok: false,
+          status: 'failed',
+          errorCode: target.errorCode || WHATSAPP_ERROR_CODES.SEND_FAILED,
+          error: target.error,
+        };
+      }
+      try {
+        if (!relativePath) {
+          return { ok: false, status: 'failed', errorCode: WHATSAPP_ERROR_CODES.SEND_FAILED, error: 'PDF file is missing from storage.' };
+        }
+        const pdfBytes = await fs.readFile(path.join(env.storageRoot, relativePath));
+        const sent = await runtime.sock.sendMessage(target.jid, {
+          document: pdfBytes,
+          mimetype: 'application/pdf',
+          fileName: filename,
+          caption: filename,
+        });
+        if (!sent?.key?.id) {
+          return {
+            ok: false,
+            status: 'failed',
+            errorCode: WHATSAPP_ERROR_CODES.SEND_FAILED,
+            error: 'WhatsApp did not confirm document delivery (missing message ID).',
+          };
+        }
+        return {
+          ok: true,
+          status: 'sent',
+          providerMessageId: sent.key.id,
+          toMobile,
+          filename,
+        };
+      } catch (err) {
+        const mapped = mapBaileysSendError(err);
+        return { ok: false, status: 'failed', errorCode: mapped.errorCode, error: mapped.error };
+      }
+    }
+
+    if (process.env.NODE_ENV !== 'production' && account.id && (await isTestSessionMode(account.id))) {
+      const jid = toWhatsappJid(toMobile, inferSenderCountryCode(account));
+      if (!jid) {
+        return { ok: false, status: 'failed', errorCode: WHATSAPP_ERROR_CODES.SEND_FAILED, error: 'Invalid recipient phone number.' };
+      }
+      return {
+        ok: true,
+        status: 'sent',
+        providerMessageId: `testdoc_${crypto.randomUUID()}`,
+        toMobile,
+        filename,
+        mode: 'test_adapter',
+      };
+    }
+
+    return {
+      ok: false,
+      status: 'failed',
+      errorCode: WHATSAPP_ERROR_CODES.NOT_CONNECTED,
+      error: 'WhatsApp session is offline. Click Reconnect to scan QR or pair.',
+    };
+  },
+};

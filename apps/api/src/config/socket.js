@@ -1,0 +1,186 @@
+import { Server } from 'socket.io';
+import Redis from 'ioredis';
+import { env } from './env.js';
+import { query } from './db.js';
+import { parseCookies, verifyAccessToken } from '../utils/jwt.js';
+
+let ioInstance = null;
+let redisSub = null;
+let redisPub = null;
+const SOCKET_BRIDGE_CHANNEL = 'socialhub:socket:emit';
+
+function extractSocketToken(socket) {
+  const authToken = socket.handshake.auth?.token;
+  if (authToken && typeof authToken === 'string') return authToken.trim();
+
+  const header = socket.handshake.headers?.authorization;
+  if (header && header.startsWith('Bearer ')) {
+    return header.slice(7).trim();
+  }
+
+  const cookies = parseCookies(socket.handshake.headers?.cookie || '');
+  return cookies.sh_client_access_token || cookies.sh_admin_access_token || cookies.sh_access_token || null;
+}
+
+export function initSocketServer(httpServer) {
+  const io = new Server(httpServer, {
+    cors: {
+      origin: env.corsOrigin,
+      credentials: true,
+    },
+  });
+
+  io.use(async (socket, next) => {
+    try {
+      const token = extractSocketToken(socket);
+      if (!token) {
+        const err = new Error('Authentication required');
+        err.data = { code: 'UNAUTHENTICATED' };
+        return next(err);
+      }
+      const decoded = verifyAccessToken(token);
+
+      // The JWT alone is not enough — the device session must still be live,
+      // otherwise a logged-out/revoked session keeps receiving tenant events
+      // until the 15-minute access token expires.
+      if (decoded.sessionId) {
+        const sess = await query(
+          `SELECT is_active, revoked_at FROM user_devices WHERE id = $1 AND actor_type = $2 AND actor_id = $3`,
+          [Number(decoded.sessionId), decoded.actorType, Number(decoded.sub)]
+        );
+        const row = sess.rows[0];
+        if (!row || !row.is_active || row.revoked_at) {
+          const err = new Error('Session has ended');
+          err.data = { code: 'SESSION_REVOKED' };
+          return next(err);
+        }
+      }
+
+      socket.data.auth = {
+        userId: Number(decoded.sub),
+        role: decoded.role,
+        actorType: decoded.actorType,
+        clientId: decoded.clientId ? Number(decoded.clientId) : null,
+      };
+      return next();
+    } catch (err) {
+      const isExpired = err?.name === 'TokenExpiredError';
+      const safeErr = new Error(isExpired ? 'Token expired' : 'Invalid or expired token');
+      safeErr.data = { code: isExpired ? 'TOKEN_EXPIRED' : 'UNAUTHENTICATED' };
+      return next(safeErr);
+    }
+  });
+
+  io.on('connection', (socket) => {
+    try {
+      const { role, clientId } = socket.data.auth || {};
+      if (role === 'super_admin') {
+        socket.join('admin');
+        const requestedClientId = Number(
+          socket.handshake.auth?.clientId || socket.handshake.headers?.['x-client-id'] || 0
+        );
+        if (requestedClientId > 0) {
+          socket.join(`client:${requestedClientId}`);
+        }
+        socket.on('join:client', (targetId) => {
+          try {
+            const cid = Number(targetId);
+            if (cid > 0) socket.join(`client:${cid}`);
+          } catch {
+            // ignore malformed room join
+          }
+        });
+      } else if (clientId) {
+        socket.join(`client:${clientId}`);
+      }
+    } catch {
+      // keep socket handler resilient
+    }
+  });
+
+  // Optional Redis pub/sub bridge so background worker processes can push socket events
+  try {
+    redisSub = new Redis(env.redisUrl, {
+      maxRetriesPerRequest: 1,
+      lazyConnect: true,
+      retryStrategy: () => null,
+    });
+    redisSub.on('error', () => {});
+    redisSub
+      .connect()
+      .then(() => redisSub.subscribe(SOCKET_BRIDGE_CHANNEL))
+      .then(() => {
+        redisSub.on('message', (_channel, raw) => {
+          try {
+            const { clientId, event, payload } = JSON.parse(raw);
+            if (event) {
+              if (clientId) {
+                io.to(`client:${Number(clientId)}`).to('admin').emit(event, payload);
+              } else {
+                io.to('admin').emit(event, payload);
+              }
+            }
+          } catch {
+            // ignore malformed bridge message
+          }
+        });
+      })
+      .catch(() => {
+        redisSub?.disconnect();
+        redisSub = null;
+      });
+  } catch {
+    redisSub = null;
+  }
+
+  ioInstance = io;
+  return io;
+}
+
+export function getIo() {
+  return ioInstance;
+}
+
+export async function emitToClient(clientId, event, payload) {
+  if (!event) return;
+  if (ioInstance) {
+    if (clientId) {
+      ioInstance.to(`client:${Number(clientId)}`).to('admin').emit(event, payload);
+    } else {
+      ioInstance.to('admin').emit(event, payload);
+    }
+    return;
+  }
+
+  // Called from worker process (no ioInstance): publish over Redis bridge if available
+  try {
+    if (!redisPub) {
+      redisPub = new Redis(env.redisUrl, {
+        maxRetriesPerRequest: 1,
+        lazyConnect: true,
+        retryStrategy: () => null,
+      });
+      redisPub.on('error', () => {});
+      await redisPub.connect();
+    }
+    await redisPub.publish(
+      SOCKET_BRIDGE_CHANNEL,
+      JSON.stringify({ clientId: clientId ? Number(clientId) : null, event, payload })
+    );
+  } catch {
+    // Non-fatal if Redis is unavailable
+  }
+}
+
+export async function closeSocketServer() {
+  try {
+    if (redisSub) await redisSub.quit();
+  } catch {}
+  try {
+    if (redisPub) await redisPub.quit();
+  } catch {}
+  if (ioInstance) {
+    ioInstance.close();
+    ioInstance = null;
+  }
+}

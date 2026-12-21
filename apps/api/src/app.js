@@ -1,0 +1,138 @@
+import crypto from 'node:crypto';
+import compression from 'compression';
+import cors from 'cors';
+import express from 'express';
+import helmet from 'helmet';
+import morgan from 'morgan';
+import swaggerUi from 'swagger-ui-express';
+import { env } from './config/env.js';
+import { swaggerSpec } from './config/swagger.js';
+import { errorHandler, notFoundHandler } from './middlewares/error.middleware.js';
+import { createRateLimiter } from './middlewares/rateLimit.middleware.js';
+import { requestIdMiddleware } from './middlewares/requestId.middleware.js';
+import { AppError } from './utils/appError.js';
+import v1Routes from './routes/v1.routes.js';
+import { getInternalBridgeToken, whatsappProvider } from './modules/whatsapp/whatsappProvider.adapter.js';
+
+export function createApp() {
+  const app = express();
+
+  // Trust the first proxy hop so req.ip reflects the real client IP
+  // (X-Forwarded-For) instead of the reverse proxy / load balancer address.
+  app.set('trust proxy', 1);
+
+  app.use(requestIdMiddleware);
+
+  app.use(
+    helmet({
+      crossOriginResourcePolicy: { policy: 'cross-origin' },
+    })
+  );
+  const allowedOrigins = new Set(
+    env.corsOrigin
+      .split(',')
+      .map((origin) => origin.trim())
+      .filter(Boolean)
+  );
+  allowedOrigins.add('http://localhost:3000');
+  allowedOrigins.add('http://127.0.0.1:3000');
+
+  const baseDomain = String(process.env.APP_BASE_DOMAIN || '').trim().toLowerCase();
+  const escapedBase = baseDomain.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const prodBaseRegex = baseDomain ? new RegExp(`^https:\\/\\/([a-z0-9-]+\\.)?${escapedBase}$`, 'i') : null;
+
+  app.use(
+    cors({
+      origin(origin, callback) {
+        if (!origin) return callback(null, true);
+        if (allowedOrigins.has(origin)) return callback(null, true);
+        if (/^http:\/\/[a-z0-9-]+\.localhost:3000$/i.test(origin)) {
+          return callback(null, true);
+        }
+        if (env.nodeEnv !== 'production' && /^https?:\/\/([a-z0-9-]+\.)?(localhost|127\.0\.0\.1)(:\d+)?$/i.test(origin)) {
+          return callback(null, true);
+        }
+        if (prodBaseRegex && prodBaseRegex.test(origin)) {
+          return callback(null, true);
+        }
+        return callback(new AppError('Origin not allowed by CORS policy.', { statusCode: 403, code: 'CORS_FORBIDDEN' }));
+      },
+      credentials: true,
+      allowedHeaders: ['Authorization', 'Content-Type', 'x-client-id', 'x-auth-portal', 'Idempotency-Key'],
+      exposedHeaders: ['X-Request-Id', 'Retry-After', 'Idempotent-Replay'],
+    })
+  );
+  app.use(compression({ threshold: 1024 }));
+  app.use('/api/v1/client-errors', express.json({ limit: '4kb' }));
+  app.use(express.json({ limit: '2mb' }));
+  app.use(express.urlencoded({ extended: true }));
+
+  if (env.nodeEnv !== 'test') {
+    app.use(morgan('dev'));
+  }
+
+  app.get('/api-docs.json', (_req, res) => {
+    res.json(swaggerSpec);
+  });
+  app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(swaggerSpec));
+
+  // Internal loopback-only bridge so BullMQ worker processes can invoke live
+  // Baileys sockets held in-memory by the API server process.
+  app.post('/internal/whatsapp/:action', async (req, res) => {
+    const ip = String(req.socket?.remoteAddress || '');
+    const isLoopback = ip === '127.0.0.1' || ip === '::1' || ip === '::ffff:127.0.0.1';
+    if (!isLoopback) {
+      return res.status(403).json({ ok: false, error: 'Forbidden' });
+    }
+    const provided = String(req.headers['x-internal-wa-token'] || '');
+    const expected = getInternalBridgeToken();
+    if (
+      provided.length !== expected.length ||
+      !crypto.timingSafeEqual(Buffer.from(provided), Buffer.from(expected))
+    ) {
+      return res.status(401).json({ ok: false, error: 'Unauthorized' });
+    }
+    const { action } = req.params;
+    const { account, toMobile, text, filename, relativePath } = req.body || {};
+    try {
+      if (action === 'live-status') {
+        const liveStatus = await whatsappProvider.getAccountLiveStatus(account || {});
+        return res.json({ ok: true, liveStatus });
+      }
+      if (action === 'send-text') {
+        const result = await whatsappProvider.sendText({ account, toMobile, text });
+        return res.json(result);
+      }
+      if (action === 'send-document') {
+        const result = await whatsappProvider.sendDocument({ account, toMobile, filename, relativePath });
+        return res.json(result);
+      }
+      return res.status(404).json({ ok: false, error: 'Unknown internal action' });
+    } catch (err) {
+      return res.status(500).json({ ok: false, error: err?.message || 'Bridge execution failed' });
+    }
+  });
+
+  const authLoginLimiter = createRateLimiter({
+    windowMs: 15 * 60 * 1000,
+    max: 25,
+    message: 'Too many sign-in attempts. Please wait a few minutes and try again.',
+  });
+  const apiGeneralLimiter = createRateLimiter({
+    windowMs: 60 * 1000,
+    max: 600,
+    message: 'Rate limit exceeded. Please slow down requests.',
+  });
+
+  app.use('/api/v1/auth/login', authLoginLimiter);
+  app.use('/api/v1', apiGeneralLimiter, (_req, res, next) => {
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, private');
+    res.setHeader('Pragma', 'no-cache');
+    next();
+  }, v1Routes);
+
+  app.use(notFoundHandler);
+  app.use(errorHandler);
+
+  return app;
+}

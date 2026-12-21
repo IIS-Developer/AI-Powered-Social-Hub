@@ -1,0 +1,34 @@
+import dotenv from 'dotenv';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+
+dotenv.config({ path: path.resolve(__dirname, '../../.env') });
+
+const isProd = process.env.NODE_ENV === 'production';
+
+function requireSecret(name, fallbackDevValue) {
+  const val = process.env[name];
+  if (val && val.trim().length > 0) return val.trim();
+  if (isProd) {
+    throw new Error(`Missing required environment variable: ${name}`);
+  }
+  return fallbackDevValue;
+}
+
+export const env = {
+  nodeEnv: process.env.NODE_ENV || 'development',
+  port: Number(process.env.PORT || 4000),
+  corsOrigin: process.env.CORS_ORIGIN || 'http://localhost:3000',
+  databaseUrl:
+    process.env.DATABASE_URL ||
+    `postgresql://${process.env.POSTGRES_USER || 'postgres'}:${process.env.POSTGRES_PASSWORD || 'postgres'}@${process.env.POSTGRES_HOST || 'localhost'}:${process.env.POSTGRES_PORT || '5432'}/${process.env.POSTGRES_DB || 'ai_social_hub'}`,
+  redisUrl: process.env.REDIS_URL || 'redis://localhost:6379',
+  jwtAccessSecret: requireSecret('JWT_ACCESS_SECRET', 'dev-only-access-secret-change-in-env'),
+  jwtRefreshSecret: requireSecret('JWT_REFRESH_SECRET', 'dev-only-refresh-secret-change-in-env'),
+  jwtAccessExpiresIn: process.env.JWT_ACCESS_EXPIRES_IN || '15m',
+  jwtRefreshExpiresIn: process.env.JWT_REFRESH_EXPIRES_IN || '7d',
+  storageRoot: path.resolve(__dirname, '../../storage'),
+};

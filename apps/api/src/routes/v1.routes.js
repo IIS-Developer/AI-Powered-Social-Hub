@@ -1,0 +1,46 @@
+import { Router } from 'express';
+import adminRoutes from '../modules/admin/admin.routes.js';
+import authRoutes from '../modules/auth/auth.routes.js';
+import campaignsRoutes from '../modules/campaigns/campaigns.routes.js';
+import clientErrorsRoutes from '../modules/client-errors/clientErrors.routes.js';
+import devRoutes from '../modules/dev/dev.routes.js';
+import messageTemplatesRoutes from '../modules/campaigns/messageTemplates.routes.js';
+import contactGroupsRoutes from '../modules/contacts/contactGroups.routes.js';
+import contactsRoutes from '../modules/contacts/contacts.routes.js';
+import dynamicFieldsRoutes from '../modules/dynamic-fields/dynamicFields.routes.js';
+import healthRoutes from '../modules/health/health.routes.js';
+import { adminLandingRouter, publicLandingRouter } from '../modules/landing-content/landingContent.routes.js';
+import pdfDeliveryRoutes from '../modules/pdf-delivery/pdfDelivery.routes.js';
+import pdfGenerationRoutes from '../modules/pdf-generation/pdfGeneration.routes.js';
+import pdfTemplatesRoutes from '../modules/pdf-templates/pdfTemplates.routes.js';
+import { adminReleasesRouter, clientReleasesRouter } from '../modules/releases/releases.routes.js';
+import reportsRoutes from '../modules/reports/reports.routes.js';
+import rolesRoutes from '../modules/roles/roles.routes.js';
+import usersRoutes from '../modules/users/users.routes.js';
+import whatsappRoutes from '../modules/whatsapp/whatsapp.routes.js';
+
+const router = Router();
+
+router.use('/', healthRoutes);
+router.use('/client-errors', clientErrorsRoutes);
+router.use('/dev', devRoutes);
+router.use('/public', publicLandingRouter);
+router.use('/auth', authRoutes);
+router.use('/admin', adminRoutes);
+router.use('/admin/landing-content', adminLandingRouter);
+router.use('/admin/releases', adminReleasesRouter);
+router.use('/releases', clientReleasesRouter);
+router.use('/users', usersRoutes);
+router.use('/roles', rolesRoutes);
+router.use('/config', dynamicFieldsRoutes);
+router.use('/contacts', contactsRoutes);
+router.use('/contact-groups', contactGroupsRoutes);
+router.use('/whatsapp', whatsappRoutes);
+router.use('/message-templates', messageTemplatesRoutes);
+router.use('/campaigns', campaignsRoutes);
+router.use('/pdf/templates', pdfTemplatesRoutes);
+router.use('/pdf/delivery', pdfDeliveryRoutes);
+router.use('/pdf', pdfGenerationRoutes);
+router.use('/reports', reportsRoutes);
+
+export default router;

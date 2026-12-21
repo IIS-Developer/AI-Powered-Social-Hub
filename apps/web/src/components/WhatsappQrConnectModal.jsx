@@ -1,0 +1,181 @@
+'use client';
+
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { QrcodeOutlined, ReloadOutlined } from '@ant-design/icons';
+import { Alert, Button, Modal, Space, Typography } from 'antd';
+import { apiRequest } from '../services/apiClient';
+import { socketClient } from '../services/socketClient';
+import { useAuth } from '../context/AuthContext';
+import { resolveErrorInfo } from '../lib/errorMessages';
+import TrackingEyes from './TrackingEyes';
+
+const { Text } = Typography;
+
+export default function WhatsappQrConnectModal({
+  open,
+  accountId = null,
+  accountLabel = 'WhatsApp Sender',
+  onClose,
+  onConnected,
+}) {
+  const { user } = useAuth();
+  // Super Admin manages platform-owned connectors (client_id IS NULL);
+  // tenant users stay scoped to their active workspace.
+  const platformOpt = useMemo(
+    () => (user?.role === 'super_admin' ? { clientId: false } : {}),
+    [user?.role]
+  );
+  const [loading, setLoading] = useState(false);
+  const [errorMsg, setErrorMsg] = useState(null);
+  const [qrState, setQrState] = useState(null);
+
+  const startQrConnect = useCallback(async () => {
+    setLoading(true);
+    setErrorMsg(null);
+    try {
+      let resolvedId = accountId ? Number(accountId) : null;
+      let pairing = {};
+
+      if (resolvedId) {
+        const res = await apiRequest(`/whatsapp/${resolvedId}/reconnect`, {
+          method: 'POST',
+          auth: true,
+          ...platformOpt,
+          body: { method: 'qr' },
+        });
+        pairing = res.data || {};
+      } else {
+        const res = await apiRequest('/whatsapp/connect', {
+          method: 'POST',
+          auth: true,
+          ...platformOpt,
+          body: {
+            label: accountLabel || 'WhatsApp Sender',
+            method: 'qr',
+          },
+        });
+        const d = res.data || {};
+        resolvedId = Number(d.account?.id || d.accountId || 0) || null;
+        pairing = d.pairing || d;
+      }
+
+      if (pairing.status === 'connected' && resolvedId) {
+        onConnected?.(resolvedId, pairing.phoneNumber || null);
+        return;
+      }
+      setQrState({ ...pairing, accountId: resolvedId });
+    } catch (err) {
+      setErrorMsg(resolveErrorInfo(err).message);
+    } finally {
+      setLoading(false);
+    }
+  }, [accountId, accountLabel, onConnected, platformOpt]);
+
+  useEffect(() => {
+    let active = true;
+    queueMicrotask(() => {
+      if (!active) return;
+      if (!open) {
+        setQrState(null);
+        setErrorMsg(null);
+        return;
+      }
+      startQrConnect();
+    });
+    return () => {
+      active = false;
+    };
+  }, [open, startQrConnect]);
+
+  useEffect(() => {
+    if (!open || !qrState?.accountId || qrState.status === 'connected') return;
+
+    const unsub = socketClient.subscribe('whatsapp:status', (evt) => {
+      if (Number(evt?.accountId) === Number(qrState.accountId) && evt?.status === 'connected') {
+        onConnected?.(Number(qrState.accountId), evt.phoneNumber || null);
+      }
+    });
+
+    const timer = setInterval(async () => {
+      try {
+        const res = await apiRequest(`/whatsapp/${qrState.accountId}/qr`, { auth: true, ...platformOpt });
+        const d = res.data || {};
+        if (d.status === 'connected') {
+          onConnected?.(Number(qrState.accountId), d.phoneNumber || null);
+          return;
+        }
+        setQrState((prev) => (prev ? { ...prev, ...d } : null));
+      } catch {
+        // ignore transient poll error
+      }
+    }, 2500);
+
+    return () => {
+      unsub();
+      clearInterval(timer);
+    };
+  }, [open, qrState?.accountId, qrState?.status, onConnected, platformOpt]);
+
+  return (
+    <Modal
+      open={open}
+      onCancel={onClose}
+      footer={[
+        <Button key="refresh" icon={<ReloadOutlined />} onClick={startQrConnect} loading={loading}>
+          Refresh QR
+        </Button>,
+        <Button key="close" onClick={onClose}>
+          Close
+        </Button>,
+      ]}
+      title={
+        <Space>
+          <QrcodeOutlined style={{ color: 'var(--neu-accent)' }} />
+          <span>WhatsApp Not Connected — Scan QR to Login</span>
+        </Space>
+      }
+    >
+      <Space direction="vertical" size={14} style={{ width: '100%' }}>
+        <Alert
+          type="warning"
+          showIcon
+          message="WhatsApp is disconnected"
+          description="Open WhatsApp on your phone → Linked Devices → Link a Device, and scan this QR code. Once linked, you can send PDFs immediately."
+        />
+        {errorMsg && <Alert type="error" showIcon message={errorMsg} />}
+
+        <div
+          style={{
+            display: 'grid',
+            placeItems: 'center',
+            minHeight: 240,
+            padding: 16,
+            borderRadius: 16,
+            background: 'var(--neu-surface)',
+          }}
+        >
+          {loading ? (
+            <Space direction="vertical" align="center">
+              <TrackingEyes size="sm" label="Generating WhatsApp QR code…" />
+              <Text type="secondary">Generating WhatsApp QR code...</Text>
+            </Space>
+          ) : qrState?.qrDataUrl ? (
+            <>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={qrState.qrDataUrl}
+                alt="WhatsApp Login QR Code"
+                onError={(e) => { e.currentTarget.style.display = 'none'; }}
+                style={{ width: 220, height: 220, borderRadius: 10, background: '#fff', padding: 8 }}
+              />
+            </>
+          ) : (
+            <Text type="secondary">
+              {qrState?.lastError || 'Waiting for QR code from WhatsApp...'}
+            </Text>
+          )}
+        </div>
+      </Space>
+    </Modal>
+  );
+}

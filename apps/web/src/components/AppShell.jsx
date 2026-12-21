@@ -1,0 +1,600 @@
+'use client';
+
+import React, { useEffect, useState } from 'react';
+import Link from 'next/link';
+import { usePathname, useRouter } from 'next/navigation';
+import {
+  ApiOutlined,
+  BarChartOutlined,
+  BellOutlined,
+  ContactsOutlined,
+  CrownOutlined,
+  DashboardOutlined,
+  DatabaseOutlined,
+  EditOutlined,
+  FilePdfOutlined,
+  FormOutlined,
+  HomeOutlined,
+  LockOutlined,
+  LoginOutlined,
+  LogoutOutlined,
+  MenuFoldOutlined,
+  MenuUnfoldOutlined,
+  MessageOutlined,
+  SearchOutlined,
+  SendOutlined,
+  SettingOutlined,
+  TeamOutlined,
+} from '@ant-design/icons';
+import { Avatar, Badge, Button, Input, Layout, List, Modal, Menu, Select, Space, Tag, Typography } from 'antd';
+import { useAuth } from '../context/AuthContext';
+import { apiRequest, SWAGGER_URL } from '../services/apiClient';
+import { canAccessNavItem, canAccessRoute, hasModule, NAV_ITEMS, ROUTE_ACCESS } from '../lib/permissions';
+import { getCurrentShopSlug, useRootPlatformUrl } from '../lib/domain';
+import SocketStatusChip from './SocketStatusChip';
+import TrackingEyes from './TrackingEyes';
+
+const { Header, Sider, Content } = Layout;
+const { Text, Title } = Typography;
+
+const PUBLIC_ROUTES = new Set(['/', '/login', '/admin/login']);
+
+const NAV_ICONS = {
+  '/dashboard': <DashboardOutlined style={{ color: '#7B68EE' }} />,
+  '/contacts': <ContactsOutlined style={{ color: '#2563EB' }} />,
+  '/users': <TeamOutlined style={{ color: '#4F46E5' }} />,
+  '/dynamic-fields': <FormOutlined style={{ color: '#0D9488' }} />,
+  '/whatsapp': <MessageOutlined style={{ color: '#10B981' }} />,
+  '/campaigns': <SendOutlined style={{ color: '#059669' }} />,
+  '/settings': <SettingOutlined style={{ color: '#64748B' }} />,
+  '/template-studio': <EditOutlined style={{ color: '#DB2777' }} />,
+  '/reports': <BarChartOutlined style={{ color: '#0284C7' }} />,
+};
+
+const NAV_GROUPS = [
+  { key: 'audience', label: 'Audience' },
+  { key: 'campaigns', label: 'Campaigns & PDFs' },
+];
+
+export default function AppShell({ children }) {
+  const pathname = usePathname();
+  const router = useRouter();
+  const { user, authReady, logout } = useAuth();
+  // Always start expanded so SSR and the first client render match;
+  // the saved preference is applied in an effect after hydration.
+  const [collapsed, setCollapsedState] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    try {
+      if (window.localStorage.getItem('sh_sidebar_collapsed') === '1') {
+        queueMicrotask(() => {
+          if (active) setCollapsedState(true);
+        });
+      }
+    } catch {
+      // ignore storage error
+    }
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const setCollapsed = (updater) => {
+    setCollapsedState((prev) => {
+      const next = typeof updater === 'function' ? updater(prev) : updater;
+      if (typeof window !== 'undefined') {
+        try {
+          window.localStorage.setItem('sh_sidebar_collapsed', next ? '1' : '0');
+        } catch {
+      // ignore storage error
+    }
+      }
+      return next;
+    });
+  };
+  const [whatsNewOpen, setWhatsNewOpen] = useState(false);
+  const [releases, setReleases] = useState([]);
+  const [unseenIds, setUnseenIds] = useState([]);
+  const [releaseSearch, setReleaseSearch] = useState('');
+  const [releaseModuleFilter, setReleaseModuleFilter] = useState('all');
+  const [deniedToast, setDeniedToast] = useState(false);
+  const landingHref = useRootPlatformUrl('/');
+
+  const showDeniedToast = () => {
+    setDeniedToast(true);
+    setTimeout(() => setDeniedToast(false), 3000);
+  };
+
+  const isProtectedRoute = !PUBLIC_ROUTES.has(pathname) && !pathname.startsWith('/shop/');
+  const isSuperAdminOnlyRoute = pathname === '/super-admin' || pathname === '/database-design';
+  const isRoleBlocked = Boolean(user && isSuperAdminOnlyRoute && user.role !== 'super_admin');
+
+  useEffect(() => {
+    if (!authReady || !isProtectedRoute) return;
+    if (!user) {
+      const shopSlug = getCurrentShopSlug();
+      const loginPath = shopSlug ? `/shop/${shopSlug}` : isSuperAdminOnlyRoute ? '/admin/login' : '/login';
+      const safeReturnTo =
+        pathname && pathname.startsWith('/') && !pathname.startsWith('//') && pathname !== loginPath
+          ? `?returnTo=${encodeURIComponent(pathname)}`
+          : '';
+      router.replace(`${loginPath}${safeReturnTo}`);
+    }
+  }, [authReady, isProtectedRoute, isSuperAdminOnlyRoute, pathname, user, router]);
+
+  useEffect(() => {
+    if (!user) return;
+    apiRequest('/releases/unseen', { auth: true })
+      .then((res) => {
+        const unseen = res.data || [];
+        if (unseen.length > 0) {
+          setReleases(unseen);
+          setUnseenIds(unseen.map((r) => r.id));
+          setWhatsNewOpen(true);
+        }
+      })
+      .catch(() => {});
+  }, [user]);
+
+  const openReleaseHistory = async () => {
+    setWhatsNewOpen(true);
+    if (!user) return;
+    try {
+      const res = await apiRequest('/releases', { auth: true });
+      setReleases(res.data || []);
+    } catch {
+      // keep existing
+    }
+  };
+
+  const closeWhatsNew = async () => {
+    setWhatsNewOpen(false);
+    if (user && unseenIds.length > 0) {
+      await Promise.all(
+        unseenIds.map((id) =>
+          apiRequest(`/releases/${id}/seen`, { method: 'POST', auth: true }).catch(() => {})
+        )
+      );
+      setUnseenIds([]);
+    }
+  };
+
+  const routeDenied = Boolean(user) && isProtectedRoute && !canAccessRoute(user, pathname);
+
+  useEffect(() => {
+    if (!routeDenied) return;
+    let active = true;
+    queueMicrotask(() => {
+      if (active) showDeniedToast();
+    });
+    return () => {
+      active = false;
+    };
+  }, [routeDenied, pathname]);
+  
+  const handleMenuClick = ({ key, domEvent }) => {
+    if (domEvent?.target?.closest('a')) return;
+    if (!key.startsWith('/') || key === pathname) return;
+    const item = NAV_ITEMS.find((n) => n.key === key);
+    if (item && user && !canAccessNavItem(user, item)) {
+      showDeniedToast();
+      return;
+    }
+    router.push(key);
+  };
+
+  const isSuperAdmin = user?.role === 'super_admin';
+
+  // Sidebar:
+  // - Super Admin sees strictly platform-owner screens: Overview, Clients & Releases, Custom Fields, WhatsApp, Reports, Settings.
+  // - Client Admin & Staff see workspace modules filtered by enabledModules and permissions.
+  const navChildrenFor = (groupKey) =>
+    NAV_ITEMS.filter((item) => {
+      if (item.group !== groupKey) return false;
+      const moduleOk = item.module
+        ? hasModule(user, item.module)
+        : item.moduleAny?.length
+          ? item.moduleAny.some((m) => hasModule(user, m))
+          : true; // no module gate (e.g. /settings) — permission check still applies via canAccessNavItem
+      return moduleOk;
+    }).map((item) => {
+      const allowed = canAccessNavItem(user, item);
+      return {
+        key: item.key,
+        icon: NAV_ICONS[item.key],
+        label: (
+          <span style={{ opacity: allowed ? 1 : 0.45, display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+            {allowed ? (
+              <Link href={item.key} prefetch={false}>{item.label}</Link>
+            ) : (
+              <span>{item.label}</span>
+            )}
+            {!allowed && <LockOutlined style={{ fontSize: 11, color: 'var(--neu-muted)' }} />}
+          </span>
+        ),
+      };
+    });
+
+  const menuItems = isSuperAdmin
+    ? [
+        {
+          key: '/dashboard',
+          icon: <DashboardOutlined style={{ color: '#7B68EE' }} />,
+          label: <Link href="/dashboard" prefetch={false}>Overview</Link>,
+        },
+        {
+          type: 'group',
+          key: 'group-platform',
+          label: collapsed ? '' : 'Platform',
+          children: [
+            {
+              key: '/super-admin',
+              icon: <CrownOutlined style={{ color: '#D97706' }} />,
+              label: <Link href="/super-admin" prefetch={false}>Clients &amp; Releases</Link>,
+            },
+            {
+              key: '/contacts',
+              icon: NAV_ICONS['/contacts'],
+              label: <Link href="/contacts" prefetch={false}>Contacts &amp; Groups</Link>,
+            },
+            {
+              key: '/dynamic-fields',
+              icon: NAV_ICONS['/dynamic-fields'],
+              label: <Link href="/dynamic-fields" prefetch={false}>Custom Fields</Link>,
+            },
+            {
+              key: '/whatsapp',
+              icon: NAV_ICONS['/whatsapp'],
+              label: <Link href="/whatsapp" prefetch={false}>WhatsApp</Link>,
+            },
+            {
+              key: '/campaigns',
+              icon: NAV_ICONS['/campaigns'],
+              label: <Link href="/campaigns" prefetch={false}>Message Campaigns</Link>,
+            },
+            {
+              key: '/template-studio',
+              icon: NAV_ICONS['/template-studio'],
+              label: <Link href="/template-studio" prefetch={false}>Template Studio</Link>,
+            },
+            {
+              key: '/reports',
+              icon: NAV_ICONS['/reports'],
+              label: <Link href="/reports" prefetch={false}>Reports</Link>,
+            },
+            {
+              key: '/settings',
+              icon: NAV_ICONS['/settings'],
+              label: <Link href="/settings" prefetch={false}>Settings</Link>,
+            },
+          ],
+        },
+      ]
+    : [
+        {
+          key: '/dashboard',
+          icon: <DashboardOutlined style={{ color: '#7B68EE' }} />,
+          label: <Link href="/dashboard" prefetch={false}>Overview</Link>,
+        },
+        ...NAV_GROUPS.map((g) => {
+          const children = navChildrenFor(g.key);
+          return children.length > 0
+            ? { type: 'group', key: `group-${g.key}`, label: collapsed ? '' : g.label, children }
+            : null;
+        }).filter(Boolean),
+      ];
+
+  const handleLogout = async () => {
+    const isSuper = user?.role === 'super_admin';
+    const shopSlug = getCurrentShopSlug();
+    await logout();
+    const target = isSuper ? '/admin/login' : shopSlug ? `/shop/${shopSlug}` : '/login';
+    if (typeof window !== 'undefined') {
+      window.location.replace(target);
+    } else {
+      router.replace(target);
+    }
+  };
+
+ if (isProtectedRoute && (!authReady || !user)) {
+    return <div className="neu-shell" style={{ minHeight: '100vh' }} />;
+  }
+
+  return (
+    <Layout className="neu-shell" style={{ height: '100vh' }}>
+      <Sider
+        className="neu-sider"
+        width={256}
+        collapsedWidth={72}
+        theme="light"
+        collapsible
+        collapsed={collapsed}
+        trigger={null}
+        breakpoint="md"
+        onBreakpoint={(broken) => {
+          if (broken) setCollapsed(true);
+        }}
+      >
+        <div
+          style={{
+            padding: collapsed ? '16px 10px' : '16px 18px',
+            display: 'flex',
+            alignItems: 'center',
+            gap: 12,
+            borderBottom: '1px solid rgba(208, 208, 208, 0.5)',
+          }}
+        >
+          <span className="chip chip--sm" aria-hidden="true">
+            <FilePdfOutlined />
+          </span>
+          {!collapsed && (
+            <div style={{ minWidth: 0 }}>
+              <Text strong style={{ color: 'var(--neu-heading)', fontSize: 15, display: 'block', lineHeight: 1.2 }}>
+                Social Hub
+              </Text>
+              <Text style={{ color: 'var(--neu-muted)', fontSize: 11.5 }}>
+                WhatsApp &amp; PDF Studio
+              </Text>
+            </div>
+          )}
+        </div>
+
+        <div style={{ flex: 1, overflowY: 'auto' }}>
+          <Menu
+            theme="light"
+            mode="inline"
+            selectedKeys={[pathname === '/' ? '/dashboard' : pathname]}
+            onClick={handleMenuClick}
+            items={menuItems}
+            style={{ marginTop: 8, paddingBottom: 16 }}
+          />
+        </div>
+
+        {!collapsed && user?.role === 'super_admin' && (
+          <div
+            style={{
+              padding: '12px 16px',
+              borderTop: '1px solid rgba(208, 208, 208, 0.5)',
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              gap: 8,
+            }}
+          >
+            <Link href="/database-design" style={{ fontSize: 12, color: 'var(--neu-muted)', display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+              <DatabaseOutlined style={{ color: '#6366F1' }} /> DB Schema
+            </Link>
+            <a
+              href={SWAGGER_URL}
+              target="_blank"
+              rel="noreferrer"
+              style={{ fontSize: 12, color: 'var(--neu-muted)', display: 'inline-flex', alignItems: 'center', gap: 5 }}
+            >
+              <ApiOutlined style={{ color: '#0D9488' }} /> API Docs
+            </a>
+          </div>
+        )}
+      </Sider>
+
+      <Layout className="neu-main-layout">
+        <Header
+          className="neu-header"
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            flexWrap: 'wrap',
+            gap: 12,
+          }}
+        >
+          <Space size={10} wrap>
+            <Button
+              size="middle"
+              aria-label={collapsed ? 'Expand navigation sidebar' : 'Collapse navigation sidebar'}
+              icon={collapsed ? <MenuUnfoldOutlined style={{ color: '#4F46E5' }} /> : <MenuFoldOutlined style={{ color: '#4F46E5' }} />}
+              onClick={() => setCollapsed((prev) => !prev)}
+            />
+            {user?.role === 'super_admin' && (
+              <Tag color="purple" style={{ margin: 0 }}>
+                Super Admin
+              </Tag>
+            )}
+            {user && user.role !== 'super_admin' && (
+              <Tag color="blue" style={{ margin: 0 }}>
+                {user.clientName || user.clientCode}
+              </Tag>
+            )}
+            <SocketStatusChip />
+          </Space>
+
+          <Space wrap size={[10, 8]} style={{ justifyContent: 'flex-end', maxWidth: '100%' }}>
+            <a href={landingHref}>
+              <Button icon={<HomeOutlined style={{ color: '#2563EB' }} />}>Landing</Button>
+            </a>
+            <Badge dot={unseenIds.length > 0} offset={[-4, 4]}>
+              <Button
+                aria-label="Open What's New release notes"
+                icon={<BellOutlined style={{ color: '#D97706' }} />}
+                onClick={openReleaseHistory}
+              >
+                Updates
+              </Button>
+            </Badge>
+
+            {user ? (
+              <>
+                <Space size={8}>
+                  <Avatar
+                    size={32}
+                    style={{
+                      background: 'linear-gradient(135deg, var(--neu-accent), var(--neu-accent-end))',
+                      fontWeight: 700,
+                      fontSize: 13.5,
+                    }}
+                  >
+                    {(user.fullName || 'U').charAt(0).toUpperCase()}
+                  </Avatar>
+                  <div style={{ display: 'flex', flexDirection: 'column', lineHeight: 1.2 }}>
+                    <Text style={{ color: 'var(--neu-heading)', fontWeight: 600, fontSize: 14 }}>
+                      {user.fullName}
+                    </Text>
+                    <Text style={{ color: 'var(--neu-muted)', fontSize: 11 }}>
+                      {user.role === 'super_admin'
+                        ? 'Super Admin'
+                        : user.role === 'client_admin'
+                        ? 'Client Admin'
+                        : 'Staff'}
+                    </Text>
+                  </div>
+                </Space>
+                <Button icon={<LogoutOutlined style={{ color: '#E11D48' }} />} onClick={handleLogout}>
+                  Sign Out
+                </Button>
+              </>
+            ) : (
+              <Link href="/login">
+                <Button type="primary" icon={<LoginOutlined />}>
+                  Sign In
+                </Button>
+              </Link>
+            )}
+          </Space>
+        </Header>
+
+        <Content
+          className="neu-content"
+          style={{ padding: '28px 34px 48px', maxWidth: 1440, width: '100%', minWidth: 0, margin: '0 auto' }}
+        >
+          <div className="neu-fade-up">
+          {isRoleBlocked ? (
+            <div className="neu-card" style={{ padding: '48px 24px', textAlign: 'center' }}>
+              <LockOutlined style={{ fontSize: 40, color: 'var(--neu-muted)' }} />
+              <div style={{ fontSize: 18, fontWeight: 600, marginTop: 14 }}>Access Denied (Super Admin Only)</div>
+              <div style={{ color: 'var(--neu-muted)', marginTop: 6, marginBottom: 18, fontSize: 13.5 }}>
+                This platform administration page is restricted to Super Admin accounts.
+              </div>
+              <Button type="primary" onClick={() => router.replace('/dashboard')}>
+                Back to Dashboard
+              </Button>
+            </div>
+          ) : routeDenied ? (
+            <div className="neu-card" style={{ padding: '48px 24px', textAlign: 'center' }}>
+              <LockOutlined style={{ fontSize: 40, color: 'var(--neu-muted)' }} />
+              <div style={{ fontSize: 18, fontWeight: 600, marginTop: 14 }}>Access Denied</div>
+              <div style={{ color: 'var(--neu-muted)', marginTop: 6, fontSize: 13 }}>
+                You do not have permission to access this page.
+              </div>
+            </div>
+          ) : (
+            children
+          )}
+          </div>
+        </Content>
+      </Layout>
+
+      <Modal
+        open={whatsNewOpen}
+        onCancel={closeWhatsNew}
+        footer={[
+          <Button key="close" type="primary" onClick={closeWhatsNew}>
+            Got it
+          </Button>,
+        ]}
+        title="Product Updates"
+        width={620}
+      >
+        <Space direction="vertical" size={14} style={{ width: '100%' }}>
+          {releases.length > 0 && (
+            <Space wrap size={8} style={{ width: '100%' }}>
+              <Input
+                allowClear
+                size="small"
+                prefix={<SearchOutlined />}
+                placeholder="Search updates by version, title, or notes..."
+                value={releaseSearch}
+                onChange={(e) => setReleaseSearch(e.target.value)}
+                style={{ width: 280 }}
+              />
+              <Select
+                size="small"
+                value={releaseModuleFilter}
+                onChange={setReleaseModuleFilter}
+                style={{ width: 170 }}
+                options={[
+                  { label: 'All Modules', value: 'all' },
+                  ...Array.from(new Set(releases.map((r) => r.module_key).filter(Boolean))).map((m) => ({
+                    label: m.replace(/_/g, ' ').toUpperCase(),
+                    value: m,
+                  })),
+                ]}
+              />
+            </Space>
+          )}
+          {(() => {
+            const filteredReleases = releases.filter((rel) => {
+              const q = releaseSearch.trim().toLowerCase();
+              if (q) {
+                const hay = `${rel.version || ''} ${rel.title || ''} ${rel.notes_markdown || ''} ${Array.isArray(rel.highlights) ? rel.highlights.join(' ') : ''}`.toLowerCase();
+                if (!hay.includes(q)) return false;
+              }
+              if (releaseModuleFilter !== 'all' && rel.module_key !== releaseModuleFilter) return false;
+              return true;
+            });
+            return filteredReleases.length > 0 ? (
+              filteredReleases.map((rel) => (
+                <div key={rel.id || rel.version} className="inset">
+                  <Space style={{ marginBottom: 6 }}>
+                    <Tag color="purple">v{rel.version}</Tag>
+                    {rel.module_key && <Tag>{rel.module_key}</Tag>}
+                    <Text type="secondary">{String(rel.release_date || '').slice(0, 10)}</Text>
+                  </Space>
+                  <Title level={5} style={{ margin: '0 0 6px 0' }}>
+                    {rel.title}
+                  </Title>
+                  <List
+                    size="small"
+                    dataSource={
+                      Array.isArray(rel.highlights) && rel.highlights.length > 0
+                        ? rel.highlights
+                        : [rel.notes_markdown]
+                    }
+                    renderItem={(h) => <List.Item style={{ padding: '3px 0', border: 'none' }}>• {h}</List.Item>}
+                  />
+                </div>
+              ))
+            ) : (
+              <Text type="secondary">
+                {releases.length > 0 ? 'No updates match your search.' : 'No product updates published yet.'}
+              </Text>
+            );
+          })()}
+        </Space>
+      </Modal>
+      {deniedToast && (
+        <div
+          role="alert"
+          style={{
+            position: 'fixed',
+            top: 18,
+            left: '50%',
+            transform: 'translateX(-50%)',
+            zIndex: 1000,
+            padding: '10px 18px',
+            borderRadius: 14,
+            background: 'var(--neu-surface, #eef0f4)',
+            boxShadow: '6px 6px 14px rgba(163,177,198,0.45), -6px -6px 14px rgba(255,255,255,0.9)',
+            display: 'flex',
+            alignItems: 'center',
+            gap: 8,
+            fontSize: 13,
+            fontWeight: 500,
+          }}
+        >
+          <LockOutlined style={{ color: '#d97706' }} />
+          You do not have permission to access this page.
+        </div>
+      )}
+    </Layout>
+  );
+}

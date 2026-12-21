@@ -1,0 +1,53 @@
+filters:
+  and:
+    - 'file.ext == "md"'
+    - not:
+        - 'file.inFolder("Templates")'
+
+properties:
+  note.type:
+    displayName: "Type"
+  note.status:
+    displayName: "Status"
+  note.area:
+    displayName: "Area"
+  note.api_prefix:
+    displayName: "API Prefix"
+
+views:
+  - type: table
+    name: "Modules"
+    filters: 'type == "module"'
+    sort:
+      - property: file.name
+        direction: ASC
+    order:
+      - file.name
+      - area
+      - api_prefix
+      - status
+      - file.tags
+
+  - type: table
+    name: "All Notes"
+    groupBy:
+      property: type
+      direction: ASC
+    sort:
+      - property: file.mtime
+        direction: DESC
+    order:
+      - file.name
+      - type
+      - area
+      - status
+      - file.mtime
+
+  - type: cards
+    name: "Runbooks"
+    filters: 'type == "runbook"'
+    order:
+      - file.name
+      - area
+      - status
+      - file.tags

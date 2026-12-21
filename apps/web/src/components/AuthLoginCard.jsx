@@ -1,0 +1,202 @@
+'use client';
+
+import React, { useState } from 'react';
+import Link from 'next/link';
+import { ArrowLeftOutlined, LockOutlined, MailOutlined } from '@ant-design/icons';
+import { Alert, Button, Card, Form, Input, Space, Typography } from 'antd';
+import { useAuth } from '../context/AuthContext';
+import { resolveErrorInfo } from '../lib/errorMessages';
+import { useRetryAfterCountdown } from '../hooks/useRetryAfterCountdown';
+import TrackingEyes from './TrackingEyes';
+
+const { Title, Text } = Typography;
+
+/**
+ * Shared portal sign-in card used by /login (client workspace) and
+ * /admin/login (super admin). Owns the auth-ready gate, form, error and
+ * device-limit handling; the page supplies portal-specific copy and the
+ * onLogin callback (which performs login() + redirect).
+ */
+export default function AuthLoginCard({
+  icon,
+  title,
+  subtitle,
+  emailName = 'email',
+  passwordName = 'password',
+  emailLabel = 'Email Address',
+  emailRequiredMessage = 'Please enter your email address',
+  emailPlaceholder = 'name@company.com',
+  emailAutoComplete = 'off',
+  passwordAutoComplete = 'current-password',
+  submitLabel = 'Sign In',
+  sideLink = null,
+  backHref = '/',
+  titleExtra = null,
+  simplePassword = false,
+  onLogin,
+  children = null,
+}) {
+  const { authReady, loading, conflictWarning, clearConflictWarning } = useAuth();
+  const [form] = Form.useForm();
+  const [errorMsg, setErrorMsg] = useState(null);
+  const [errorCode, setErrorCode] = useState(null);
+  const { isCoolingDown, cooldownLabel, triggerFromError } = useRetryAfterCountdown();
+
+  const handleFinish = async (values, replaceOldest = false) => {
+    setErrorMsg(null);
+    setErrorCode(null);
+    clearConflictWarning();
+    try {
+      await onLogin?.(values, replaceOldest);
+    } catch (err) {
+      triggerFromError(err);
+      setErrorMsg(resolveErrorInfo(err).message);
+      setErrorCode(err.code || null);
+    }
+  };
+
+  if (!authReady) {
+    return (
+      <div className="neu-shell" style={{ minHeight: '100vh', display: 'grid', placeItems: 'center' }}>
+        <TrackingEyes size="lg" label="Verifying session…" />
+      </div>
+    );
+  }
+
+  return (
+    <div className="neu-shell" style={{ minHeight: '100vh', padding: '28px 16px' }}>
+      <div style={{ maxWidth: 480, margin: '24px auto' }}>
+        <div
+          style={{
+            marginBottom: 14,
+            display: 'flex',
+            justifyContent: sideLink ? 'space-between' : 'flex-start',
+            alignItems: 'center',
+          }}
+        >
+          <Link href={backHref}>
+            <Button icon={<ArrowLeftOutlined />}>Back to Landing Page</Button>
+          </Link>
+          {sideLink && (
+            <Link href={sideLink.href}>
+              <Button type="link">{sideLink.label}</Button>
+            </Link>
+          )}
+        </div>
+
+        <Card className="neu-card neu-fade-up" variant="borderless">
+          {children ?? (
+          <>
+          <Space align="center" size={14} style={{ marginBottom: 20 }}>
+            <span className="chip" aria-hidden="true">
+              {icon}
+            </span>
+            <div>
+              <Space size={8} wrap>
+                <Title level={3} style={{ margin: 0 }}>
+                  {title}
+                </Title>
+                {titleExtra}
+              </Space>
+              <Text style={{ fontSize: 13.5, color: 'var(--neu-muted)', display: 'block', marginTop: 2 }}>
+                {subtitle}
+              </Text>
+            </div>
+          </Space>
+
+          {conflictWarning && (
+            <Alert
+              type="warning"
+              showIcon
+              message={conflictWarning}
+              style={{ marginBottom: 16 }}
+              closable
+              onClose={clearConflictWarning}
+            />
+          )}
+
+          {errorMsg && (
+            <Alert
+              type="error"
+              showIcon
+              message={errorMsg}
+              style={{ marginBottom: 16 }}
+              action={
+                errorCode === 'DEVICE_LIMIT_EXCEEDED' ? (
+                  <Button
+                    size="small"
+                    danger
+                    loading={loading}
+                    onClick={() => handleFinish(form.getFieldsValue(), true)}
+                  >
+                    End Oldest &amp; Sign In
+                  </Button>
+                ) : null
+              }
+            />
+          )}
+
+          <Form form={form} layout="vertical" size="large" onFinish={handleFinish} autoComplete="off">
+            <Form.Item
+              label={emailLabel}
+              name={emailName}
+              rules={[
+                { required: true, whitespace: true, message: emailRequiredMessage },
+                { type: 'email', message: 'Please enter a valid email address' },
+              ]}
+            >
+              <Input
+                id={emailName}
+                name={emailName}
+                prefix={<MailOutlined />}
+                placeholder={emailPlaceholder}
+                autoComplete={emailAutoComplete}
+              />
+            </Form.Item>
+
+            <Form.Item
+              label="Password"
+              name={passwordName}
+              rules={
+                simplePassword
+                  ? [{ required: true, message: 'Please enter your password' }]
+                  : [
+                      { required: true, message: 'Please enter your password' },
+                      { min: 6, message: 'Password must be at least 6 characters' },
+                      {
+                        validator: (_, value) =>
+                          value && value.trim().length === 0
+                            ? Promise.reject(new Error('Password cannot be blank spaces'))
+                            : Promise.resolve(),
+                      },
+                    ]
+              }
+            >
+              <Input.Password
+                id={passwordName}
+                name={passwordName}
+                prefix={<LockOutlined />}
+                placeholder="Enter password"
+                autoComplete={passwordAutoComplete}
+              />
+            </Form.Item>
+
+            <Button
+              type="primary"
+              htmlType="submit"
+              loading={loading}
+              disabled={isCoolingDown}
+              block
+              size="large"
+              style={{ marginTop: 6 }}
+            >
+              {cooldownLabel || submitLabel}
+            </Button>
+          </Form>
+          </>
+          )}
+        </Card>
+      </div>
+    </div>
+  );
+}

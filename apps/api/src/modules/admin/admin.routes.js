@@ -1,0 +1,1066 @@
+import crypto from 'node:crypto';
+import { Router } from 'express';
+import { z } from 'zod';
+import { PLATFORM_MODULES, USER_ROLES } from '@social-hub/shared';
+import { query, withTransaction } from '../../config/db.js';
+import { authenticate } from '../../middlewares/auth.middleware.js';
+import { requireRole } from '../../middlewares/permission.middleware.js';
+import { recordAuditLog } from '../../services/audit.service.js';
+import { invalidateAuthContextClient } from '../../services/authContextCache.js';
+import { AppError } from '../../utils/appError.js';
+import { sendSuccess } from '../../utils/apiResponse.js';
+import { parseListQuery, buildSearchClause, buildOrderBy, paginatedData, wantsPagination } from '../../utils/pagination.js';
+import { hashPassword } from '../../utils/password.js';
+
+const router = Router();
+
+router.use(authenticate, requireRole(USER_ROLES.SUPER_ADMIN));
+
+const RESERVED_SLUGS = new Set([
+  'www',
+  'admin',
+  'api',
+  'app',
+  'login',
+  'super-admin',
+  'shop',
+  'dashboard',
+  'static',
+  'assets',
+  'mail',
+]);
+
+const createClientSchema = z.object({
+  clientCode: z
+    .string()
+    .trim()
+    .toLowerCase()
+    .regex(/^[a-z0-9][a-z0-9-]{2,40}$/, 'Shop slug must be 3–41 lowercase letters, numbers, or hyphens and start with a letter or number')
+    .refine((v) => !RESERVED_SLUGS.has(v), 'This shop slug is reserved by the platform'),
+  name: z.string().trim().min(2).max(200),
+  industryType: z.string().trim().max(100).optional(),
+  contactEmail: z.string().trim().email().optional().or(z.literal('')),
+  contactPhone: z.string().trim().max(30).optional(),
+  adminFullName: z.string().trim().min(2).max(150).optional(),
+  adminEmail: z.string().trim().email().optional().or(z.literal('')),
+  adminPassword: z.string().min(6).optional().or(z.literal('')),
+  enabledModules: z.array(z.string().trim().min(1)).optional(),
+  limits: z
+    .object({
+      maxUsers: z.number().int().min(1).default(15),
+      maxDevicesPerUser: z.number().int().min(1).default(3),
+      maxWhatsappAccounts: z.number().int().min(0).default(2),
+      maxMonthlyMessages: z.number().int().min(0).default(10000),
+      maxMonthlyPdfs: z.number().int().min(0).default(5000),
+      maxStorageMb: z.number().int().min(10).default(2048),
+    })
+    .optional(),
+});
+
+const updateClientSchema = z.object({
+  name: z.string().trim().min(2).max(200).optional(),
+  industryType: z.string().trim().max(100).nullable().optional(),
+  contactEmail: z.string().trim().email().nullable().optional().or(z.literal('')),
+  contactPhone: z.string().trim().max(30).nullable().optional(),
+});
+
+const statusSchema = z.object({
+  status: z.enum(['active', 'suspended', 'inactive']),
+});
+
+const limitsSchema = z.object({
+  maxUsers: z.number().int().min(1),
+  maxDevicesPerUser: z.number().int().min(1),
+  maxWhatsappAccounts: z.number().int().min(0),
+  maxMonthlyMessages: z.number().int().min(0),
+  maxMonthlyPdfs: z.number().int().min(0),
+  maxStorageMb: z.number().int().min(10),
+});
+
+const modulesSchema = z.object({
+  enabledModules: z.array(z.string().trim().min(1)),
+});
+
+const adminFieldSchema = z.object({
+  fieldKey: z
+    .string()
+    .trim()
+    .min(2)
+    .max(80)
+    .regex(/^[a-z][a-z0-9_]*$/, 'Field key must start with a lowercase letter and use only a-z, 0-9, _'),
+  label: z.string().trim().min(1).max(150),
+  fieldType: z.enum([
+    'text',
+    'number',
+    'mobile',
+    'email',
+    'date',
+    'dropdown',
+    'textarea',
+    'checkbox',
+    'radio',
+    'file_upload',
+    'image_upload',
+    'qr_code',
+  ]),
+  isRequired: z.boolean().default(false),
+  placeholder: z.string().max(255).nullable().optional(),
+  defaultValue: z.string().max(500).nullable().optional(),
+  allowExcelImport: z.boolean().default(true),
+  allowPdfMapping: z.boolean().default(true),
+  displayOrder: z.number().int().min(0).default(0),
+  options: z.array(z.string().trim().min(1)).optional(),
+});
+
+const adminUpdateFieldSchema = z.object({
+  label: z.string().trim().min(1).max(150).optional(),
+  isRequired: z.boolean().optional(),
+  placeholder: z.string().max(255).nullable().optional(),
+  defaultValue: z.string().max(500).nullable().optional(),
+  isActive: z.boolean().optional(),
+  allowExcelImport: z.boolean().optional(),
+  allowPdfMapping: z.boolean().optional(),
+  displayOrder: z.number().int().min(0).optional(),
+  options: z.array(z.string().trim().min(1)).optional(),
+});
+
+async function assertClientExists(clientId) {
+  if (!Number.isInteger(clientId) || clientId <= 0) {
+    throw new AppError('Invalid client ID.', { statusCode: 400, code: 'INVALID_CLIENT_ID' });
+  }
+  const res = await query(`SELECT id FROM clients WHERE id = $1 AND deleted_at IS NULL`, [clientId]);
+  if (res.rowCount === 0) {
+    throw new AppError('Client not found.', { statusCode: 404, code: 'CLIENT_NOT_FOUND' });
+  }
+}
+
+/**
+ * @openapi
+ * /admin/dashboard:
+ *   get:
+ *     tags: [Super Admin]
+ *     summary: Platform-wide counts, client-by-client usage, and recent audit logs
+ *     security: [{ bearerAuth: [] }]
+ *     responses:
+ *       200:
+ *         description: Super Admin dashboard metrics
+ */
+router.get('/dashboard', async (_req, res, next) => {
+  try {
+    const [totalsRes, perClientRes, logsRes] = await Promise.all([
+      query(`
+        SELECT
+          (SELECT COUNT(*)::int FROM clients WHERE deleted_at IS NULL AND status = 'active' AND is_active = TRUE) AS active_clients,
+          (SELECT COUNT(*)::int FROM clients WHERE deleted_at IS NULL AND (status <> 'active' OR is_active = FALSE)) AS inactive_clients,
+          (SELECT COUNT(*)::int FROM client_users WHERE deleted_at IS NULL AND is_active = TRUE) AS total_users,
+          (SELECT COUNT(*)::int FROM whatsapp_accounts WHERE is_active = TRUE AND status = 'connected') AS connected_whatsapp_accounts,
+          (SELECT COUNT(*)::int FROM messages WHERE status IN ('sent','delivered','read')) AS messages_sent,
+          (SELECT COUNT(*)::int FROM generated_documents WHERE status = 'generated') AS pdfs_generated,
+          (SELECT COUNT(*)::int FROM pdf_generation_jobs WHERE status = 'failed')
+            + (SELECT COUNT(*)::int FROM import_jobs WHERE status = 'failed') AS failed_jobs,
+          (SELECT COALESCE(SUM(size_bytes), 0)::bigint FROM file_storage) AS storage_bytes
+      `),
+      query(`
+        SELECT c.id, c.client_code, c.name, c.status,
+               (SELECT COUNT(*)::int FROM client_users cu WHERE cu.client_id = c.id AND cu.deleted_at IS NULL) AS users,
+               (SELECT COUNT(*)::int FROM whatsapp_accounts wa WHERE wa.client_id = c.id AND wa.status = 'connected') AS connected_wa,
+               (SELECT COUNT(*)::int FROM messages m WHERE m.client_id = c.id AND m.status IN ('sent','delivered','read')) AS messages_sent,
+               (SELECT COUNT(*)::int FROM generated_documents gd WHERE gd.client_id = c.id AND gd.status = 'generated') AS pdfs_generated,
+               (SELECT COALESCE(SUM(fs.size_bytes), 0)::bigint FROM file_storage fs WHERE fs.client_id = c.id) AS storage_bytes
+        FROM clients c
+        WHERE c.deleted_at IS NULL
+        ORDER BY c.id ASC
+      `),
+      query(`
+        SELECT id, client_id, actor_type, actor_id, action, entity_type, entity_id, created_at
+        FROM audit_logs
+        ORDER BY created_at DESC LIMIT 15
+      `),
+    ]);
+
+    return sendSuccess(res, {
+      message: 'Super Admin dashboard metrics retrieved.',
+      data: {
+        totals: totalsRes.rows[0],
+        clientUsage: perClientRes.rows,
+        recentAuditLogs: logsRes.rows,
+      },
+    });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+/**
+ * @openapi
+ * /admin/reports:
+ *   get:
+ *     tags: [Super Admin, Reports]
+ *     summary: Platform-wide reports across all clients, failed jobs, and audit logs
+ *     security: [{ bearerAuth: [] }]
+ *     responses:
+ *       200: { description: Platform reports }
+ */
+router.get('/reports', async (_req, res, next) => {
+  try {
+    const [clientSummaryRes, failedJobsRes, auditRes, deliveryLogsRes, campaignsRes] = await Promise.all([
+      query(`
+        SELECT c.id, c.client_code, c.name, c.status,
+               (SELECT COUNT(*)::int FROM contacts ct WHERE ct.client_id = c.id AND ct.deleted_at IS NULL) AS contacts,
+               (SELECT COUNT(*)::int FROM messages m WHERE m.client_id = c.id AND m.status IN ('sent','delivered','read')) AS messages_sent,
+               (SELECT COUNT(*)::int FROM messages m WHERE m.client_id = c.id AND m.status = 'failed') AS messages_failed,
+               (SELECT COUNT(*)::int FROM generated_documents gd WHERE gd.client_id = c.id AND gd.status = 'generated') AS pdfs_generated,
+               (SELECT COUNT(*)::int FROM document_delivery dd WHERE dd.client_id = c.id AND dd.status = 'sent') AS pdfs_delivered,
+               (SELECT COALESCE(SUM(fs.size_bytes), 0)::bigint FROM file_storage fs WHERE fs.client_id = c.id) AS storage_bytes
+        FROM clients c
+        WHERE c.deleted_at IS NULL
+        ORDER BY c.id ASC
+      `),
+      query(`
+        SELECT id, client_id, status, total_count, failed_count, created_at
+        FROM pdf_generation_jobs
+        WHERE status IN ('failed', 'partial') OR failed_count > 0
+        ORDER BY created_at DESC LIMIT 50
+      `),
+      query(`
+        SELECT al.id, al.client_id, al.actor_type, al.actor_id, al.action, al.entity_type, al.entity_id, al.created_at,
+               c.name AS client_name,
+               COALESCE(cu.full_name, sa.full_name) AS actor_name,
+               cu.user_type AS actor_role
+        FROM audit_logs al
+        LEFT JOIN clients c ON c.id = al.client_id
+        LEFT JOIN client_users cu ON cu.id = al.actor_id AND al.actor_type = 'client_user'
+        LEFT JOIN system_admins sa ON sa.id = al.actor_id AND al.actor_type = 'super_admin'
+        ORDER BY al.created_at DESC LIMIT 500
+      `),
+      query(`
+        SELECT dal.log_id, dal.client_id, c.name AS client_name, dal.delivery_type, dal.recipient_name,
+               dal.recipient_mobile, dal.sender_label, dal.item_summary, dal.status, dal.error_message, dal.event_at
+        FROM delivery_activity_logs dal
+        LEFT JOIN clients c ON c.id = dal.client_id
+        ORDER BY dal.event_at DESC LIMIT 500
+      `),
+      query(`
+        SELECT cp.id, cp.client_id, c.name AS client_name, cp.name, cp.status, cp.total_recipients,
+               cp.sent_count, cp.delivered_count, cp.read_count, cp.failed_count, cp.created_at
+        FROM campaigns cp
+        LEFT JOIN clients c ON c.id = cp.client_id
+        ORDER BY cp.id DESC LIMIT 200
+      `),
+    ]);
+
+    return sendSuccess(res, {
+      message: 'Super Admin platform reports retrieved.',
+      data: {
+        clientSummary: clientSummaryRes.rows,
+        failedPdfJobs: failedJobsRes.rows,
+        auditLogs: auditRes.rows,
+        deliveryLogs: deliveryLogsRes.rows,
+        campaigns: campaignsRes.rows,
+      },
+    });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+/**
+ * @openapi
+ * /admin/clients/{id}/assign-admin:
+ *   post:
+ *     tags: [Super Admin]
+ *     summary: Assign a new Client Admin user to a client workspace
+ *     security: [{ bearerAuth: [] }]
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema: { type: integer }
+ *     responses:
+ *       201: { description: Client Admin assigned }
+ */
+router.post('/clients/:id/assign-admin', async (req, res, next) => {
+  try {
+    const clientId = Number(req.params.id);
+    await assertClientExists(clientId);
+    const body = z
+      .object({
+        fullName: z.string().trim().min(2).max(150),
+        email: z.string().trim().email(),
+        password: z.string().min(6),
+      })
+      .parse(req.body);
+
+    const pwHash = await hashPassword(body.password);
+    const assigned = await withTransaction(async (tx) => {
+      const userIns = await tx.query(
+        `INSERT INTO client_users (client_id, full_name, email, password_hash, user_type, is_active)
+         VALUES ($1, $2, $3, $4, 'client_admin', TRUE)
+         RETURNING id, client_id, full_name, email, user_type`,
+        [clientId, body.fullName, body.email.toLowerCase(), pwHash]
+      );
+      const roleRes = await tx.query(
+        `SELECT id FROM roles WHERE client_id = $1 AND role_key = 'client_admin' LIMIT 1`,
+        [clientId]
+      );
+      if (roleRes.rowCount > 0) {
+        await tx.query(
+          `INSERT INTO user_roles (client_id, user_id, role_id) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING`,
+          [clientId, userIns.rows[0].id, roleRes.rows[0].id]
+        );
+      }
+      return userIns.rows[0];
+    });
+
+    await recordAuditLog({
+      clientId,
+      actorType: req.auth.actorType,
+      actorId: req.auth.userId,
+      action: 'CLIENT_ADMIN_ASSIGNED',
+      entityType: 'client_user',
+      entityId: Number(assigned.id),
+      metadata: { email: assigned.email },
+      req,
+    });
+
+    return sendSuccess(res, { statusCode: 201, message: 'Client Admin assigned.', data: assigned });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+/**
+ * @openapi
+ * /admin/clients:
+ *   get:
+ *     tags: [Super Admin]
+ *     summary: List all clients with limits, enabled modules, and usage counts
+ *     security: [{ bearerAuth: [] }]
+ *     responses:
+ *       200:
+ *         description: List of clients
+ */
+router.get('/clients', async (req, res, next) => {
+  try {
+    const lp = parseListQuery(req, {
+      sortMap: { id: 'c.id', name: 'c.name', status: 'c.status', created_at: 'c.created_at', contact_count: 'contact_count' },
+      defaultSort: 'id',
+      defaultLimit: 50,
+    });
+    const params = [];
+    let where = 'c.deleted_at IS NULL';
+    const qClause = buildSearchClause(lp.q, ['c.name', 'c.client_code', 'c.contact_email'], params);
+    if (qClause) where += qClause;
+    const paginated = wantsPagination(req) || !!lp.q;
+
+    const selectCols = `c.id, c.client_code, c.name, c.industry_type, c.contact_email, c.contact_phone,
+              c.status, c.is_active, c.created_at,
+              cl.max_users, cl.max_devices_per_user, cl.max_whatsapp_accounts,
+              cl.max_monthly_messages, cl.max_monthly_pdfs, cl.max_storage_mb,
+              COALESCE(
+                (SELECT json_agg(cm.module_key ORDER BY cm.module_key)
+                 FROM client_modules cm WHERE cm.client_id = c.id AND cm.is_enabled = TRUE),
+                '[]'::json
+              ) AS enabled_modules,
+              (SELECT COUNT(*)::int FROM client_users cu WHERE cu.client_id = c.id AND cu.deleted_at IS NULL) AS user_count,
+              (SELECT COUNT(*)::int FROM contacts ct WHERE ct.client_id = c.id AND ct.deleted_at IS NULL) AS contact_count,
+              (SELECT COUNT(*)::int FROM pdf_templates pt WHERE pt.client_id = c.id AND pt.deleted_at IS NULL) AS pdf_template_count,
+              (SELECT COUNT(*)::int FROM generated_documents gd WHERE gd.client_id = c.id AND gd.status = 'generated') AS generated_pdf_count`;
+    const fromJoin = `FROM clients c LEFT JOIN client_limits cl ON cl.client_id = c.id`;
+
+    if (paginated) {
+      const countRes = await query(`SELECT COUNT(*)::int AS total ${fromJoin} WHERE ${where}`, params);
+      const rowsRes = await query(
+        `SELECT ${selectCols} ${fromJoin} WHERE ${where}${buildOrderBy(lp.sortExpr, lp.sortOrder, 'c.id ASC')} LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
+        [...params, lp.limit, lp.offset]
+      );
+      return sendSuccess(res, {
+        message: 'Platform clients retrieved.',
+        data: paginatedData(rowsRes.rows, countRes.rows[0]?.total, lp),
+      });
+    }
+
+    const clientsRes = await query(
+      `SELECT ${selectCols} ${fromJoin} WHERE ${where} ORDER BY c.id ASC`,
+      params
+    );
+
+    return sendSuccess(res, {
+      message: 'Platform clients retrieved.',
+      data: clientsRes.rows,
+    });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+/**
+ * @openapi
+ * /admin/clients:
+ *   post:
+ *     tags: [Super Admin]
+ *     summary: Create a new client workspace, limits, default modules, roles, and optional Client Admin user
+ *     security: [{ bearerAuth: [] }]
+ *     responses:
+ *       201:
+ *         description: Client created
+ */
+router.post('/clients', async (req, res, next) => {
+  try {
+    const rawBody = {
+      ...(req.body || {}),
+      clientCode: req.body?.clientCode || req.body?.slug,
+      adminFullName: req.body?.adminFullName || req.body?.adminName,
+    };
+    const payload = createClientSchema.parse(rawBody);
+    const enabledSet = Array.isArray(payload.enabledModules) && payload.enabledModules.length > 0
+      ? new Set(payload.enabledModules)
+      : null;
+
+    let initialAdmin = null;
+    const created = await withTransaction(async (tx) => {
+      const clientInsert = await tx.query(
+        `INSERT INTO clients (client_code, name, industry_type, contact_email, contact_phone, status, is_active, created_by)
+         VALUES ($1, $2, $3, $4, $5, 'active', TRUE, $6)
+         RETURNING id, client_code, name, industry_type, status, is_active, created_at`,
+        [
+          payload.clientCode,
+          payload.name,
+          payload.industryType || null,
+          payload.contactEmail || null,
+          payload.contactPhone || null,
+          req.auth.userId,
+        ]
+      );
+      const client = clientInsert.rows[0];
+      const lim = payload.limits || {};
+
+      await tx.query(
+        `INSERT INTO client_limits (client_id, max_users, max_devices_per_user, max_whatsapp_accounts, max_monthly_messages, max_monthly_pdfs, max_storage_mb, updated_by)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+        [
+          client.id,
+          lim.maxUsers ?? 15,
+          lim.maxDevicesPerUser ?? 3,
+          lim.maxWhatsappAccounts ?? 2,
+          lim.maxMonthlyMessages ?? 10000,
+          lim.maxMonthlyPdfs ?? 5000,
+          lim.maxStorageMb ?? 2048,
+          req.auth.userId,
+        ]
+      );
+
+      for (const mod of PLATFORM_MODULES) {
+        const isEnabled = enabledSet ? enabledSet.has(mod.key) : true;
+        await tx.query(
+          `INSERT INTO client_modules (client_id, module_key, is_enabled, assigned_by)
+           VALUES ($1, $2, $3, $4)`,
+          [client.id, mod.key, isEnabled, req.auth.userId]
+        );
+      }
+
+      const roleRes = await tx.query(
+        `INSERT INTO roles (client_id, role_key, name, description, is_system_role)
+         VALUES ($1, 'client_admin', 'Client Admin', 'Full access within client workspace', TRUE)
+         RETURNING id`,
+        [client.id]
+      );
+      await tx.query(
+        `INSERT INTO role_permissions (role_id, permission_id)
+         SELECT $1, id FROM permissions`,
+        [roleRes.rows[0].id]
+      );
+
+      const staffRoleRes = await tx.query(
+        `INSERT INTO roles (client_id, role_key, name, description, is_system_role)
+         VALUES ($1, 'campaign_operator', 'Campaign & Template Staff', 'Manages contacts, PDF templates, generation, and WhatsApp delivery', TRUE)
+         RETURNING id`,
+        [client.id]
+      );
+      await tx.query(
+        `INSERT INTO role_permissions (role_id, permission_id)
+         SELECT $1, id FROM permissions
+         WHERE code = ANY($2::text[])`,
+        [
+          staffRoleRes.rows[0].id,
+          [
+            'dashboard:view',
+            'contacts:view',
+            'contacts:add',
+            'contacts:edit',
+            'contacts:import',
+            'whatsapp:view',
+            'whatsapp:add',
+            'whatsapp:edit',
+            'pdf_templates:view',
+            'pdf_templates:edit',
+            'pdf_generation:view',
+            'pdf_generation:add',
+            'pdf_generation:export',
+            'pdf_delivery:view',
+            'pdf_delivery:send',
+            'reports:view',
+          ],
+        ]
+      );
+
+      if (payload.adminEmail) {
+        const tempPassword =
+          payload.adminPassword ||
+          `${crypto.randomBytes(6).toString('base64url')}A1!`;
+        const pwHash = await hashPassword(tempPassword);
+        const adminName = payload.adminFullName || `${payload.name} Admin`;
+        const userRes = await tx.query(
+          `INSERT INTO client_users (client_id, full_name, email, password_hash, user_type, is_active)
+           VALUES ($1, $2, $3, $4, 'client_admin', TRUE)
+           RETURNING id`,
+          [client.id, adminName, payload.adminEmail.toLowerCase(), pwHash]
+        );
+        await tx.query(
+          `INSERT INTO user_roles (client_id, user_id, role_id) VALUES ($1, $2, $3)`,
+          [client.id, userRes.rows[0].id, roleRes.rows[0].id]
+        );
+        initialAdmin = {
+          name: adminName,
+          email: payload.adminEmail.toLowerCase(),
+          temporaryPassword: tempPassword,
+        };
+      }
+
+      return client;
+    });
+
+    const baseDomain = String(process.env.APP_BASE_DOMAIN || '').trim();
+    const shopUrls = baseDomain
+      ? {
+          subdomainUrl: `https://${created.client_code}.${baseDomain}/login`,
+          pathUrl: `https://${baseDomain}/shop/${created.client_code}`,
+        }
+      : {
+          subdomainUrl: `http://${created.client_code}.localhost:3000/login`,
+          pathUrl: `http://localhost:3000/shop/${created.client_code}`,
+        };
+
+    await recordAuditLog({
+      clientId: Number(created.id),
+      actorType: req.auth.actorType,
+      actorId: req.auth.userId,
+      action: 'CLIENT_CREATED',
+      entityType: 'client',
+      entityId: Number(created.id),
+      metadata: {
+        clientCode: created.client_code,
+        hasInitialAdmin: Boolean(initialAdmin),
+        enabledModulesCount: enabledSet ? enabledSet.size : PLATFORM_MODULES.length,
+      },
+      req,
+    });
+
+    return sendSuccess(res, {
+      statusCode: 201,
+      message: 'Client workspace provisioned.',
+      data: {
+        ...created,
+        shopUrls,
+        ...(initialAdmin ? { initialAdmin } : {}),
+      },
+    });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+/**
+ * @openapi
+ * /admin/clients/{id}:
+ *   put:
+ *     tags: [Super Admin]
+ *     summary: Update client workspace details
+ *     security: [{ bearerAuth: [] }]
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema: { type: integer }
+ *     responses:
+ *       200: { description: Client updated }
+ */
+router.put('/clients/:id', async (req, res, next) => {
+  try {
+    const clientId = Number(req.params.id);
+    const payload = updateClientSchema.parse(req.body);
+    const updated = await query(
+      `UPDATE clients
+       SET name = COALESCE($1, name),
+           industry_type = CASE WHEN $2 = '' THEN NULL ELSE COALESCE($2, industry_type) END,
+           contact_email = CASE WHEN $3 = '' THEN NULL ELSE COALESCE($3, contact_email) END,
+           contact_phone = CASE WHEN $4 = '' THEN NULL ELSE COALESCE($4, contact_phone) END,
+           updated_at = NOW()
+       WHERE id = $5 AND deleted_at IS NULL
+       RETURNING id, client_code, name, industry_type, contact_email, contact_phone, status, is_active`,
+      [payload.name ?? null, payload.industryType ?? null, payload.contactEmail ?? null, payload.contactPhone ?? null, clientId]
+    );
+    if (updated.rowCount === 0) {
+      throw new AppError('Client not found.', { statusCode: 404, code: 'CLIENT_NOT_FOUND' });
+    }
+    return sendSuccess(res, { message: 'Client updated.', data: updated.rows[0] });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+/**
+ * @openapi
+ * /admin/clients/{id}/status:
+ *   patch:
+ *     tags: [Super Admin]
+ *     summary: Activate, suspend, or deactivate a client workspace
+ *     security: [{ bearerAuth: [] }]
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema: { type: integer }
+ *     responses:
+ *       200: { description: Client status updated }
+ */
+router.patch('/clients/:id/status', async (req, res, next) => {
+  try {
+    const clientId = Number(req.params.id);
+    const { status } = statusSchema.parse(req.body);
+    const isActive = status === 'active';
+    const updated = await query(
+      `UPDATE clients SET status = $1, is_active = $2, updated_at = NOW()
+       WHERE id = $3 AND deleted_at IS NULL
+       RETURNING id, client_code, name, status, is_active`,
+      [status, isActive, clientId]
+    );
+    if (updated.rowCount === 0) {
+      throw new AppError('Client not found.', { statusCode: 404, code: 'CLIENT_NOT_FOUND' });
+    }
+    await recordAuditLog({
+      clientId,
+      actorType: req.auth.actorType,
+      actorId: req.auth.userId,
+      action: 'CLIENT_STATUS_CHANGED',
+      entityType: 'client',
+      entityId: clientId,
+      metadata: { status, isActive },
+      req,
+    });
+    return sendSuccess(res, { message: `Client status updated to ${status}.`, data: updated.rows[0] });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+/**
+ * @openapi
+ * /admin/clients/{id}/limits:
+ *   put:
+ *     tags: [Super Admin]
+ *     summary: Update client resource quotas and limits
+ *     security: [{ bearerAuth: [] }]
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema: { type: integer }
+ *     responses:
+ *       200: { description: Client limits updated }
+ */
+router.put('/clients/:id/limits', async (req, res, next) => {
+  try {
+    const clientId = Number(req.params.id);
+    await assertClientExists(clientId);
+    const payload = limitsSchema.parse(req.body);
+    const updated = await query(
+      `INSERT INTO client_limits (client_id, max_users, max_devices_per_user, max_whatsapp_accounts, max_monthly_messages, max_monthly_pdfs, max_storage_mb, updated_by)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+       ON CONFLICT (client_id) DO UPDATE SET
+         max_users = EXCLUDED.max_users,
+         max_devices_per_user = EXCLUDED.max_devices_per_user,
+         max_whatsapp_accounts = EXCLUDED.max_whatsapp_accounts,
+         max_monthly_messages = EXCLUDED.max_monthly_messages,
+         max_monthly_pdfs = EXCLUDED.max_monthly_pdfs,
+         max_storage_mb = EXCLUDED.max_storage_mb,
+         updated_by = EXCLUDED.updated_by,
+         updated_at = NOW()
+       RETURNING *`,
+      [
+        clientId,
+        payload.maxUsers,
+        payload.maxDevicesPerUser,
+        payload.maxWhatsappAccounts,
+        payload.maxMonthlyMessages,
+        payload.maxMonthlyPdfs,
+        payload.maxStorageMb,
+        req.auth.userId,
+      ]
+    );
+    return sendSuccess(res, { message: 'Client limits updated.', data: updated.rows[0] });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+/**
+ * @openapi
+ * /admin/clients/{id}/modules:
+ *   put:
+ *     tags: [Super Admin]
+ *     summary: Enable or disable platform modules for a client
+ *     security: [{ bearerAuth: [] }]
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema: { type: integer }
+ *     responses:
+ *       200: { description: Client modules updated }
+ */
+router.put('/clients/:id/modules', async (req, res, next) => {
+  try {
+    const clientId = Number(req.params.id);
+    await assertClientExists(clientId);
+    const { enabledModules } = modulesSchema.parse(req.body);
+    const enabledSet = new Set(enabledModules);
+
+    await withTransaction(async (tx) => {
+      for (const mod of PLATFORM_MODULES) {
+        await tx.query(
+          `INSERT INTO client_modules (client_id, module_key, is_enabled, assigned_by)
+           VALUES ($1, $2, $3, $4)
+           ON CONFLICT (client_id, module_key) DO UPDATE SET
+             is_enabled = EXCLUDED.is_enabled,
+             assigned_by = EXCLUDED.assigned_by,
+             updated_at = NOW()`,
+          [clientId, mod.key, enabledSet.has(mod.key), req.auth.userId]
+        );
+      }
+    });
+
+    invalidateAuthContextClient(clientId);
+    return sendSuccess(res, { message: 'Client modules updated.', data: { clientId, enabledModules } });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+/**
+ * @openapi
+ * /admin/clients/{id}/usage:
+ *   get:
+ *     tags: [Super Admin]
+ *     summary: Get client usage metrics
+ *     security: [{ bearerAuth: [] }]
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema: { type: integer }
+ *     responses:
+ *       200: { description: Client usage metrics }
+ */
+router.get('/clients/:id/usage', async (req, res, next) => {
+  try {
+    const clientId = Number(req.params.id);
+    await assertClientExists(clientId);
+    const usageRes = await query(
+      `SELECT
+         (SELECT COUNT(*)::int FROM client_users WHERE client_id = $1 AND deleted_at IS NULL) AS users,
+         (SELECT COUNT(*)::int FROM contacts WHERE client_id = $1 AND deleted_at IS NULL) AS contacts,
+         (SELECT COUNT(*)::int FROM pdf_templates WHERE client_id = $1 AND deleted_at IS NULL) AS pdf_templates,
+         (SELECT COUNT(*)::int FROM generated_documents WHERE client_id = $1 AND status = 'generated') AS generated_pdfs,
+         (SELECT COALESCE(SUM(size_bytes), 0)::bigint FROM file_storage WHERE client_id = $1) AS storage_bytes`,
+      [clientId]
+    );
+    return sendSuccess(res, { message: 'Client usage metrics.', data: usageRes.rows[0] });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+/**
+ * @openapi
+ * /admin/clients/{id}/fields:
+ *   get:
+ *     tags: [Super Admin, Dynamic Fields]
+ *     summary: List dynamic fields for a specific client
+ *     security: [{ bearerAuth: [] }]
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema: { type: integer }
+ *     responses:
+ *       200:
+ *         description: Client dynamic fields
+ */
+router.get('/clients/:id/fields', async (req, res, next) => {
+  try {
+    const clientId = Number(req.params.id);
+    await assertClientExists(clientId);
+    const fieldsRes = await query(
+      `SELECT cf.*,
+              COALESCE(
+                (SELECT json_agg(json_build_object('id', cfo.id, 'label', cfo.option_label, 'value', cfo.option_value) ORDER BY cfo.display_order)
+                 FROM custom_field_options cfo WHERE cfo.custom_field_id = cf.id AND cfo.is_active = TRUE),
+                '[]'::json
+              ) AS options
+       FROM custom_fields cf
+       WHERE cf.client_id = $1
+       ORDER BY cf.display_order ASC, cf.id ASC`,
+      [clientId]
+    );
+    return sendSuccess(res, { message: 'Client dynamic fields retrieved.', data: fieldsRes.rows });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+/**
+ * @openapi
+ * /admin/clients/{id}/fields:
+ *   post:
+ *     tags: [Super Admin, Dynamic Fields]
+ *     summary: Super Admin creates a dynamic field for a specific client
+ *     security: [{ bearerAuth: [] }]
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema: { type: integer }
+ *     responses:
+ *       201:
+ *         description: Dynamic field created
+ */
+router.post('/clients/:id/fields', async (req, res, next) => {
+  try {
+    const clientId = Number(req.params.id);
+    await assertClientExists(clientId);
+    const payload = adminFieldSchema.parse(req.body);
+
+    const created = await withTransaction(async (tx) => {
+      const ins = await tx.query(
+        `INSERT INTO custom_fields (
+           client_id, field_key, label, field_type, is_required, placeholder,
+           default_value, allow_excel_import, allow_pdf_mapping, display_order, created_by
+         )
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+         RETURNING *`,
+        [
+          clientId,
+          payload.fieldKey,
+          payload.label,
+          payload.fieldType,
+          payload.isRequired,
+          payload.placeholder || null,
+          payload.defaultValue || null,
+          payload.allowExcelImport,
+          payload.allowPdfMapping,
+          payload.displayOrder,
+          req.auth.userId,
+        ]
+      );
+      const field = ins.rows[0];
+      if (Array.isArray(payload.options) && payload.options.length > 0) {
+        for (let i = 0; i < payload.options.length; i += 1) {
+          await tx.query(
+            `INSERT INTO custom_field_options (client_id, custom_field_id, option_label, option_value, display_order)
+             VALUES ($1, $2, $3, $4, $5)`,
+            [clientId, field.id, payload.options[i], payload.options[i], i + 1]
+          );
+        }
+      }
+      await tx.query(
+        `INSERT INTO custom_field_versions (client_id, custom_field_id, version_number, snapshot, changed_by)
+         VALUES ($1, $2, 1, $3::jsonb, $4)`,
+        [clientId, field.id, JSON.stringify(field), req.auth.userId]
+      );
+      return field;
+    });
+
+    await recordAuditLog({
+      clientId,
+      actorType: req.auth.actorType,
+      actorId: req.auth.userId,
+      action: 'DYNAMIC_FIELD_CREATED',
+      entityType: 'custom_field',
+      entityId: Number(created.id),
+      metadata: { fieldKey: created.field_key },
+      req,
+    });
+
+    return sendSuccess(res, { statusCode: 201, message: 'Dynamic field created for client.', data: created });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+/**
+ * @openapi
+ * /admin/fields/{id}:
+ *   put:
+ *     tags: [Super Admin, Dynamic Fields]
+ *     summary: Super Admin updates a dynamic field without changing its field_key
+ *     security: [{ bearerAuth: [] }]
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema: { type: integer }
+ *     responses:
+ *       200:
+ *         description: Dynamic field updated
+ */
+router.put('/fields/:id', async (req, res, next) => {
+  try {
+    const fieldId = Number(req.params.id);
+    const payload = adminUpdateFieldSchema.parse(req.body);
+    const updated = await withTransaction(async (tx) => {
+      const up = await tx.query(
+        `UPDATE custom_fields
+         SET label = COALESCE($1, label),
+             is_required = COALESCE($2, is_required),
+             placeholder = CASE WHEN $3 = '' THEN NULL ELSE COALESCE($3, placeholder) END,
+             default_value = CASE WHEN $4 = '' THEN NULL ELSE COALESCE($4, default_value) END,
+             is_active = COALESCE($5, is_active),
+             allow_excel_import = COALESCE($6, allow_excel_import),
+             allow_pdf_mapping = COALESCE($7, allow_pdf_mapping),
+             display_order = COALESCE($8, display_order),
+             updated_at = NOW()
+         WHERE id = $9
+         RETURNING *`,
+        [
+          payload.label ?? null,
+          payload.isRequired ?? null,
+          payload.placeholder ?? null,
+          payload.defaultValue ?? null,
+          payload.isActive ?? null,
+          payload.allowExcelImport ?? null,
+          payload.allowPdfMapping ?? null,
+          payload.displayOrder ?? null,
+          fieldId,
+        ]
+      );
+      if (up.rowCount === 0) {
+        throw new AppError('Dynamic field not found.', { statusCode: 404, code: 'FIELD_NOT_FOUND' });
+      }
+      const field = up.rows[0];
+      if (Array.isArray(payload.options)) {
+        await tx.query(`UPDATE custom_field_options SET is_active = FALSE WHERE custom_field_id = $1`, [fieldId]);
+        for (let i = 0; i < payload.options.length; i += 1) {
+          await tx.query(
+            `INSERT INTO custom_field_options (client_id, custom_field_id, option_label, option_value, display_order, is_active)
+             VALUES ($1, $2, $3, $4, $5, TRUE)`,
+            [field.client_id, field.id, payload.options[i], payload.options[i], i + 1]
+          );
+        }
+      }
+      const verRes = await tx.query(
+        `SELECT COALESCE(MAX(version_number), 0)::int + 1 AS next_ver FROM custom_field_versions WHERE custom_field_id = $1`,
+        [fieldId]
+      );
+      await tx.query(
+        `INSERT INTO custom_field_versions (client_id, custom_field_id, version_number, snapshot, changed_by)
+         VALUES ($1, $2, $3, $4::jsonb, $5)`,
+        [field.client_id, field.id, verRes.rows[0].next_ver, JSON.stringify(field), req.auth.userId]
+      );
+      return field;
+    });
+
+    await recordAuditLog({
+      clientId: Number(updated.client_id),
+      actorType: req.auth.actorType,
+      actorId: req.auth.userId,
+      action: 'DYNAMIC_FIELD_UPDATED',
+      entityType: 'custom_field',
+      entityId: Number(updated.id),
+      metadata: { fieldKey: updated.field_key },
+      req,
+    });
+
+    return sendSuccess(res, { message: 'Dynamic field updated.', data: updated });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+/**
+ * @openapi
+ * /admin/audit-logs:
+ *   get:
+ *     tags: [Super Admin]
+ *     summary: View recent platform security & activity audit logs
+ *     security: [{ bearerAuth: [] }]
+ *     responses:
+ *       200:
+ *         description: Recent audit logs
+ */
+router.get('/audit-logs', async (req, res, next) => {
+  try {
+    const limit = Math.min(Math.max(Number(req.query.limit || 25), 1), 100);
+    const logsRes = await query(
+      `SELECT id, client_id, actor_type, actor_id, action, entity_type, entity_id, metadata, ip_address, created_at
+       FROM audit_logs
+       ORDER BY created_at DESC
+       LIMIT $1`,
+      [limit]
+    );
+
+    return sendSuccess(res, {
+      message: 'Recent audit logs retrieved.',
+      data: logsRes.rows,
+    });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+/**
+ * @openapi
+ * /admin/error-logs:
+ *   get:
+ *     tags: [Super Admin]
+ *     summary: View paginated frontend error logs (in-house Sentry replacement)
+ *     security: [{ bearerAuth: [] }]
+ *     responses:
+ *       200:
+ *         description: Paginated client error logs
+ */
+router.get('/error-logs', async (req, res, next) => {
+  try {
+    const page = Math.max(Number(req.query.page || 1), 1);
+    const limit = Math.min(Math.max(Number(req.query.limit || 50), 1), 200);
+    const offset = (page - 1) * limit;
+
+    const [rowsRes, countRes] = await Promise.all([
+      query(
+        `SELECT id, client_id, actor_type, actor_id, name, message, route, request_id,
+                component_stack, app_version, fingerprint, occurrence_count, created_at, updated_at
+         FROM client_error_logs
+         ORDER BY updated_at DESC
+         LIMIT $1 OFFSET $2`,
+        [limit, offset]
+      ),
+      query(`SELECT COUNT(*)::int AS total FROM client_error_logs`),
+    ]);
+
+    const total = Number(countRes.rows[0]?.total || 0);
+    return sendSuccess(res, {
+      message: 'Client error logs retrieved.',
+      data: rowsRes.rows,
+      meta: {
+        page,
+        limit,
+        total,
+        totalPages: Math.max(1, Math.ceil(total / limit)),
+      },
+    });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+export default router;

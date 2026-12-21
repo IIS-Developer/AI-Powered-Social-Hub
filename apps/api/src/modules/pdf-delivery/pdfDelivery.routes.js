@@ -1,0 +1,283 @@
+import { Router } from 'express';
+import { z } from 'zod';
+import { MODULE_KEYS, PERMISSIONS } from '@social-hub/shared';
+import { query } from '../../config/db.js';
+import { authenticate } from '../../middlewares/auth.middleware.js';
+import { requireModule, requirePermission } from '../../middlewares/permission.middleware.js';
+import { requireTenant } from '../../middlewares/tenant.middleware.js';
+import { recordAuditLog } from '../../services/audit.service.js';
+import { AppError } from '../../utils/appError.js';
+import { assertStaffWhatsappAccountAccess as assertStaffWhatsappAccess } from '../whatsapp/senderScope.js';
+import { sendSuccess } from '../../utils/apiResponse.js';
+import { enqueueJob, QUEUE_NAMES } from '../../queues/queueFactory.js';
+import { idempotency } from '../../middlewares/idempotency.middleware.js';
+import { processPdfDelivery, processPdfDeliveryRetry, validatePdfDeliveryBeforeEnqueue } from './pdfDeliver.processor.js';
+
+const router = Router();
+
+// Client staff may only deliver via WhatsApp accounts explicitly assigned to them.
+async function assertStaffWhatsappAccountAccess(req, whatsappAccountId) {
+  return assertStaffWhatsappAccess({
+    tenantId: req.tenantId,
+    userId: req.auth?.userId,
+    role: req.auth?.role,
+    whatsappAccountId,
+  });
+}
+
+const sendPdfDeliverySchema = z.object({
+  jobId: z.number().int().positive(),
+  whatsappAccountId: z.number().int().positive(),
+  documentIds: z.array(z.number().int().positive()).optional(),
+  maxCount: z.number().int().positive().max(5000).optional(),
+});
+
+/**
+ * @openapi
+ * /pdf/delivery/send:
+ *   post:
+ *     tags: [PDF]
+ *     summary: Send generated PDFs to ID-locked contacts via WhatsApp
+ *     security: [{ bearerAuth: [] }]
+ *     responses:
+ *       200: { description: PDF delivery completed }
+ * /pdf/delivery/{jobId}/preview:
+ *   get:
+ *     tags: [PDF]
+ *     summary: Preview ID-locked recipient eligibility before sending PDFs
+ *     security: [{ bearerAuth: [] }]
+ *     parameters:
+ *       - in: path
+ *         name: jobId
+ *         required: true
+ *         schema: { type: integer }
+ *     responses:
+ *       200: { description: Recipient preview }
+ * /pdf/delivery/{jobId}/retry:
+ *   post:
+ *     tags: [PDF]
+ *     summary: Retry failed PDF deliveries for a generation job
+ *     security: [{ bearerAuth: [] }]
+ *     parameters:
+ *       - in: path
+ *         name: jobId
+ *         required: true
+ *         schema: { type: integer }
+ *     responses:
+ *       200: { description: Retried failed deliveries }
+ * /pdf/delivery/{jobId}/report:
+ *   get:
+ *     tags: [PDF]
+ *     summary: Get PDF delivery report for a generation job
+ *     security: [{ bearerAuth: [] }]
+ *     parameters:
+ *       - in: path
+ *         name: jobId
+ *         required: true
+ *         schema: { type: integer }
+ *     responses:
+ *       200: { description: Delivery report }
+ */
+/**
+ * @openapi
+ * /pdf/delivery/send:
+ *   post:
+ *     tags: [PDF]
+ *     summary: Enqueue personalized PDF delivery over WhatsApp in background queue
+ *     security: [{ bearerAuth: [] }]
+ *     responses:
+ *       202:
+ *         description: PDF delivery job queued
+ */
+router.post(
+  '/send',
+  authenticate,
+  requireTenant,
+  requireModule(MODULE_KEYS.PDF_DELIVERY),
+  requirePermission(PERMISSIONS.PDF_DELIVERY_SEND),
+  idempotency({ ttl: 86400 }),
+  async (req, res, next) => {
+    try {
+      const payload = sendPdfDeliverySchema.parse(req.body);
+      await assertStaffWhatsappAccountAccess(req, payload.whatsappAccountId);
+      const { totalCount } = await validatePdfDeliveryBeforeEnqueue({
+        tenantId: req.tenantId,
+        jobId: payload.jobId,
+        whatsappAccountId: payload.whatsappAccountId,
+        actorRole: req.auth?.role,
+      });
+
+      const jobPayload = {
+        tenantId: req.tenantId,
+        actorType: req.auth.actorType,
+        actorId: req.auth.userId,
+        actorRole: req.auth?.role,
+        jobId: payload.jobId,
+        whatsappAccountId: payload.whatsappAccountId,
+        documentIds: payload.documentIds || null,
+        maxCount: payload.maxCount || null,
+      };
+
+      const queueInfo = await enqueueJob({
+        queueName: QUEUE_NAMES.PDF_DELIVER,
+        jobName: `pdf-deliver-${payload.jobId}`,
+        payload: jobPayload,
+        fallbackRunner: processPdfDelivery,
+      });
+
+      return sendSuccess(res, {
+        statusCode: 202,
+        message: `PDF delivery queued for ${totalCount} document(s).`,
+        data: { ...queueInfo, jobId: payload.jobId, status: 'processing', totalCount },
+      });
+    } catch (err) {
+      return next(err);
+    }
+  }
+);
+
+router.get(
+  '/:jobId/preview',
+  authenticate,
+  requireTenant,
+  requireModule(MODULE_KEYS.PDF_DELIVERY),
+  requirePermission(PERMISSIONS.PDF_DELIVERY_VIEW),
+  async (req, res, next) => {
+    try {
+      const docsRes = await query(
+        `SELECT gd.id AS document_id, gd.contact_id, gd.rendered_values, fs.original_filename AS filename,
+                ct.full_name AS contact_name, ct.mobile_number AS contact_mobile, ct.is_opted_out
+         FROM generated_documents gd
+         JOIN file_storage fs ON fs.id = gd.file_storage_id
+         LEFT JOIN contacts ct ON ct.id = gd.contact_id AND ct.client_id = gd.client_id
+         WHERE gd.pdf_generation_job_id = $1 AND gd.client_id = $2 AND gd.status = 'generated'
+         ORDER BY gd.id ASC`,
+        [Number(req.params.jobId), req.tenantId]
+      );
+      const preview = docsRes.rows.map((d) => {
+        const rv = d.rendered_values || {};
+        const rawMob =
+          d.contact_mobile ||
+          rv._recipient_mobile ||
+          rv.mobile_number ||
+          rv.mobile ||
+          rv.phone ||
+          rv.phone_number ||
+          rv.whatsapp ||
+          rv.whatsapp_number ||
+          rv.contact_number ||
+          '';
+        const mobile = String(rawMob).replace(/\D/g, '');
+        const validNumber = /^[0-9]{10,15}$/.test(mobile);
+        return {
+          documentId: Number(d.document_id),
+          contactId: d.contact_id ? Number(d.contact_id) : null,
+          contactName:
+            d.contact_name ||
+            rv.full_name ||
+            rv.name ||
+            rv.Name ||
+            rv.guest_name ||
+            rv.voter_name ||
+            'Unlinked Recipient',
+          mobile,
+          validNumber,
+          isOptedOut: Boolean(d.is_opted_out),
+          filename: d.filename,
+          eligible: validNumber && !d.is_opted_out,
+        };
+      });
+      return sendSuccess(res, { message: 'ID-locked recipient preview retrieved.', data: preview });
+    } catch (err) {
+      return next(err);
+    }
+  }
+);
+
+router.post(
+  '/:jobId/retry',
+  authenticate,
+  requireTenant,
+  requireModule(MODULE_KEYS.PDF_DELIVERY),
+  requirePermission(PERMISSIONS.PDF_DELIVERY_SEND),
+  async (req, res, next) => {
+    try {
+      const jobId = Number(req.params.jobId);
+      const failedRes = await query(
+        `SELECT COUNT(*)::int AS cnt
+         FROM document_delivery dd
+         JOIN generated_documents gd ON gd.id = dd.generated_document_id
+         WHERE gd.pdf_generation_job_id = $1 AND dd.client_id = $2 AND dd.status = 'failed'`,
+        [jobId, req.tenantId]
+      );
+      const failedCount = Number(failedRes.rows[0]?.cnt || 0);
+      if (failedCount === 0) {
+        return sendSuccess(res, { message: 'No failed PDF deliveries to retry.', data: { retriedSent: 0 } });
+      }
+
+      const queueInfo = await enqueueJob({
+        queueName: QUEUE_NAMES.PDF_DELIVER,
+        jobName: `pdf-deliver-retry-${jobId}`,
+        payload: { tenantId: req.tenantId, actorType: req.auth.actorType, actorId: req.auth.userId, jobId },
+        fallbackRunner: processPdfDeliveryRetry,
+      });
+
+      await recordAuditLog({
+        clientId: req.tenantId,
+        actorType: req.auth.actorType,
+        actorId: req.auth.userId,
+        action: 'PDF_DELIVERY_RETRIED',
+        entityType: 'pdf_generation_job',
+        entityId: jobId,
+        metadata: { retriedQueued: failedCount, ...queueInfo },
+        req,
+      });
+      return sendSuccess(res, {
+        statusCode: 202,
+        message: `PDF delivery retry queued for ${failedCount} document(s).`,
+        data: { ...queueInfo, jobId, retriedQueued: failedCount },
+      });
+    } catch (err) {
+      return next(err);
+    }
+  }
+);
+
+router.get(
+  '/:jobId/report',
+  authenticate,
+  requireTenant,
+  requireModule(MODULE_KEYS.PDF_DELIVERY),
+  requirePermission(PERMISSIONS.PDF_DELIVERY_VIEW),
+  async (req, res, next) => {
+    try {
+      const jobId = Number(req.params.jobId);
+      const [jobRes, repRes] = await Promise.all([
+        query(`SELECT id, status, failure_reason FROM pdf_generation_jobs WHERE id = $1 AND client_id = $2`, [
+          jobId,
+          req.tenantId,
+        ]),
+        query(
+          `SELECT dd.*, ct.full_name AS contact_name, fs.original_filename AS filename
+           FROM document_delivery dd
+           JOIN generated_documents gd ON gd.id = dd.generated_document_id
+           JOIN contacts ct ON ct.id = dd.contact_id
+           LEFT JOIN file_storage fs ON fs.id = gd.file_storage_id
+           WHERE gd.pdf_generation_job_id = $1 AND dd.client_id = $2
+           ORDER BY dd.id DESC`,
+          [jobId, req.tenantId]
+        ),
+      ]);
+      const job = jobRes.rows[0] || null;
+      return sendSuccess(res, {
+        message: 'Delivery report retrieved.',
+        data: repRes.rows,
+        meta: job ? { jobStatus: job.status, failureReason: job.failure_reason || null } : null,
+      });
+    } catch (err) {
+      return next(err);
+    }
+  }
+);
+
+export default router;

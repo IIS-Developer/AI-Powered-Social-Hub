@@ -1,0 +1,12 @@
+{
+  "strictLineBreaks": false,
+  "useTab": false,
+  "tabSize": 2,
+  "newFileLocation": "folder",
+  "newFileFolderPath": "Notes",
+  "attachmentFolderPath": "Attachments",
+  "alwaysUpdateLinks": true,
+  "showLineNumber": true,
+  "readableLineLength": true,
+  "useMarkdownLinks": false
+}
