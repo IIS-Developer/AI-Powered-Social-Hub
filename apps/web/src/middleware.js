@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-
+export const runtime = 'nodejs';
 const RESERVED_SUBDOMAINS = new Set([
   'www',
   'admin',
