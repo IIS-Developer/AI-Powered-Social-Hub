@@ -8,6 +8,7 @@ import multer from 'multer';
 import { z } from 'zod';
 import { MODULE_KEYS, PERMISSIONS } from '@social-hub/shared';
 import { query, withTransaction } from '../../config/db.js';
+import { fetchBufferFromUrl } from '../../config/cloudinary.js';
 import { env } from '../../config/env.js';
 import { authenticate } from '../../middlewares/auth.middleware.js';
 import { assertClientLimit } from '../../middlewares/limit.middleware.js';
@@ -53,6 +54,13 @@ const bulkGenerateSchema = z.object({
 const renameDocumentSchema = z.object({
   filename: z.string().trim().min(1).max(160),
 });
+
+async function loadStoredPdfBuffer(fileRow) {
+  if (fileRow?.storage_provider === 'cloudinary') {
+    return fetchBufferFromUrl(fileRow.relative_path);
+  }
+  return fs.readFile(path.join(env.storageRoot, fileRow.relative_path));
+}
 
 
 /**
@@ -484,7 +492,7 @@ router.get(
   async (req, res, next) => {
     try {
       const docRes = await query(
-        `SELECT fs.relative_path, fs.original_filename
+        `SELECT fs.storage_provider, fs.relative_path, fs.original_filename
          FROM generated_documents gd
          JOIN file_storage fs ON fs.id = gd.file_storage_id
          WHERE gd.id = $1 AND gd.client_id = $2 AND gd.status = 'generated'`,
@@ -495,7 +503,7 @@ router.get(
       }
       let bytes;
       try {
-        bytes = await fs.readFile(path.join(env.storageRoot, docRes.rows[0].relative_path));
+        bytes = await loadStoredPdfBuffer(docRes.rows[0]);
       } catch (err) {
         if (err?.code === 'ENOENT') {
           throw new AppError('Generated PDF file is missing from storage.', { statusCode: 404, code: 'FILE_NOT_AVAILABLE' });
@@ -563,7 +571,7 @@ router.get(
     try {
       const jobId = Number(req.params.id);
       const docsRes = await query(
-        `SELECT fs.relative_path, fs.original_filename
+        `SELECT fs.storage_provider, fs.relative_path, fs.original_filename
          FROM generated_documents gd
          JOIN file_storage fs ON fs.id = gd.file_storage_id
          WHERE gd.pdf_generation_job_id = $1 AND gd.client_id = $2 AND gd.status = 'generated'`,
@@ -577,7 +585,7 @@ router.get(
       const usedZipNames = new Set();
       for (const row of docsRes.rows) {
         try {
-          const bytes = await fs.readFile(path.join(env.storageRoot, row.relative_path));
+          const bytes = await loadStoredPdfBuffer(row);
           const zipName = buildUniquePdfFilename(row.original_filename, usedZipNames);
           zip.file(zipName, bytes);
         } catch (err) {

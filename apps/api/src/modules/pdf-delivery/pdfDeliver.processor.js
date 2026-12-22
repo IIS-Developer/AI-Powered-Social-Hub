@@ -1,4 +1,8 @@
+import fs from 'node:fs/promises';
+import path from 'node:path';
 import { query, withTransaction } from '../../config/db.js';
+import { fetchBufferFromUrl } from '../../config/cloudinary.js';
+import { env } from '../../config/env.js';
 import { emitToClient } from '../../config/socket.js';
 import { recordAuditLog } from '../../services/audit.service.js';
 import { AppError } from '../../utils/appError.js';
@@ -8,6 +12,14 @@ import {
   canUsePlatformWhatsapp,
 } from '../whatsapp/senderScope.js';
 import { whatsappProvider } from '../whatsapp/whatsappProvider.adapter.js';
+
+async function loadDeliveryPdfBuffer(fileRow) {
+  if (fileRow?.storage_provider === 'cloudinary') {
+    return fetchBufferFromUrl(fileRow.relative_path);
+  }
+  if (!fileRow?.relative_path) return null;
+  return fs.readFile(path.join(env.storageRoot, fileRow.relative_path));
+}
 
 export async function validatePdfDeliveryBeforeEnqueue({ tenantId, jobId, whatsappAccountId, actorRole }) {
   const [accRes, docsRes] = await Promise.all([
@@ -62,7 +74,7 @@ export async function processPdfDelivery({
     ),
     query(
       `SELECT gd.id AS document_id, gd.contact_id, gd.rendered_values,
-              fs.original_filename AS filename, fs.relative_path,
+              fs.original_filename AS filename, fs.relative_path, fs.storage_provider,
               ct.mobile_number AS contact_mobile, ct.full_name AS contact_name, ct.is_opted_out
        FROM generated_documents gd
        JOIN file_storage fs ON fs.id = gd.file_storage_id
@@ -196,12 +208,24 @@ export async function processPdfDelivery({
         continue;
       }
 
-      const sendRes = await whatsappProvider.sendDocument({
-        account: accountState,
-        toMobile: mobile,
-        filename: doc.filename,
-        relativePath: doc.relative_path,
-      });
+      let pdfBuffer = null;
+      let sendRes;
+      try {
+        pdfBuffer = await loadDeliveryPdfBuffer(doc);
+        sendRes = await whatsappProvider.sendDocument({
+          account: accountState,
+          toMobile: mobile,
+          filename: doc.filename,
+          relativePath: doc.relative_path,
+          pdfBuffer,
+        });
+      } catch (fetchErr) {
+        sendRes = {
+          ok: false,
+          status: 'failed',
+          error: fetchErr?.message || 'Could not load PDF file from storage.',
+        };
+      }
 
       const deliveryStatus = sendRes.ok ? 'sent' : 'failed';
       const sentTimestamp = sendRes.ok ? new Date() : null;
@@ -336,7 +360,7 @@ export async function processPdfDelivery({
 export async function processPdfDeliveryRetry({ tenantId, actorType = 'system', actorId = null, jobId }) {
   const failedRows = await query(
     `SELECT dd.id AS delivery_id, dd.generated_document_id, dd.contact_id, dd.whatsapp_account_id, dd.recipient_mobile,
-            fs.original_filename AS filename, fs.relative_path,
+            fs.original_filename AS filename, fs.relative_path, fs.storage_provider,
             wa.status AS wa_status, wa.daily_cap, wa.client_id AS wa_client_id,
             CASE WHEN wa.last_activity_at IS NOT NULL AND wa.last_activity_at::date < CURRENT_DATE THEN 0 ELSE wa.messages_sent_today END AS messages_sent_today
      FROM document_delivery dd
@@ -371,18 +395,29 @@ export async function processPdfDeliveryRetry({ tenantId, actorType = 'system', 
       ? sentByAccount.get(row.whatsapp_account_id)
       : row.messages_sent_today;
 
-    const resSend = await whatsappProvider.sendDocument({
-      account: {
-        id: row.whatsapp_account_id,
-        client_id: row.wa_client_id ?? null,
-        status: row.wa_status,
-        daily_cap: row.daily_cap,
-        messages_sent_today: currentSent,
-      },
-      toMobile: row.recipient_mobile,
-      filename: row.filename,
-      relativePath: row.relative_path,
-    });
+    let resSend;
+    try {
+      const pdfBuffer = await loadDeliveryPdfBuffer(row);
+      resSend = await whatsappProvider.sendDocument({
+        account: {
+          id: row.whatsapp_account_id,
+          client_id: row.wa_client_id ?? null,
+          status: row.wa_status,
+          daily_cap: row.daily_cap,
+          messages_sent_today: currentSent,
+        },
+        toMobile: row.recipient_mobile,
+        filename: row.filename,
+        relativePath: row.relative_path,
+        pdfBuffer,
+      });
+    } catch (fetchErr) {
+      resSend = {
+        ok: false,
+        status: 'failed',
+        error: fetchErr?.message || 'Could not load PDF file from storage.',
+      };
+    }
 
     if (resSend.ok) {
       retriedSent += 1;

@@ -954,7 +954,7 @@ export const whatsappProvider = {
     };
   },
 
-  async sendDocument({ account, toMobile, filename, relativePath }) {
+  async sendDocument({ account, toMobile, filename, relativePath, pdfBuffer = null }) {
     if (account.status === 'needs_reconnect') {
       return {
         ok: false,
@@ -973,7 +973,13 @@ export const whatsappProvider = {
     }
 
     if (!socketOwnerProcess && env.nodeEnv !== 'test') {
-      const bridged = await proxyToSocketOwner('send-document', { account, toMobile, filename, relativePath });
+      const bridged = await proxyToSocketOwner('send-document', {
+        account,
+        toMobile,
+        filename,
+        relativePath,
+        ...(pdfBuffer ? { pdfBase64: Buffer.from(pdfBuffer).toString('base64') } : {}),
+      });
       if (bridged && typeof bridged.ok === 'boolean') return bridged;
       return {
         ok: false,
@@ -995,10 +1001,12 @@ export const whatsappProvider = {
         };
       }
       try {
-        if (!relativePath) {
+        if (!pdfBuffer && !relativePath) {
           return { ok: false, status: 'failed', errorCode: WHATSAPP_ERROR_CODES.SEND_FAILED, error: 'PDF file is missing from storage.' };
         }
-        const pdfBytes = await fs.readFile(path.join(env.storageRoot, relativePath));
+        const pdfBytes = pdfBuffer
+          ? Buffer.from(pdfBuffer)
+          : await fs.readFile(path.join(env.storageRoot, relativePath));
         const sent = await runtime.sock.sendMessage(target.jid, {
           document: pdfBytes,
           mimetype: 'application/pdf',

@@ -3,6 +3,13 @@
 All notable changes to **AI Powered Social Hub** will be documented in this file.
 Versioning follows [Semantic Versioning](https://semver.org/) (`MAJOR.MINOR.PATCH`).
 
+## [1.0.0] - 2026-12-21 (v1.0.0 Handover Release)
+
+### Added & Hardened
+- **WhatsApp Socket Bridge & Campaign Reliability**: Added internal loopback `/internal/whatsapp/*` bridge so BullMQ workers proxy live Baileys socket calls to `server.js`; fixed `campaign_recipients` claim status (`processing`), pre-loop disconnect pause, JID `onWhatsApp()` empty-array handling, required `sent.key.id` verification, and per-recipient `failure_reason` in `/campaigns/:id/report`.
+- **Custom PDF Filenames & Inline Rename**: Added `filenamePattern` resolution, strict sanitization, and `PATCH /api/v1/pdf/documents/:id/rename` in `pdf-generation`, plus live filename preview and inline row renaming in Template Studio.
+- **UI & Error Handling Polish**: Fixed `/whatsapp/messages` SQL bind parameters and `buildOrderBy` tie-breakers, added `no-undef: 'error'` in `apps/web/eslint.config.mjs`, fixed missing `notify*` / `res` / `handleGenerateBulk` references, restored Ant Design `#ef4444` error borders & disabled button styles, and set up the `docs/` Obsidian knowledge vault.
+
 ## [0.10.0-frontend-error-connectivity] - 2026-12-21 (PR 2B: Frontend Connectivity & Wiring)
 
 ### Added

@@ -2,6 +2,11 @@ import crypto from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { query, withTransaction } from '../../config/db.js';
+import {
+  fetchBufferFromUrl,
+  isCloudinaryEnabled,
+  uploadRawBuffer,
+} from '../../config/cloudinary.js';
 import { env } from '../../config/env.js';
 import { emitToClient } from '../../config/socket.js';
 import { recordAuditLog } from '../../services/audit.service.js';
@@ -100,7 +105,7 @@ export function resolvePdfFilename({ pattern = '', rowData = {}, renderedValues 
 
 export async function loadTemplateForGeneration(clientId, templateId) {
   const tplRes = await query(
-    `SELECT pt.id, pt.name, pt.current_version_id, fs.relative_path
+    `SELECT pt.id, pt.name, pt.current_version_id, fs.storage_provider, fs.relative_path
      FROM pdf_templates pt
      JOIN pdf_template_versions ptv ON ptv.id = pt.current_version_id
      JOIN file_storage fs ON fs.id = ptv.file_storage_id
@@ -119,7 +124,10 @@ export async function loadTemplateForGeneration(clientId, templateId) {
   );
   let templateBytes;
   try {
-    templateBytes = await fs.readFile(path.join(env.storageRoot, tpl.relative_path));
+    templateBytes =
+      tpl.storage_provider === 'cloudinary'
+        ? await fetchBufferFromUrl(tpl.relative_path)
+        : await fs.readFile(path.join(env.storageRoot, tpl.relative_path));
   } catch (err) {
     if (err?.code === 'ENOENT') {
       throw new AppError('Template PDF file is missing from storage.', { statusCode: 404, code: 'FILE_NOT_FOUND' });
@@ -145,9 +153,12 @@ export async function processBulkPdfGeneration({
   const effectiveMappings =
     Array.isArray(mappingsOverride) && mappingsOverride.length > 0 ? mappingsOverride : mappings;
 
+  const useCloudinary = isCloudinaryEnabled();
   const relDir = path.join('clients', String(tenantId), 'generated', String(jobId));
-  const absDir = path.join(env.storageRoot, relDir);
-  await fs.mkdir(absDir, { recursive: true });
+  if (!useCloudinary) {
+    const absDir = path.join(env.storageRoot, relDir);
+    await fs.mkdir(absDir, { recursive: true });
+  }
 
   const contactsLookupRes = await query(
     `SELECT id, mobile_number FROM contacts WHERE client_id = $1 AND deleted_at IS NULL`,
@@ -198,8 +209,6 @@ export async function processBulkPdfGeneration({
           rowIndex,
           usedNames: usedFilenames,
         });
-        const relativePath = path.join(relDir, filename);
-        await fs.writeFile(path.join(env.storageRoot, relativePath), pdfBytes);
         const sha256 = crypto.createHash('sha256').update(pdfBytes).digest('hex');
 
         let resolvedContactId = rowData.contactId ? Number(rowData.contactId) : null;
@@ -224,12 +233,31 @@ export async function processBulkPdfGeneration({
             .find((id) => id != null) || null;
         }
 
+        let storageProvider = 'local';
+        let bucketOrRoot = 'storage';
+        let relativePath;
+        if (useCloudinary) {
+          const safeBaseName = sanitizePdfFilenameBase(filename);
+          const contactTag = resolvedContactId || rowIndex;
+          const uploaded = await uploadRawBuffer({
+            buffer: pdfBytes,
+            folder: `socialhub/clients/${tenantId}/generated/${jobId}`,
+            publicId: `${safeBaseName}-${contactTag}.pdf`,
+          });
+          storageProvider = 'cloudinary';
+          bucketOrRoot = uploaded.publicId;
+          relativePath = uploaded.secureUrl;
+        } else {
+          relativePath = path.join(relDir, filename);
+          await fs.writeFile(path.join(env.storageRoot, relativePath), pdfBytes);
+        }
+
         await withTransaction(async (tx) => {
           const fsRes = await tx.query(
             `INSERT INTO file_storage (client_id, storage_provider, bucket_or_root, relative_path, original_filename, mime_type, size_bytes, sha256, is_private, uploaded_by)
-             VALUES ($1, 'local', 'storage', $2, $3, 'application/pdf', $4, $5, TRUE, $6)
+             VALUES ($1, $2, $3, $4, $5, 'application/pdf', $6, $7, TRUE, $8)
              RETURNING id`,
-            [tenantId, relativePath, filename, pdfBytes.length, sha256, actorId]
+            [tenantId, storageProvider, bucketOrRoot, relativePath, filename, pdfBytes.length, sha256, actorId]
           );
 
           await tx.query(

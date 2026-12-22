@@ -18,6 +18,7 @@ aliases:
 
 ## Quick Navigation
 
+- **AI Complete Handoff:** [[AI-HANDOFF-COMPLETE|Complete System & File Inventory]]
 - **Visual Architecture:** [[Canvases/System Architecture.canvas|System Architecture Canvas]]
 - **Live Index:** [[Bases/Project Knowledge Base.base|Project Knowledge Base]]
 - **Core Specs:** [[architecture|System Architecture]] · [[database-erd|Database ERD]] · [[database-workflow|Database Workflow]]

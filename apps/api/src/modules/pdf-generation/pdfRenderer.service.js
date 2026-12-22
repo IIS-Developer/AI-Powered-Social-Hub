@@ -49,10 +49,16 @@ function escapeHtml(str) {
 
 async function findBrowserBinary() {
   const candidates = [
+    process.env.CHROMIUM_PATH,
+    process.env.PUPPETEER_EXECUTABLE_PATH,
+    '/usr/bin/chromium',
+    '/usr/bin/chromium-browser',
+    '/usr/bin/google-chrome',
     'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe',
     'C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe',
     'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
-  ];
+  ].filter(Boolean);
+
   for (const p of candidates) {
     try {
       await fs.access(p);

@@ -7,6 +7,12 @@ import { PDFDocument } from 'pdf-lib';
 import { z } from 'zod';
 import { MODULE_KEYS, PERMISSIONS } from '@social-hub/shared';
 import { query, withTransaction } from '../../config/db.js';
+import {
+  deleteRawAsset,
+  fetchBufferFromUrl,
+  isCloudinaryEnabled,
+  uploadRawBuffer,
+} from '../../config/cloudinary.js';
 import { env } from '../../config/env.js';
 import { authenticate } from '../../middlewares/auth.middleware.js';
 import { checkClientLimit } from '../../middlewares/limit.middleware.js';
@@ -69,23 +75,36 @@ async function saveTemplateBuffer({ tenantId, userId, buffer, originalFilename, 
     return { pageNumber: index + 1, width: Number(width.toFixed(2)), height: Number(height.toFixed(2)) };
   });
 
-  const relDir = path.join('clients', String(tenantId), 'templates');
-  const absDir = path.join(env.storageRoot, relDir);
-  await fs.mkdir(absDir, { recursive: true });
-
-  const diskFilename = `${Date.now()}-${crypto.randomUUID()}.pdf`;
-  const relativePath = path.join(relDir, diskFilename);
-  const absPath = path.join(env.storageRoot, relativePath);
   const sha256 = crypto.createHash('sha256').update(buffer).digest('hex');
+  let storageProvider = 'local';
+  let bucketOrRoot = 'storage';
+  let relativePath;
 
-  await fs.writeFile(absPath, buffer);
+  if (isCloudinaryEnabled()) {
+    const uploaded = await uploadRawBuffer({
+      buffer,
+      folder: `socialhub/clients/${tenantId}/templates`,
+      publicId: `tpl-${Date.now()}-${Math.random().toString(36).slice(2, 8)}.pdf`,
+    });
+    storageProvider = 'cloudinary';
+    bucketOrRoot = uploaded.publicId;
+    relativePath = uploaded.secureUrl;
+  } else {
+    const relDir = path.join('clients', String(tenantId), 'templates');
+    const absDir = path.join(env.storageRoot, relDir);
+    await fs.mkdir(absDir, { recursive: true });
+
+    const diskFilename = `${Date.now()}-${crypto.randomUUID()}.pdf`;
+    relativePath = path.join(relDir, diskFilename);
+    await fs.writeFile(path.join(env.storageRoot, relativePath), buffer);
+  }
 
   const created = await withTransaction(async (tx) => {
     const fileRes = await tx.query(
       `INSERT INTO file_storage (client_id, storage_provider, bucket_or_root, relative_path, original_filename, mime_type, size_bytes, sha256, is_private, uploaded_by)
-       VALUES ($1, 'local', 'storage', $2, $3, 'application/pdf', $4, $5, TRUE, $6)
+       VALUES ($1, $2, $3, $4, $5, 'application/pdf', $6, $7, TRUE, $8)
        RETURNING id`,
-      [tenantId, relativePath, originalFilename, buffer.length, sha256, userId]
+      [tenantId, storageProvider, bucketOrRoot, relativePath, originalFilename, buffer.length, sha256, userId]
     );
     const fileId = Number(fileRes.rows[0].id);
 
@@ -342,7 +361,7 @@ router.get(
     try {
       const tplId = Number(req.params.id);
       const fileRes = await query(
-        `SELECT fs.relative_path, fs.original_filename
+        `SELECT fs.storage_provider, fs.relative_path, fs.original_filename
          FROM pdf_templates pt
          JOIN pdf_template_versions ptv ON ptv.id = pt.current_version_id
          JOIN file_storage fs ON fs.id = ptv.file_storage_id
@@ -352,10 +371,13 @@ router.get(
       if (fileRes.rowCount === 0) {
         throw new AppError('Template PDF file not found.', { statusCode: 404, code: 'TEMPLATE_NOT_FOUND' });
       }
-      const absPath = path.join(env.storageRoot, fileRes.rows[0].relative_path);
+      const fileRow = fileRes.rows[0];
       let bytes;
       try {
-        bytes = await fs.readFile(absPath);
+        bytes =
+          fileRow.storage_provider === 'cloudinary'
+            ? await fetchBufferFromUrl(fileRow.relative_path)
+            : await fs.readFile(path.join(env.storageRoot, fileRow.relative_path));
       } catch (err) {
         if (err?.code === 'ENOENT') {
           throw new AppError('Template PDF file is missing from storage.', { statusCode: 404, code: 'FILE_NOT_AVAILABLE' });

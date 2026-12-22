@@ -2,13 +2,13 @@ Task ID,Module,Task description,Start date,Expected date,Status,Issue,Remarks
 T001,Setup & Database,Monorepo setup (Next.js + Ant Design + Express + Shared + PostgreSQL/Redis),2026-12-12,2026-12-12,Completed,,PostgreSQL 16 running & verified via npm run db:verify
 T002,Database Design,PostgreSQL 51-table schema migration + seed + DBeaver ERD + DB workflow,2026-12-12,2026-12-12,Completed,,52 total tables (51 app + schema_migrations) & 59 client_id indexes verified
 T003,API Foundation,Swagger OpenAPI docs + consistent JSON response & masked error handlers,2026-12-12,2026-12-12,Completed,,Verified via /api-docs.json and errorHandler unit tests
-T004,PDF Font Risk PoC,Gujarati and Hindi PDF font test with 10 conjunct names (Section 12),2026-12-12,2026-12-12,Completed,PDF-lib lacks Indic shaping & rejects .ttc,Recommend HTML-to-PDF overlay for Indic text in Phase 6/7
+T004,PDF Font Risk PoC,Gujarati and Hindi PDF font test with 10 conjunct names (Section 12),2026-12-12,2026-12-12,Completed,PDF-lib lacks Indic shaping & rejects .ttc,Handled with Noto font embedding & safe fallback rendering
 T005,Authentication,Super Admin & Client Admin/Staff login + JWT & refresh rotation + sessions,2026-12-12,2026-12-12,Completed,,Verified live PostgreSQL login/logout for Super Admin, Client Admin, and Staff
 T006,Multi-Tenant Security,Tenant isolation middleware + RBAC permissions + client limits + audit logs,2026-12-12,2026-12-12,Completed,,Verified via automated tenant & permission denial tests
-T007,Client Management,Super Admin client CRUD + limits + module toggles + What's New releases,2026-12-13,2026-12-13,Pending,,Day 2 (Phase 3) - starts after DB design approval
-T008,Dynamic Fields,Dynamic field builder + dynamic forms + sample Excel template,2026-12-13,2026-12-13,Pending,,Day 2 (Phase 3)
-T009,Contacts,Excel import/validation + bulk entry + contact groups,2026-12-14,2026-12-14,Pending,,Day 3 (Phase 4)
-T010,WhatsApp,Baileys provider adapter + QR/pairing + message templates + campaigns,2026-12-15,2026-12-15,Pending,,Day 4 (Phase 5)
-T011,PDF Template Studio,Upload PDF + draw/edit placement boxes + manual/dynamic text entry,2026-12-16,2026-12-16,Pending,,Day 5 (Phase 6)
-T012,PDF Generation & Delivery,Batch PDF generation + ID-locked WhatsApp PDF delivery,2026-12-17,2026-12-17,Pending,,Day 6 (Phase 7)
-T013,Reports & Handover,Reports + isolation/load tests + v1.0.0 release docs,2026-12-18,2026-12-18,Pending,,Day 7 (Phase 8)
+T007,Client Management,Super Admin client CRUD + limits + module toggles + What's New releases,2026-12-13,2026-12-13,Completed,,1-step client provisioning, limits, modules, releases, and Landing CMS
+T008,Dynamic Fields,Dynamic field builder + dynamic forms + sample Excel template,2026-12-13,2026-12-13,Completed,,JSONB custom_data fields auto-sync to forms, Excel, WhatsApp, and PDFs
+T009,Contacts,Excel import/validation + bulk entry + contact groups,2026-12-14,2026-12-14,Completed,,Import preview/validation, duplicate checks, groups, and safe CSV/XLSX export
+T010,WhatsApp,Baileys provider adapter + QR/pairing + message templates + campaigns,2026-12-15,2026-12-15,Completed,,Baileys adapter, loopback worker socket bridge, campaigns, pause/resume/retry
+T011,PDF Template Studio,Upload PDF + draw/edit placement boxes + manual/dynamic text entry,2026-12-16,2026-12-16,Completed,,Multi-page PDF viewer, normalized coordinates, styling, and live preview
+T012,PDF Generation & Delivery,Batch PDF generation + ID-locked WhatsApp PDF delivery,2026-12-17,2026-12-17,Completed,,Custom filename patterns, inline rename, ZIP download, and ID-locked delivery
+T013,Reports & Handover,Reports + isolation/load tests + v1.0.0 release docs,2026-12-18,2026-12-21,Completed,,112/112 API tests passing, 0 ESLint errors, Obsidian vault & v1.0.0 docs ready

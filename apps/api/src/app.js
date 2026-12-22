@@ -93,7 +93,7 @@ export function createApp() {
       return res.status(401).json({ ok: false, error: 'Unauthorized' });
     }
     const { action } = req.params;
-    const { account, toMobile, text, filename, relativePath } = req.body || {};
+    const { account, toMobile, text, filename, relativePath, pdfBase64 } = req.body || {};
     try {
       if (action === 'live-status') {
         const liveStatus = await whatsappProvider.getAccountLiveStatus(account || {});
@@ -104,7 +104,8 @@ export function createApp() {
         return res.json(result);
       }
       if (action === 'send-document') {
-        const result = await whatsappProvider.sendDocument({ account, toMobile, filename, relativePath });
+        const pdfBuffer = pdfBase64 ? Buffer.from(pdfBase64, 'base64') : null;
+        const result = await whatsappProvider.sendDocument({ account, toMobile, filename, relativePath, pdfBuffer });
         return res.json(result);
       }
       return res.status(404).json({ ok: false, error: 'Unknown internal action' });

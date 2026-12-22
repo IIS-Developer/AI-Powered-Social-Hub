@@ -1,0 +1,28 @@
+FROM node:20-slim
+
+RUN apt-get update && apt-get install -y \
+    git \
+    chromium \
+    fonts-noto-core \
+    fonts-lohit-gujr \
+    fonts-lohit-deva \
+    --no-install-recommends \
+    && rm -rf /var/lib/apt/lists/*
+
+ENV CHROMIUM_PATH=/usr/bin/chromium
+ENV PUPPETEER_SKIP_CHROMIUM_DOWNLOAD=true
+ENV PUPPETEER_EXECUTABLE_PATH=/usr/bin/chromium
+
+WORKDIR /app
+
+COPY package.json package-lock.json ./
+COPY packages/shared/package.json ./packages/shared/
+COPY apps/api/package.json ./apps/api/
+COPY apps/web/package.json ./apps/web/
+
+RUN npm ci --omit=dev
+
+COPY packages/shared ./packages/shared
+COPY apps/api ./apps/api
+
+CMD ["node", "apps/api/src/workers/index.js"]
