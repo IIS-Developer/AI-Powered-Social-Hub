@@ -26,6 +26,15 @@ export function createApp() {
   app.use(
     helmet({
       crossOriginResourcePolicy: { policy: 'cross-origin' },
+      contentSecurityPolicy: {
+        directives: {
+          defaultSrc: ["'self'"],
+          scriptSrc: ["'self'", "'unsafe-inline'", 'https://unpkg.com'],
+          styleSrc: ["'self'", "'unsafe-inline'", 'https://unpkg.com'],
+          imgSrc: ["'self'", 'data:', 'https://validator.swagger.io'],
+          connectSrc: ["'self'", 'https://unpkg.com'],
+        },
+      },
     })
   );
   const allowedOrigins = new Set(
@@ -74,7 +83,17 @@ export function createApp() {
   app.get('/api-docs.json', (_req, res) => {
     res.json(swaggerSpec);
   });
-  app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(swaggerSpec));
+  app.use(
+    '/api-docs',
+    swaggerUi.serve,
+    swaggerUi.setup(swaggerSpec, {
+      customCssUrl: 'https://unpkg.com/swagger-ui-dist@5/swagger-ui.css',
+      customJs: [
+        'https://unpkg.com/swagger-ui-dist@5/swagger-ui-bundle.js',
+        'https://unpkg.com/swagger-ui-dist@5/swagger-ui-standalone-preset.js',
+      ],
+    })
+  );
 
   // Internal loopback-only bridge so BullMQ worker processes can invoke live
   // Baileys sockets held in-memory by the API server process.
