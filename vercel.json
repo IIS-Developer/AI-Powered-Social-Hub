@@ -8,10 +8,20 @@
     "api": {
       "root": "apps/api",
       "framework": "express"
-    },
-    "worker": {
-      "root": "apps/worker",
-      "framework": "other"
     }
-  }
+  },
+  "rewrites": [
+    {
+      "source": "/api/(.*)",
+      "destination": {
+        "service": "api"
+      }
+    },
+    {
+      "source": "/(.*)",
+      "destination": {
+        "service": "web"
+      }
+    }
+  ]
 }
