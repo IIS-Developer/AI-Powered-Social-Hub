@@ -52,8 +52,19 @@ async function loadIo() {
   return ioFactory;
 }
 
+function isServerlessSocketUnsupported() {
+  if (typeof window === 'undefined') return false;
+  if (process.env.NEXT_PUBLIC_DISABLE_SOCKET === 'true') return true;
+  const origin = resolveSocketOrigin();
+  return origin.includes('.vercel.app') || window.location.hostname.endsWith('.vercel.app');
+}
+
 export function connectSocket(clientId = null) {
   if (typeof window === 'undefined') return null;
+  if (isServerlessSocketUnsupported()) {
+    socketPaused = true;
+    return null;
+  }
   const token = getAccessToken();
   if (!token) return socket;
 

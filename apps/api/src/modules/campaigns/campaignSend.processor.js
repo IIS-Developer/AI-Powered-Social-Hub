@@ -286,16 +286,17 @@ export async function processCampaignSend({ campId, tenantId, actorType = 'syste
   }
 
   const finalStatus = stoppedByStatus || (failedCount > 0 && sentCount === 0 ? 'failed' : 'completed');
+  const isTerminalStatus = ['completed', 'failed', 'cancelled'].includes(finalStatus);
   await query(
     `UPDATE campaigns
      SET status = $1,
          failure_reason = $4,
          sent_count = (SELECT COUNT(*)::int FROM campaign_recipients WHERE campaign_id = $2 AND status IN ('sent','delivered','read')),
          failed_count = (SELECT COUNT(*)::int FROM campaign_recipients WHERE campaign_id = $2 AND status = 'failed'),
-         completed_at = CASE WHEN $1 IN ('completed', 'failed', 'cancelled') THEN NOW() ELSE completed_at END,
+         completed_at = CASE WHEN $5::boolean THEN NOW() ELSE completed_at END,
          updated_at = NOW()
      WHERE id = $2 AND client_id = $3`,
-    [finalStatus, campId, tenantId, pauseReason]
+    [finalStatus, campId, tenantId, pauseReason, isTerminalStatus]
   );
 
   await emitToClient(tenantId, 'campaign:progress', {
