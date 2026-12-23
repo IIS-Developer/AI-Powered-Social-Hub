@@ -7,7 +7,7 @@ import { Tag } from 'antd';
  * Shared status badge. Pass an antd color (see lib/statusColors.js) or a
  * hex string; text defaults to UPPER_SNAKE rendering of the value.
  */
-export default function StatusTag({ value, color = 'default', label, style, ...rest }) {
+function StatusTag({ value, color = 'default', label, style, ...rest }) {
   const text =
     label ??
     (value === null || value === undefined || value === ''
@@ -19,3 +19,5 @@ export default function StatusTag({ value, color = 'default', label, style, ...r
     </Tag>
   );
 }
+
+export default React.memo(StatusTag);

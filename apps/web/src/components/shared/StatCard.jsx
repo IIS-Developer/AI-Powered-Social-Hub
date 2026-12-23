@@ -8,7 +8,7 @@ const { Text } = Typography;
 /**
  * Shared KPI stat card matching the existing .neu-card + Statistic layout.
  */
-export default function StatCard({
+function StatCard({
   title,
   value,
   suffix,
@@ -49,3 +49,5 @@ export default function StatCard({
     </Card>
   );
 }
+
+export default React.memo(StatCard);
