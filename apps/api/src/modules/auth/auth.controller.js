@@ -9,7 +9,7 @@ import { whatsappProvider } from '../whatsapp/whatsappProvider.adapter.js';
 
 const COOKIE_BASE_OPTIONS = {
   httpOnly: true,
-  sameSite: 'lax',
+  sameSite: env.nodeEnv === 'production' ? 'none' : 'lax',
   secure: env.nodeEnv === 'production',
   path: '/',
 };

@@ -9,7 +9,19 @@ const nextConfig = {
     return config;
   },
   async rewrites() {
-    const apiOrigin = (process.env.INTERNAL_API_BASE_URL || 'http://127.0.0.1:4000').replace(/\/$/, '');
+    const raw = process.env.INTERNAL_API_BASE_URL;
+    const trimmed = String(raw || '')
+      .trim()
+      .replace(/^["']|["']$/g, '')
+      .replace(/\/api\/v1\/?$/i, '')
+      .replace(/\/+$/, '');
+    const apiOrigin = raw === undefined ? 'http://127.0.0.1:4000' : trimmed;
+    if (!/^https?:\/\/[^\s/$.?#].[^\s]*$/i.test(apiOrigin)) {
+      if (trimmed) {
+        console.warn('[next.config] Skipping /api/v1 rewrite because INTERNAL_API_BASE_URL is not a valid http(s) URL.');
+      }
+      return [];
+    }
     return [
       {
         source: '/api/v1/:path*',

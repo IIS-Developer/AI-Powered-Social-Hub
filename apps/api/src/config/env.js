@@ -1,4 +1,5 @@
 import dotenv from 'dotenv';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -30,5 +31,7 @@ export const env = {
   jwtRefreshSecret: requireSecret('JWT_REFRESH_SECRET', 'dev-only-refresh-secret-change-in-env'),
   jwtAccessExpiresIn: process.env.JWT_ACCESS_EXPIRES_IN || '15m',
   jwtRefreshExpiresIn: process.env.JWT_REFRESH_EXPIRES_IN || '7d',
-  storageRoot: path.resolve(__dirname, '../../storage'),
+  storageRoot:
+    process.env.STORAGE_ROOT ||
+    (process.env.VERCEL ? path.join(os.tmpdir(), 'socialhub-storage') : path.resolve(__dirname, '../../storage')),
 };

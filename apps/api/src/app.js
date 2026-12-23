@@ -80,6 +80,16 @@ export function createApp() {
     app.use(morgan('dev'));
   }
 
+  app.get('/', (_req, res) => {
+    res.json({
+      success: true,
+      service: '@social-hub/api',
+      status: 'ok',
+      health: '/api/v1/health',
+      docs: '/api-docs',
+    });
+  });
+
   app.get('/api-docs.json', (_req, res) => {
     res.json(swaggerSpec);
   });

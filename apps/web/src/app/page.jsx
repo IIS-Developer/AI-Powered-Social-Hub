@@ -37,13 +37,19 @@ const ICON_MAP = {
 };
 
 async function getLandingContent() {
-  const baseUrl =
-    process.env.INTERNAL_API_BASE_URL ||
-    process.env.NEXT_PUBLIC_API_BASE_URL ||
-    'http://localhost:4000/api/v1';
+  const internalRaw = String(process.env.INTERNAL_API_BASE_URL || '').trim().replace(/^["']|["']$/g, '').replace(/\/+$/, '');
+  const publicRaw = String(process.env.NEXT_PUBLIC_API_BASE_URL || '').trim().replace(/^["']|["']$/g, '').replace(/\/+$/, '');
+  let baseUrl = '';
+  if (/^https?:\/\//i.test(internalRaw)) {
+    baseUrl = /\/api\/v1$/i.test(internalRaw) ? internalRaw : `${internalRaw}/api/v1`;
+  } else if (/^https?:\/\//i.test(publicRaw)) {
+    baseUrl = publicRaw;
+  } else {
+    baseUrl = 'http://localhost:4000/api/v1';
+  }
 
   try {
-    const res = await fetch(`${baseUrl.replace(/\/$/, '')}/public/landing-content`, {
+    const res = await fetch(`${baseUrl}/public/landing-content`, {
       cache: 'no-store',
     });
     if (!res.ok) {
