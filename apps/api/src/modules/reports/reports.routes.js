@@ -75,13 +75,70 @@ router.get(
            WHERE al.client_id = $1 AND al.actor_type = 'client_user'
            ORDER BY al.created_at DESC LIMIT 300`;
 
+      const failedJobsSql = `
+        SELECT * FROM (
+          SELECT ('campaign-' || cp.id) AS id,
+                 cp.id AS job_id,
+                 'Campaign' AS job_type,
+                 cp.name AS job_name,
+                 cp.status,
+                 cp.total_recipients AS total_count,
+                 CASE
+                   WHEN cp.failed_count > 0 THEN cp.failed_count
+                   WHEN cp.status = 'failed' THEN GREATEST(cp.total_recipients - cp.sent_count, 1)
+                   ELSE 0
+                 END AS failed_count,
+                 cp.failure_reason,
+                 cp.created_at
+          FROM campaigns cp
+          WHERE cp.client_id = $1
+            ${isStaff ? 'AND cp.created_by = $2' : ''}
+            AND (cp.status = 'failed' OR cp.failed_count > 0)
+
+          UNION ALL
+
+          SELECT ('pdf-' || pj.id) AS id,
+                 pj.id AS job_id,
+                 'PDF Generation' AS job_type,
+                 ('Batch #' || pj.id) AS job_name,
+                 pj.status,
+                 pj.total_count,
+                 pj.failed_count,
+                 pj.failure_reason,
+                 pj.created_at
+          FROM pdf_generation_jobs pj
+          WHERE pj.client_id = $1
+            ${isStaff ? 'AND pj.created_by = $2' : ''}
+            AND (pj.status IN ('failed', 'partial') OR pj.failed_count > 0)
+
+          UNION ALL
+
+          SELECT ('import-' || ij.id) AS id,
+                 ij.id AS job_id,
+                 'Contact Import' AS job_type,
+                 ('Import #' || ij.id) AS job_name,
+                 ij.status,
+                 ij.total_rows AS total_count,
+                 ij.invalid_rows AS failed_count,
+                 NULL::text AS failure_reason,
+                 ij.created_at
+          FROM import_jobs ij
+          WHERE ij.client_id = $1
+            ${isStaff ? 'AND ij.created_by = $2' : ''}
+            AND (ij.status = 'failed' OR ij.invalid_rows > 0)
+        ) AS failed_jobs
+        ORDER BY created_at DESC
+        LIMIT 100
+      `;
+
       const scopedParams = isStaff ? [req.tenantId, userId] : [req.tenantId];
 
-      const [summaryRes, limitsRes, campaignsRes, auditRes] = await Promise.all([
+      const [summaryRes, limitsRes, campaignsRes, auditRes, failedJobsRes] = await Promise.all([
         query(summarySql, scopedParams),
         query(`SELECT * FROM client_limits WHERE client_id = $1`, [req.tenantId]),
         query(campaignsSql, scopedParams),
         query(auditSql, scopedParams),
+        query(failedJobsSql, scopedParams),
       ]);
 
       return sendSuccess(res, {
@@ -91,6 +148,7 @@ router.get(
           limits: limitsRes.rows[0] || null,
           campaigns: campaignsRes.rows,
           auditLogs: auditRes.rows,
+          failedJobs: failedJobsRes.rows,
         },
       });
     } catch (err) {

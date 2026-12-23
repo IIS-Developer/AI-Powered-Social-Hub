@@ -398,24 +398,54 @@ export default function ReportsPage() {
                         </Space>
                       ),
                     },
+                  ]
+                : []),
+              ...(isSuperAdmin || (data?.failedJobs || []).length >= 0
+                ? [
                     {
                       key: 'failedJobs',
-                      label: `Failed Jobs (${adminReport.failedPdfJobs?.length || 0})`,
+                      label: `Failed Jobs (${((isSuperAdmin ? adminReport?.failedPdfJobs : data?.failedJobs) || []).length})`,
                       children: (
-                          <AppTable
-                            tableId="reports-failed-jobs"
-                            size="small"
-                            rowKey="id"
-                            pagination={{ pageSize: 10, showSizeChanger: true, pageSizeOptions: ['10', '25', '50', '100'] }}
-                            dataSource={adminReport.failedPdfJobs || []}
-                            columns={[
-                              { title: 'Job', dataIndex: 'id', render: (id) => `#${id}` },
-                              { title: 'Client ID', dataIndex: 'client_id' },
-                              { title: 'Status', dataIndex: 'status', render: (s) => <Tag color="red">{s}</Tag> },
-                              { title: 'Failed', dataIndex: 'failed_count' },
-                              { title: 'Created', dataIndex: 'created_at', render: (v) => formatDateTime(v) },
-                            ]}
-                          />
+                        <AppTable
+                          tableId="reports-failed-jobs"
+                          size="small"
+                          rowKey={(rec) => String(rec.id || `${rec.job_type || 'job'}-${rec.job_id || rec.created_at}`)}
+                          pagination={{ pageSize: 10, showSizeChanger: true, pageSizeOptions: ['10', '25', '50', '100'] }}
+                          dataSource={(isSuperAdmin ? adminReport?.failedPdfJobs : data?.failedJobs) || []}
+                          columns={[
+                            {
+                              title: 'Job',
+                              dataIndex: 'job_name',
+                              render: (name, rec) => (
+                                <Space size={6} wrap>
+                                  <Tag color="purple" style={{ margin: 0 }}>{rec.job_type || 'Job'}</Tag>
+                                  <Text strong>{name || `#${rec.job_id ?? rec.id}`}</Text>
+                                </Space>
+                              ),
+                            },
+                            ...(isSuperAdmin
+                              ? [
+                                  {
+                                    title: 'Client',
+                                    dataIndex: 'client_name',
+                                    render: (cname, rec) => cname || `#${rec.client_id}`,
+                                  },
+                                ]
+                              : []),
+                            {
+                              title: 'Status',
+                              dataIndex: 'status',
+                              render: (s) => <StatusTag value={s} color={s === 'partial' ? 'orange' : 'red'} />,
+                            },
+                            { title: 'Failed', dataIndex: 'failed_count' },
+                            {
+                              title: 'Reason',
+                              dataIndex: 'failure_reason',
+                              render: (r) => (r ? <Text type="danger" style={{ fontSize: 12 }}>{r}</Text> : '—'),
+                            },
+                            { title: 'Created', dataIndex: 'created_at', render: (v) => formatDateTime(v) },
+                          ]}
+                        />
                       ),
                     },
                   ]

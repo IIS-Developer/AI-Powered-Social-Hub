@@ -157,7 +157,8 @@ router.get('/dashboard', async (_req, res, next) => {
           (SELECT COUNT(*)::int FROM messages WHERE status IN ('sent','delivered','read')) AS messages_sent,
           (SELECT COUNT(*)::int FROM generated_documents WHERE status = 'generated') AS pdfs_generated,
           (SELECT COUNT(*)::int FROM pdf_generation_jobs WHERE status = 'failed')
-            + (SELECT COUNT(*)::int FROM import_jobs WHERE status = 'failed') AS failed_jobs,
+            + (SELECT COUNT(*)::int FROM import_jobs WHERE status = 'failed')
+            + (SELECT COUNT(*)::int FROM campaigns WHERE status = 'failed') AS failed_jobs,
           (SELECT COALESCE(SUM(size_bytes), 0)::bigint FROM file_storage) AS storage_bytes
       `),
       query(`
@@ -217,10 +218,62 @@ router.get('/reports', async (_req, res, next) => {
         ORDER BY c.id ASC
       `),
       query(`
-        SELECT id, client_id, status, total_count, failed_count, created_at
-        FROM pdf_generation_jobs
-        WHERE status IN ('failed', 'partial') OR failed_count > 0
-        ORDER BY created_at DESC LIMIT 50
+        SELECT * FROM (
+          SELECT ('campaign-' || cp.id) AS id,
+                 cp.id AS job_id,
+                 'Campaign' AS job_type,
+                 cp.name AS job_name,
+                 cp.client_id,
+                 c.name AS client_name,
+                 cp.status,
+                 cp.total_recipients AS total_count,
+                 CASE
+                   WHEN cp.failed_count > 0 THEN cp.failed_count
+                   WHEN cp.status = 'failed' THEN GREATEST(cp.total_recipients - cp.sent_count, 1)
+                   ELSE 0
+                 END AS failed_count,
+                 cp.failure_reason,
+                 cp.created_at
+          FROM campaigns cp
+          LEFT JOIN clients c ON c.id = cp.client_id
+          WHERE cp.status = 'failed' OR cp.failed_count > 0
+
+          UNION ALL
+
+          SELECT ('pdf-' || pj.id) AS id,
+                 pj.id AS job_id,
+                 'PDF Generation' AS job_type,
+                 ('Batch #' || pj.id) AS job_name,
+                 pj.client_id,
+                 c.name AS client_name,
+                 pj.status,
+                 pj.total_count,
+                 pj.failed_count,
+                 pj.failure_reason,
+                 pj.created_at
+          FROM pdf_generation_jobs pj
+          LEFT JOIN clients c ON c.id = pj.client_id
+          WHERE pj.status IN ('failed', 'partial') OR pj.failed_count > 0
+
+          UNION ALL
+
+          SELECT ('import-' || ij.id) AS id,
+                 ij.id AS job_id,
+                 'Contact Import' AS job_type,
+                 ('Import #' || ij.id) AS job_name,
+                 ij.client_id,
+                 c.name AS client_name,
+                 ij.status,
+                 ij.total_rows AS total_count,
+                 ij.invalid_rows AS failed_count,
+                 NULL::text AS failure_reason,
+                 ij.created_at
+          FROM import_jobs ij
+          LEFT JOIN clients c ON c.id = ij.client_id
+          WHERE ij.status = 'failed' OR ij.invalid_rows > 0
+        ) AS failed_jobs
+        ORDER BY created_at DESC
+        LIMIT 100
       `),
       query(`
         SELECT al.id, al.client_id, al.actor_type, al.actor_id, al.action, al.entity_type, al.entity_id, al.created_at,
