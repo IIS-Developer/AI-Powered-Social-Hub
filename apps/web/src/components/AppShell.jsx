@@ -240,6 +240,8 @@ function AppShellInner({ children }) {
     [preloadRouteChunk, preloadRouteData]
   );
 
+  const isSuperAdmin = user?.role === 'super_admin';
+
   useEffect(() => {
     if (!user) return undefined;
     const allowedRoutes = isSuperAdmin
@@ -275,8 +277,6 @@ function AppShellInner({ children }) {
       router.push(key);
     });
   };
-
-  const isSuperAdmin = user?.role === 'super_admin';
 
   // Sidebar:
   // - Super Admin sees strictly platform-owner screens: Overview, Clients & Releases, Custom Fields, WhatsApp, Reports, Settings.
