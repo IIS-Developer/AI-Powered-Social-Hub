@@ -174,9 +174,10 @@ async function parseAndValidateExcel(buffer, clientId, filename = '') {
 
     if (mobile) seenInFile.add(mobile);
 
+    const dataRowNumber = previewRows.length + 1;
     const valid = reasons.length === 0;
     const item = {
-      rowNumber: rowIdx,
+      rowNumber: dataRowNumber,
       fullName,
       mobileNumber: mobile,
       email,
@@ -188,7 +189,7 @@ async function parseAndValidateExcel(buffer, clientId, filename = '') {
     };
     previewRows.push(item);
     if (!valid) {
-      invalidErrors.push({ rowNumber: rowIdx, rawRow: rawObj, errorMessages: reasons });
+      invalidErrors.push({ rowNumber: dataRowNumber, rawRow: rawObj, errorMessages: reasons });
     }
   }
 

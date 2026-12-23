@@ -15,7 +15,6 @@ import {
   DragOutlined,
   EditOutlined,
   EyeOutlined,
-  FileExcelOutlined,
   FilePdfOutlined,
   HeartOutlined,
   LeftOutlined,
@@ -56,6 +55,7 @@ import ModuleDisabledState, { useIsModuleEnabled } from '../../../components/Mod
 import WhatsappQrConnectModal from '../../../components/WhatsappQrConnectModal';
 import { useAuth } from '../../../context/AuthContext';
 import { apiDownloadBlob, apiRequest, apiUpload, newIdempotencyKey } from '../../../services/apiClient';
+import { uploadAndParseExcel } from '../../../lib/excel';
 import { useBeforeUnload } from '../../../hooks/useBeforeUnload';
 import { useRetryAfterCountdown } from '../../../hooks/useRetryAfterCountdown';
 import { socketClient } from '../../../services/socketClient';
@@ -65,7 +65,7 @@ import { notifySuccess, notifyApiError, notifyWarning, notifyInfo } from '../../
 import { whatsappSenderOptions } from '../../../lib/whatsapp';
 import { PERMISSIONS } from '@social-hub/shared';
 
-import { AppTable, PageHeader, SectionErrorBoundary } from '../../../components/shared';
+import { AppTable, ExcelUploadButton, PageHeader, SectionErrorBoundary } from '../../../components/shared';
 const { Title, Text, Paragraph } = Typography;
 
 
@@ -671,18 +671,15 @@ export default function TemplateStudioPage() {
     }
   };
 
-  const handleUploadExcel = async (e) => {
-    const file = e.target.files?.[0];
+  const handleUploadExcel = async (file) => {
     if (!file) return;
     setBusyMsg('Reading Excel rows...');
-    const fd = new FormData();
-    fd.append('file', file);
     try {
-      const res = await apiUpload('/pdf/excel/parse', fd, { auth: true });
-      setExcelData(res.data);
+      const parsed = await uploadAndParseExcel(file);
+      setExcelData(parsed);
       setActiveRowIndex(0);
       setBulkResult(null);
-      notifySuccess('Excel loaded', `Loaded ${res.data.rowCount} rows from "${res.data.filename}". Rows now appear in the template!`);
+      notifySuccess('Excel loaded', `Loaded ${parsed.rowCount} rows from "${parsed.filename}". Rows now appear in the template!`);
     } catch (err) {
       if (err?.code === 'FILE_NOT_AVAILABLE') {
         notifyApiError(err, {
@@ -693,7 +690,6 @@ export default function TemplateStudioPage() {
       }
     } finally {
       setBusyMsg(null);
-      e.target.value = '';
     }
   };
 
@@ -2070,17 +2066,12 @@ export default function TemplateStudioPage() {
 
                 {dataSourceMode === 'excel' ? (
                   <Space wrap>
-                    <label className="button button--compact" style={{ cursor: 'pointer' }}>
-                      <FileExcelOutlined />
-                      <span>{excelData ? `Sheet: ${excelData.filename} (${excelData.rowCount} rows)` : 'Upload Excel / CSV'}</span>
-                      <input
-                        type="file"
-                        accept=".xlsx,.csv"
-                        style={{ display: 'none' }}
-                        onChange={handleUploadExcel}
-                        disabled={!user || !canPdfAdd}
-                      />
-                    </label>
+                    <ExcelUploadButton
+                      className="button button--compact"
+                      label={excelData ? `Sheet: ${excelData.filename} (${excelData.rowCount} rows)` : 'Upload Excel / CSV'}
+                      onFileSelected={handleUploadExcel}
+                      disabled={!user || !canPdfAdd}
+                    />
                     <Button icon={<DownloadOutlined />} size="small" onClick={handleDownloadSampleExcel} disabled={!user || !canPdfExport}>
                       Download Sample .xlsx
                     </Button>

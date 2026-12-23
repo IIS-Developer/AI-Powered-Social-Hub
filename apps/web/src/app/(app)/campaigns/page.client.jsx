@@ -52,7 +52,8 @@ import {
 import AppShell from '../../../components/AppShell';
 import ModuleDisabledState, { useIsModuleEnabled } from '../../../components/ModuleDisabledState';
 import { useAuth } from '../../../context/AuthContext';
-import { apiRequest, apiUpload, getCachedResponse, newIdempotencyKey } from '../../../services/apiClient';
+import { apiRequest, getCachedResponse, newIdempotencyKey } from '../../../services/apiClient';
+import { uploadAndParseExcel } from '../../../lib/excel';
 import { useBeforeUnload } from '../../../hooks/useBeforeUnload';
 import { useRetryAfterCountdown } from '../../../hooks/useRetryAfterCountdown';
 import { socketClient } from '../../../services/socketClient';
@@ -64,7 +65,7 @@ import { notifyApiError, notifySuccess, notifyWarning } from '../../../lib/notif
 import { resolveErrorInfo } from '../../../lib/errorMessages';
 import { PERMISSIONS } from '@social-hub/shared';
 
-import { AppTable, PageHeader, SectionErrorBoundary, StatusTag } from '../../../components/shared';
+import { AppTable, ExcelUploadButton, PageHeader, SectionErrorBoundary, StatusTag } from '../../../components/shared';
 const { Title, Text, Paragraph } = Typography;
 
 const QUICK_EXCEL_TEMPLATES = [
@@ -287,24 +288,20 @@ export default function MessageCampaignsPage() {
     }
   };
 
-  const handleUploadExcelCampaign = async (e) => {
-    const file = e.target.files?.[0];
+  const handleUploadExcelCampaign = async (file) => {
     if (!file) return;
     setUploadingExcel(true);
-    const fd = new FormData();
-    fd.append('file', file);
     try {
-      const res = await apiUpload('/pdf/excel/parse', fd, { auth: true });
-      setExcelSheet(res.data);
+      const parsed = await uploadAndParseExcel(file);
+      setExcelSheet(parsed);
       setSelectedExcelRowNums([]);
       setExcelCampaignName(file.name.replace(/\.(xlsx|csv)$/i, ''));
-      notifySuccess('Excel loaded', `Loaded ${res.data.rowCount} recipients from "${res.data.filename}".`);
+      notifySuccess('Excel loaded', `Loaded ${parsed.rowCount} recipients from "${parsed.filename}".`);
     } catch (err) {
       triggerFromError(err);
       notifyApiError(err);
     } finally {
       setUploadingExcel(false);
-      e.target.value = '';
     }
   };
 
@@ -813,17 +810,12 @@ export default function MessageCampaignsPage() {
                               1. Upload Excel (.xlsx) or CSV
                             </Text>
                             <Space wrap size={10}>
-                              <label className="button button--primary" style={{ cursor: 'pointer' }}>
-                                <FileExcelOutlined />
-                                <span>{excelSheet ? `${excelSheet.filename} (${excelSheet.rowCount})` : 'Upload Excel / CSV'}</span>
-                                <input
-                                  type="file"
-                                  accept=".xlsx,.csv"
-                                  style={{ display: 'none' }}
-                                  onChange={handleUploadExcelCampaign}
-                                  disabled={!user || !canCampaignSend}
-                                />
-                              </label>
+                              <ExcelUploadButton
+                                className="button button--primary"
+                                label={excelSheet ? `${excelSheet.filename} (${excelSheet.rowCount})` : 'Upload Excel / CSV'}
+                                onFileSelected={handleUploadExcelCampaign}
+                                disabled={!user || !canCampaignSend}
+                              />
                               {excelSheet && (
                                 <Button
                                   danger

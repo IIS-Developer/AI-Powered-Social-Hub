@@ -146,7 +146,7 @@ router.post(
           obj[headerName] = val;
         });
         if (hasData) {
-          rows.push({ _rowNumber: r, ...obj });
+          rows.push({ _rowNumber: rows.length + 1, ...obj });
         }
       }
 
