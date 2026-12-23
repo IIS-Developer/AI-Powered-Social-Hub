@@ -44,18 +44,21 @@ function isRemoteWorkerSocketMode() {
 
 async function ensureRpcClients() {
   if (!env.redisUrl) return null;
+  const isTls = String(env.redisUrl).startsWith('rediss://');
+  const commonOpts = {
+    maxRetriesPerRequest: 2,
+    enableReadyCheck: false,
+    keepAlive: 10_000,
+    connectTimeout: 10_000,
+    ...(isTls ? { tls: { rejectUnauthorized: false } } : {}),
+    retryStrategy: (times) => Math.min(times * 500, 5_000),
+  };
   if (!rpcCmdClient) {
-    rpcCmdClient = new IORedis(env.redisUrl, {
-      maxRetriesPerRequest: 2,
-      enableReadyCheck: false,
-    });
+    rpcCmdClient = new IORedis(env.redisUrl, commonOpts);
     rpcCmdClient.on('error', () => {});
   }
   if (!rpcSubClient) {
-    rpcSubClient = new IORedis(env.redisUrl, {
-      maxRetriesPerRequest: 2,
-      enableReadyCheck: false,
-    });
+    rpcSubClient = new IORedis(env.redisUrl, commonOpts);
     rpcSubClient.on('error', () => {});
     rpcSubClient.on('message', (channel, raw) => {
       if (channel !== WA_RPC_RESP_CHANNEL) return;
@@ -108,13 +111,23 @@ async function callWhatsappWorkerRpc(action, payload, timeoutMs = 18_000) {
 export async function startWhatsappRedisRpcListener() {
   if (rpcWorkerRunning || env.nodeEnv === 'test' || !env.redisUrl) return;
   rpcWorkerRunning = true;
+  const isTls = String(env.redisUrl).startsWith('rediss://');
+  const tlsOpt = isTls ? { tls: { rejectUnauthorized: false } } : {};
   rpcWorkerBlockingClient = new IORedis(env.redisUrl, {
     maxRetriesPerRequest: null,
     enableReadyCheck: false,
+    keepAlive: 10_000,
+    connectTimeout: 10_000,
+    retryStrategy: (times) => Math.min(times * 500, 5_000),
+    ...tlsOpt,
   });
   rpcWorkerPubClient = new IORedis(env.redisUrl, {
     maxRetriesPerRequest: 2,
     enableReadyCheck: false,
+    keepAlive: 10_000,
+    connectTimeout: 10_000,
+    retryStrategy: (times) => Math.min(times * 500, 5_000),
+    ...tlsOpt,
   });
   rpcWorkerBlockingClient.on('error', () => {});
   rpcWorkerPubClient.on('error', () => {});

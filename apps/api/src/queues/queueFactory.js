@@ -13,14 +13,22 @@ let sharedConnection = null;
 const queues = new Map();
 let redisHealthCache = { checkedAt: 0, ok: false };
 
+export function getRedisOptions(overrides = {}) {
+  const isTls = String(env.redisUrl || '').startsWith('rediss://');
+  return {
+    maxRetriesPerRequest: null,
+    enableReadyCheck: false,
+    keepAlive: 10_000,
+    connectTimeout: 10_000,
+    ...(isTls ? { tls: { rejectUnauthorized: false } } : {}),
+    retryStrategy: (times) => Math.min(times * 500, 5_000),
+    ...overrides,
+  };
+}
+
 export function getBullConnection() {
   if (!sharedConnection) {
-    sharedConnection = new Redis(env.redisUrl, {
-      maxRetriesPerRequest: null,
-      enableReadyCheck: false,
-      lazyConnect: true,
-      retryStrategy: (times) => (times > 3 ? null : Math.min(times * 500, 2000)),
-    });
+    sharedConnection = new Redis(env.redisUrl, getRedisOptions({ lazyConnect: true }));
     sharedConnection.on('error', () => {});
   }
   return sharedConnection;
@@ -32,12 +40,15 @@ export async function isRedisReachable() {
   if (now - redisHealthCache.checkedAt < 10_000) {
     return redisHealthCache.ok;
   }
-  const probe = new Redis(env.redisUrl, {
-    maxRetriesPerRequest: 0,
-    connectTimeout: 800,
-    lazyConnect: true,
-    retryStrategy: () => null,
-  });
+  const probe = new Redis(
+    env.redisUrl,
+    getRedisOptions({
+      maxRetriesPerRequest: 0,
+      connectTimeout: 1500,
+      lazyConnect: true,
+      retryStrategy: () => null,
+    })
+  );
   probe.on('error', () => {});
   try {
     await probe.connect();
@@ -71,10 +82,15 @@ export function getQueue(name) {
 }
 
 export function createBullWorker(name, processor, opts = {}) {
+  const connection = new Redis(env.redisUrl, getRedisOptions());
+  connection.on('error', () => {});
   const worker = new Worker(name, processor, {
-    connection: getBullConnection(),
+    connection,
     concurrency: opts.concurrency || 2,
     ...opts,
+  });
+  worker.on('error', (err) => {
+    console.error(`[BullMQ Worker Error] ${name}:`, err?.message || err);
   });
   return worker;
 }

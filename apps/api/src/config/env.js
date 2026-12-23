@@ -19,6 +19,14 @@ function requireSecret(name, fallbackDevValue) {
   return fallbackDevValue;
 }
 
+function normalizeRedisUrl(raw) {
+  const cleaned = String(raw || 'redis://localhost:6379').trim().replace(/^['"]|['"]$/g, '');
+  if (cleaned.includes('.upstash.io') && cleaned.startsWith('redis://')) {
+    return `rediss://${cleaned.slice('redis://'.length)}`;
+  }
+  return cleaned;
+}
+
 export const env = {
   nodeEnv: process.env.NODE_ENV || 'development',
   port: Number(process.env.PORT || 4000),
@@ -26,7 +34,7 @@ export const env = {
   databaseUrl:
     process.env.DATABASE_URL ||
     `postgresql://${process.env.POSTGRES_USER || 'postgres'}:${process.env.POSTGRES_PASSWORD || 'postgres'}@${process.env.POSTGRES_HOST || 'localhost'}:${process.env.POSTGRES_PORT || '5432'}/${process.env.POSTGRES_DB || 'ai_social_hub'}`,
-  redisUrl: process.env.REDIS_URL || 'redis://localhost:6379',
+  redisUrl: normalizeRedisUrl(process.env.REDIS_URL),
   jwtAccessSecret: requireSecret('JWT_ACCESS_SECRET', 'dev-only-access-secret-change-in-env'),
   jwtRefreshSecret: requireSecret('JWT_REFRESH_SECRET', 'dev-only-refresh-secret-change-in-env'),
   jwtAccessExpiresIn: process.env.JWT_ACCESS_EXPIRES_IN || '15m',
