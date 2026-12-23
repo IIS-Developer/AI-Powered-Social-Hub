@@ -48,7 +48,7 @@ import { formatDateTime } from '../../../lib/format';
 import { applyFieldErrors, notifyApiError, notifyError, notifySuccess, notifyWarning } from '../../../lib/notify';
 import { PERMISSIONS } from '@social-hub/shared';
 
-import { AppTable, PageHeader, useServerTable } from '../../../components/shared';
+import { AppTable, ExcelHeaderNotice, PageHeader, useServerTable } from '../../../components/shared';
 const { Title, Text } = Typography;
 
 function renderDynamicFieldInput(field) {
@@ -456,14 +456,16 @@ export default function ContactsPage() {
     }
   };
 
-  const handleExcelFileSelected = async (e) => {
-    const file = e.target.files?.[0];
+  const validateExcelFile = async (file, headerRowOverride = null) => {
     if (!file) return;
     setSelectedExcelFile(file);
     importIdemKeyRef.current = newIdempotencyKey();
     setImportingExcel(true);
     const fd = new FormData();
     fd.append('file', file);
+    if (headerRowOverride) {
+      fd.append('headerRow', String(headerRowOverride));
+    }
     try {
       const res = await apiUpload('/contacts/import/validate', fd, { auth: true });
       setExcelValidation(res.data);
@@ -472,8 +474,14 @@ export default function ContactsPage() {
       notifyApiError(err);
     } finally {
       setImportingExcel(false);
-      e.target.value = '';
     }
+  };
+
+  const handleExcelFileSelected = async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    await validateExcelFile(file, null);
   };
 
   const handleConfirmImport = async () => {
@@ -485,6 +493,9 @@ export default function ContactsPage() {
     }
     const fd = new FormData();
     fd.append('file', selectedExcelFile);
+    if (excelValidation?.headerRow) {
+      fd.append('headerRow', String(excelValidation.headerRow));
+    }
     try {
       const res = await apiUpload('/contacts/import', fd, {
         auth: true,
@@ -766,6 +777,18 @@ export default function ContactsPage() {
 
                     {excelValidation && (
                       <>
+                        <ExcelHeaderNotice
+                          headerRow={excelValidation.headerRow || 1}
+                          skippedRows={excelValidation.skippedRows || []}
+                          headers={excelValidation.headers || []}
+                          mobileColumn={excelValidation.mobileColumn || null}
+                          loading={importingExcel}
+                          onChangeHeaderRow={(nextRow) => {
+                            if (selectedExcelFile) {
+                              validateExcelFile(selectedExcelFile, nextRow);
+                            }
+                          }}
+                        />
                         <Alert
                           type={excelValidation.invalidRows > 0 ? 'warning' : 'success'}
                           showIcon

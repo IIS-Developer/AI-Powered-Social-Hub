@@ -65,7 +65,7 @@ import { notifySuccess, notifyApiError, notifyWarning, notifyInfo } from '../../
 import { whatsappSenderOptions } from '../../../lib/whatsapp';
 import { PERMISSIONS } from '@social-hub/shared';
 
-import { AppTable, ExcelUploadButton, PageHeader, SectionErrorBoundary } from '../../../components/shared';
+import { AppTable, ExcelHeaderNotice, ExcelUploadButton, PageHeader, SectionErrorBoundary } from '../../../components/shared';
 const { Title, Text, Paragraph } = Typography;
 
 
@@ -671,11 +671,13 @@ export default function TemplateStudioPage() {
     }
   };
 
-  const handleUploadExcel = async (file) => {
+  const excelFileRef = useRef(null);
+  const handleUploadExcel = async (file, { headerRow = null } = {}) => {
     if (!file) return;
+    excelFileRef.current = file;
     setBusyMsg('Reading Excel rows...');
     try {
-      const parsed = await uploadAndParseExcel(file);
+      const parsed = await uploadAndParseExcel(file, { headerRow });
       setExcelData(parsed);
       setActiveRowIndex(0);
       setBulkResult(null);
@@ -2075,6 +2077,21 @@ export default function TemplateStudioPage() {
                     <Button icon={<DownloadOutlined />} size="small" onClick={handleDownloadSampleExcel} disabled={!user || !canPdfExport}>
                       Download Sample .xlsx
                     </Button>
+                    {excelData && (
+                      <div style={{ width: '100%' }}>
+                        <ExcelHeaderNotice
+                          headerRow={excelData.headerRow || 1}
+                          skippedRows={excelData.skippedRows || []}
+                          headers={excelData.columns || []}
+                          loading={Boolean(busyMsg)}
+                          onChangeHeaderRow={(nextRow) => {
+                            if (excelFileRef.current) {
+                              handleUploadExcel(excelFileRef.current, { headerRow: nextRow });
+                            }
+                          }}
+                        />
+                      </div>
+                    )}
                   </Space>
                 ) : (
                   <Space wrap>

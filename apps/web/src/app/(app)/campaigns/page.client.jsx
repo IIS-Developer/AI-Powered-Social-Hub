@@ -31,6 +31,7 @@ import {
   App as AntdApp,
   Button,
   Card,
+  Checkbox,
   Col,
   Dropdown,
   Form,
@@ -53,7 +54,7 @@ import AppShell from '../../../components/AppShell';
 import ModuleDisabledState, { useIsModuleEnabled } from '../../../components/ModuleDisabledState';
 import { useAuth } from '../../../context/AuthContext';
 import { apiRequest, getCachedResponse, newIdempotencyKey } from '../../../services/apiClient';
-import { uploadAndParseExcel } from '../../../lib/excel';
+import { findPlaceholderIssues, uploadAndParseExcel } from '../../../lib/excel';
 import { useBeforeUnload } from '../../../hooks/useBeforeUnload';
 import { useRetryAfterCountdown } from '../../../hooks/useRetryAfterCountdown';
 import { socketClient } from '../../../services/socketClient';
@@ -65,7 +66,7 @@ import { notifyApiError, notifySuccess, notifyWarning } from '../../../lib/notif
 import { resolveErrorInfo } from '../../../lib/errorMessages';
 import { PERMISSIONS } from '@social-hub/shared';
 
-import { AppTable, ExcelUploadButton, PageHeader, SectionErrorBoundary, StatusTag } from '../../../components/shared';
+import { AppTable, ExcelHeaderNotice, ExcelUploadButton, PageHeader, SectionErrorBoundary, StatusTag } from '../../../components/shared';
 const { Title, Text, Paragraph } = Typography;
 
 const QUICK_EXCEL_TEMPLATES = [
@@ -123,6 +124,9 @@ export default function MessageCampaignsPage() {
   const [reportSearch, setReportSearch] = useState('');
   const [reportStatusFilter, setReportStatusFilter] = useState('all');
   const [excelSheet, setExcelSheet] = useState(null);
+  const [excelMobileCol, setExcelMobileCol] = useState(null);
+  const [allowUnresolvedPlaceholders, setAllowUnresolvedPlaceholders] = useState(false);
+  const excelFileRef = useRef(null);
   const [excelSearch, setExcelSearch] = useState('');
   const [selectedExcelRowNums, setSelectedExcelRowNums] = useState([]);
   const [previewRowIdx, setPreviewRowIdx] = useState(0);
@@ -288,12 +292,15 @@ export default function MessageCampaignsPage() {
     }
   };
 
-  const handleUploadExcelCampaign = async (file) => {
+  const handleUploadExcelCampaign = async (file, { headerRow = null } = {}) => {
     if (!file) return;
+    excelFileRef.current = file;
     setUploadingExcel(true);
     try {
-      const parsed = await uploadAndParseExcel(file);
+      const parsed = await uploadAndParseExcel(file, { headerRow });
       setExcelSheet(parsed);
+      setExcelMobileCol(parsed.mobileColumn || null);
+      setAllowUnresolvedPlaceholders(false);
       setSelectedExcelRowNums([]);
       setExcelCampaignName(file.name.replace(/\.(xlsx|csv)$/i, ''));
       notifySuccess('Excel loaded', `Loaded ${parsed.rowCount} recipients from "${parsed.filename}".`);
@@ -365,18 +372,12 @@ export default function MessageCampaignsPage() {
     return nodes;
   };
 
-  // Placeholders used in the message that have no matching Excel column
-  // (matched case-insensitively, same as the preview renderer).
-  const excelColumnSet = new Set(
-    (excelSheet?.columns || []).map((c) => String(c).trim().toLowerCase())
+  const { malformedTokens, missingTags: missingExcelTags } = findPlaceholderIssues(
+    excelMessage,
+    excelSheet?.columns || []
   );
-  const missingExcelTags = !excelSheet?.columns?.length
-    ? []
-    : Array.from(
-        new Set(
-          [...String(excelMessage || '').matchAll(/\{([a-zA-Z0-9_ ]+)\}/g)].map((m) => m[1])
-        )
-      ).filter((t) => !excelColumnSet.has(String(t).trim().toLowerCase()));
+  const hasBlockingPlaceholderError =
+    malformedTokens.length > 0 || (missingExcelTags.length > 0 && !allowUnresolvedPlaceholders);
 
   const pollCampaignOutcome = useCallback(
     (campId) => {
@@ -431,18 +432,32 @@ export default function MessageCampaignsPage() {
       notifyWarning('Check input', 'Please write the message to send.');
       return;
     }
-    if (missingExcelTags.length > 0) {
+    if (malformedTokens.length > 0) {
       modal.warning({
-        title: 'Message tags not found in your Excel file',
-        content: `Your message uses {${missingExcelTags.join('}, {')}} but the uploaded file has no matching column. Use the +{column} buttons above the message box, or pick a template that matches your Excel columns.`,
+        title: 'Malformed placeholder in your message',
+        content: `Fix unclosed or invalid placeholders: ${malformedTokens.join(', ')}.`,
         okText: 'Got it',
       });
       return;
     }
-    const targetRows =
+    if (missingExcelTags.length > 0 && !allowUnresolvedPlaceholders) {
+      modal.warning({
+        title: 'Message tags not found in your Excel file',
+        content: `Your message uses {${missingExcelTags.join('}, {')}} but the uploaded file has no matching column. Fix the tags or check "Send anyway with blanks".`,
+        okText: 'Got it',
+      });
+      return;
+    }
+    const baseTargetRows =
       selectedExcelRowNums.length > 0
         ? excelSheet.rows.filter((r) => selectedExcelRowNums.includes(r._rowNumber))
         : excelSheet.rows;
+    const targetRows = excelMobileCol
+      ? baseTargetRows.map((r) => ({
+          ...r,
+          phone: r.phone || r[excelMobileCol] || '',
+        }))
+      : baseTargetRows;
 
     setSendingExcel(true);
     try {
@@ -822,7 +837,10 @@ export default function MessageCampaignsPage() {
                                   size="large"
                                   icon={<DeleteOutlined />}
                                   onClick={() => {
+                                    excelFileRef.current = null;
                                     setExcelSheet(null);
+                                    setExcelMobileCol(null);
+                                    setAllowUnresolvedPlaceholders(false);
                                     setSelectedExcelRowNums([]);
                                     setPreviewRowIdx(0);
                                     setExcelSearch('');
@@ -832,6 +850,21 @@ export default function MessageCampaignsPage() {
                                 </Button>
                               )}
                             </Space>
+                            {excelSheet && (
+                              <ExcelHeaderNotice
+                                headerRow={excelSheet.headerRow || 1}
+                                skippedRows={excelSheet.skippedRows || []}
+                                headers={excelSheet.columns || []}
+                                mobileColumn={excelMobileCol}
+                                loading={uploadingExcel}
+                                onChangeHeaderRow={(nextRow) => {
+                                  if (excelFileRef.current) {
+                                    handleUploadExcelCampaign(excelFileRef.current, { headerRow: nextRow });
+                                  }
+                                }}
+                                onChangeMobileColumn={setExcelMobileCol}
+                              />
+                            )}
                             <Text style={{ fontSize: 12.5, color: 'var(--neu-muted)', display: 'block', marginTop: 8 }}>
                               Include a phone column (<code>phone</code> / <code>mobile_number</code>) and any personalization columns (e.g. <code>name</code>).
                             </Text>
@@ -932,11 +965,12 @@ export default function MessageCampaignsPage() {
                             <Input.TextArea
                               ref={excelMsgRef}
                               rows={4}
-                              status={missingExcelTags.length > 0 ? 'error' : undefined}
+                              status={hasBlockingPlaceholderError ? 'error' : undefined}
                               value={excelMessage}
                               onChange={(e) => {
                                 excelCursorRef.current = { start: e.target.selectionStart, end: e.target.selectionEnd };
                                 setExcelMessage(e.target.value);
+                                setAllowUnresolvedPlaceholders(false);
                               }}
                               onSelect={(e) => {
                                 excelCursorRef.current = { start: e.target.selectionStart, end: e.target.selectionEnd };
@@ -950,7 +984,7 @@ export default function MessageCampaignsPage() {
                               placeholder="Pick a quick template above or write your message using {column} tags..."
                               style={{ borderRadius: 8 }}
                             />
-                            {missingExcelTags.length > 0 && (
+                            {(malformedTokens.length > 0 || missingExcelTags.length > 0) && (
                               <div
                                 style={{
                                   marginTop: 8,
@@ -965,15 +999,40 @@ export default function MessageCampaignsPage() {
                               >
                                 <ExclamationCircleOutlined style={{ color: '#DC2626', marginTop: 3, flexShrink: 0 }} />
                                 <div style={{ fontSize: 12.5, lineHeight: 1.5, color: '#991B1B', minWidth: 0 }}>
-                                  <div>
-                                    Missing Excel column{missingExcelTags.length > 1 ? 's' : ''} for{' '}
-                                    {missingExcelTags.map((t) => (
-                                      <Tag key={t} color="error" style={{ marginInline: 2, fontFamily: 'monospace' }}>
-                                        {`{${t}}`}
-                                      </Tag>
-                                    ))}
-                                    — fix or remove to send.
-                                  </div>
+                                  {malformedTokens.length > 0 && (
+                                    <div>
+                                      Malformed / unclosed placeholder{malformedTokens.length > 1 ? 's' : ''}:{' '}
+                                      {malformedTokens.map((t) => (
+                                        <Tag key={t} color="error" style={{ marginInline: 2, fontFamily: 'monospace' }}>
+                                          {t}
+                                        </Tag>
+                                      ))}
+                                      — close or remove braces to send.
+                                    </div>
+                                  )}
+                                  {missingExcelTags.length > 0 && (
+                                    <div style={{ marginTop: malformedTokens.length > 0 ? 4 : 0 }}>
+                                      Missing Excel column{missingExcelTags.length > 1 ? 's' : ''} for{' '}
+                                      {missingExcelTags.map((t) => (
+                                        <Tag key={t} color="error" style={{ marginInline: 2, fontFamily: 'monospace' }}>
+                                          {`{${t}}`}
+                                        </Tag>
+                                      ))}
+                                      — fix or allow sending with blanks.
+                                      {malformedTokens.length === 0 && (
+                                        <div style={{ marginTop: 4 }}>
+                                          <Checkbox
+                                            checked={allowUnresolvedPlaceholders}
+                                            onChange={(e) => setAllowUnresolvedPlaceholders(e.target.checked)}
+                                          >
+                                            <span style={{ fontSize: 12, color: '#7F1D1D' }}>
+                                              Send anyway with blanks
+                                            </span>
+                                          </Checkbox>
+                                        </div>
+                                      )}
+                                    </div>
+                                  )}
                                   {excelSheet?.columns?.length > 0 && (
                                     <div style={{ marginTop: 4, display: 'flex', flexWrap: 'wrap', gap: 4, alignItems: 'center' }}>
                                       <span style={{ color: '#7F1D1D', fontSize: 11.5 }}>Valid tags:</span>
@@ -999,7 +1058,7 @@ export default function MessageCampaignsPage() {
                             size="large"
                             icon={<SendOutlined />}
                             loading={sendingExcel}
-                            disabled={!canCampaignSend || !excelSheet?.rows?.length || !excelSenderId || !excelMessage.trim() || missingExcelTags.length > 0}
+                            disabled={!canCampaignSend || !excelSheet?.rows?.length || !excelSenderId || !excelMessage.trim() || hasBlockingPlaceholderError}
                             onClick={handleSendExcelCampaign}
                             block
                             style={{ height: 48, fontSize: 15, fontWeight: 600 }}
