@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { createContext, useContext, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import {
@@ -38,6 +38,7 @@ const { Text, Title } = Typography;
 
 const PUBLIC_ROUTES = new Set(['/', '/login', '/admin/login']);
 const unseenCheckedScopes = new Set();
+const InShellContext = createContext(false);
 
 const NAV_ICONS = {
   '/dashboard': <DashboardOutlined style={{ color: '#7B68EE' }} />,
@@ -57,6 +58,14 @@ const NAV_GROUPS = [
 ];
 
 export default function AppShell({ children }) {
+  const alreadyInShell = useContext(InShellContext);
+  if (alreadyInShell) {
+    return children;
+  }
+  return <AppShellInner>{children}</AppShellInner>;
+}
+
+function AppShellInner({ children }) {
   const pathname = usePathname();
   const router = useRouter();
   const { user, authReady, logout } = useAuth();
@@ -308,7 +317,8 @@ export default function AppShell({ children }) {
   }
 
   return (
-    <Layout className="neu-shell" style={{ height: '100vh' }}>
+    <InShellContext.Provider value={true}>
+      <Layout className="neu-shell" style={{ height: '100vh' }}>
       <Sider
         className="neu-sider"
         width={256}
@@ -602,5 +612,6 @@ export default function AppShell({ children }) {
         </div>
       )}
     </Layout>
+    </InShellContext.Provider>
   );
 }

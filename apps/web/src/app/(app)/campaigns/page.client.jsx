@@ -49,22 +49,22 @@ import {
   Tag,
   Typography,
 } from 'antd';
-import AppShell from '../../components/AppShell';
-import ModuleDisabledState, { useIsModuleEnabled } from '../../components/ModuleDisabledState';
-import { useAuth } from '../../context/AuthContext';
-import { apiRequest, apiUpload, newIdempotencyKey } from '../../services/apiClient';
-import { useBeforeUnload } from '../../hooks/useBeforeUnload';
-import { useRetryAfterCountdown } from '../../hooks/useRetryAfterCountdown';
-import { socketClient } from '../../services/socketClient';
-import { hasPermission } from '../../lib/permissions';
-import { formatDisplayPhone } from '../../lib/format';
-import { whatsappSenderOptions } from '../../lib/whatsapp';
-import { campaignStatusColor, deliveryStatusColor } from '../../lib/statusColors';
-import { notifyApiError, notifySuccess, notifyWarning } from '../../lib/notify';
-import { resolveErrorInfo } from '../../lib/errorMessages';
+import AppShell from '../../../components/AppShell';
+import ModuleDisabledState, { useIsModuleEnabled } from '../../../components/ModuleDisabledState';
+import { useAuth } from '../../../context/AuthContext';
+import { apiRequest, apiUpload, newIdempotencyKey } from '../../../services/apiClient';
+import { useBeforeUnload } from '../../../hooks/useBeforeUnload';
+import { useRetryAfterCountdown } from '../../../hooks/useRetryAfterCountdown';
+import { socketClient } from '../../../services/socketClient';
+import { hasPermission } from '../../../lib/permissions';
+import { formatDisplayPhone } from '../../../lib/format';
+import { whatsappSenderOptions } from '../../../lib/whatsapp';
+import { campaignStatusColor, deliveryStatusColor } from '../../../lib/statusColors';
+import { notifyApiError, notifySuccess, notifyWarning } from '../../../lib/notify';
+import { resolveErrorInfo } from '../../../lib/errorMessages';
 import { PERMISSIONS } from '@social-hub/shared';
 
-import { AppTable, PageHeader, SectionErrorBoundary, StatusTag } from '../../components/shared';
+import { AppTable, PageHeader, SectionErrorBoundary, StatusTag } from '../../../components/shared';
 const { Title, Text, Paragraph } = Typography;
 
 const QUICK_EXCEL_TEMPLATES = [

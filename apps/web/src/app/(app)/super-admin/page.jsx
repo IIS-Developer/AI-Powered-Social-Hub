@@ -38,14 +38,14 @@ import {
   Typography,
 } from 'antd';
 import { PERMISSIONS, PLATFORM_MODULES } from '@social-hub/shared';
-import AppShell from '../../components/AppShell';
-import { useAuth } from '../../context/AuthContext';
-import { apiRequest } from '../../services/apiClient';
-import { CLIENT_ROLE_OPTIONS, MODULE_LABELS } from '../../lib/permissions';
-import { notifyApiError, notifySuccess, notifyWarning } from '../../lib/notify';
-import { resolveErrorInfo } from '../../lib/errorMessages';
+import AppShell from '../../../components/AppShell';
+import { useAuth } from '../../../context/AuthContext';
+import { apiRequest } from '../../../services/apiClient';
+import { CLIENT_ROLE_OPTIONS, MODULE_LABELS } from '../../../lib/permissions';
+import { notifyApiError, notifySuccess, notifyWarning } from '../../../lib/notify';
+import { resolveErrorInfo } from '../../../lib/errorMessages';
 
-import { AppTable, PageHeader } from '../../components/shared';
+import { AppTable, PageHeader } from '../../../components/shared';
 const { Title, Text } = Typography;
 
 const INDUSTRY_OPTIONS = [

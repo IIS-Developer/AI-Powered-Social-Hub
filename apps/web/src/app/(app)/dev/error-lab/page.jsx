@@ -3,11 +3,11 @@
 import React, { useState } from 'react';
 import { BugOutlined, ThunderboltOutlined } from '@ant-design/icons';
 import { Alert, Button, Card, Space, Typography } from 'antd';
-import AppShell from '../../../components/AppShell';
-import { PageHeader, SectionErrorBoundary } from '../../../components/shared';
-import { useAuth } from '../../../context/AuthContext';
-import { notifyApiError } from '../../../lib/notify';
-import { apiRequest } from '../../../services/apiClient';
+import AppShell from '../../../../components/AppShell';
+import { PageHeader, SectionErrorBoundary } from '../../../../components/shared';
+import { useAuth } from '../../../../context/AuthContext';
+import { notifyApiError } from '../../../../lib/notify';
+import { apiRequest } from '../../../../services/apiClient';
 
 const { Text } = Typography;
 

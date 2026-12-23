@@ -29,17 +29,17 @@ import {
   Tag,
   Typography,
 } from 'antd';
-import AppShell from '../../components/AppShell';
-import ModuleDisabledState, { useIsModuleEnabled } from '../../components/ModuleDisabledState';
-import { useAuth } from '../../context/AuthContext';
-import { apiRequest } from '../../services/apiClient';
-import { socketClient } from '../../services/socketClient';
-import { hasPermission } from '../../lib/permissions';
-import { formatDisplayPhone, formatDateTime } from '../../lib/format';
-import { notifyApiError, notifySuccess, notifyWarning } from '../../lib/notify';
+import AppShell from '../../../components/AppShell';
+import ModuleDisabledState, { useIsModuleEnabled } from '../../../components/ModuleDisabledState';
+import { useAuth } from '../../../context/AuthContext';
+import { apiRequest } from '../../../services/apiClient';
+import { socketClient } from '../../../services/socketClient';
+import { hasPermission } from '../../../lib/permissions';
+import { formatDisplayPhone, formatDateTime } from '../../../lib/format';
+import { notifyApiError, notifySuccess, notifyWarning } from '../../../lib/notify';
 import { PERMISSIONS } from '@social-hub/shared';
 
-import { AppTable, ConfirmDeleteButton, PageHeader, SectionErrorBoundary } from '../../components/shared';
+import { AppTable, ConfirmDeleteButton, PageHeader, SectionErrorBoundary } from '../../../components/shared';
 const { Title, Text, Paragraph } = Typography;
 
 

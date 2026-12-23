@@ -1,4 +1,4 @@
-﻿﻿'use client';
+'use client';
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
@@ -27,15 +27,15 @@ import {
   Tooltip,
   Typography,
 } from 'antd';
-import AppShell from '../../components/AppShell';
-import ModuleDisabledState, { useIsModuleEnabled } from '../../components/ModuleDisabledState';
-import { useAuth } from '../../context/AuthContext';
-import { apiRequest } from '../../services/apiClient';
-import { hasPermission, CLIENT_ROLE_OPTIONS, ROLE_LABELS } from '../../lib/permissions';
-import { applyFieldErrors, notifyApiError, notifySuccess } from '../../lib/notify';
+import AppShell from '../../../components/AppShell';
+import ModuleDisabledState, { useIsModuleEnabled } from '../../../components/ModuleDisabledState';
+import { useAuth } from '../../../context/AuthContext';
+import { apiRequest } from '../../../services/apiClient';
+import { hasPermission, CLIENT_ROLE_OPTIONS, ROLE_LABELS } from '../../../lib/permissions';
+import { applyFieldErrors, notifyApiError, notifySuccess } from '../../../lib/notify';
 import { PERMISSIONS, STAFF_PERMISSION_MATRIX } from '@social-hub/shared';
 
-import { AppTable, PageHeader } from '../../components/shared';
+import { AppTable, PageHeader } from '../../../components/shared';
 const { Title, Text } = Typography;
 
 const CRUD_ACTIONS = ['view', 'add', 'edit', 'delete'];
@@ -727,7 +727,7 @@ export default function UsersRolesPage() {
                   width: 68,
                   render: (_, row) => permCell(row, action),
                 })),
-                // "All" column — select/deselect every action for this row
+                // "All" column � select/deselect every action for this row
                 {
                   align: 'center',
                   width: 60,

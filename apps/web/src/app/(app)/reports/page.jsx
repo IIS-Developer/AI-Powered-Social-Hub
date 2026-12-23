@@ -12,15 +12,15 @@ import {
   SendOutlined,
 } from '@ant-design/icons';
 import {Alert, Button, Card, Col, Input, Row, Segmented, Select, Space, Statistic, Tabs, Tag, Typography} from 'antd';
-import AppShell from '../../components/AppShell';
-import ModuleDisabledState, { useIsModuleEnabled } from '../../components/ModuleDisabledState';
-import { useAuth } from '../../context/AuthContext';
-import { apiRequest } from '../../services/apiClient';
-import { formatDateTime } from '../../lib/format';
-import { activeStatusColor } from '../../lib/statusColors';
-import { notifyApiError } from '../../lib/notify';
+import AppShell from '../../../components/AppShell';
+import ModuleDisabledState, { useIsModuleEnabled } from '../../../components/ModuleDisabledState';
+import { useAuth } from '../../../context/AuthContext';
+import { apiRequest } from '../../../services/apiClient';
+import { formatDateTime } from '../../../lib/format';
+import { activeStatusColor } from '../../../lib/statusColors';
+import { notifyApiError } from '../../../lib/notify';
 
-import { AppTable, PageHeader, SectionErrorBoundary, StatCard, StatusTag } from '../../components/shared';
+import { AppTable, PageHeader, SectionErrorBoundary, StatCard, StatusTag } from '../../../components/shared';
 const { Title, Text } = Typography;
 
 export default function ReportsPage() {

@@ -37,18 +37,18 @@ import {
   Tag,
   Typography,
 } from 'antd';
-import AppShell from '../../components/AppShell';
-import ModuleDisabledState, { useIsModuleEnabled } from '../../components/ModuleDisabledState';
-import { useAuth } from '../../context/AuthContext';
-import { apiDownloadBlob, apiRequest, apiUpload, newIdempotencyKey } from '../../services/apiClient';
-import { useBeforeUnload } from '../../hooks/useBeforeUnload';
-import { useRetryAfterCountdown } from '../../hooks/useRetryAfterCountdown';
-import { hasPermission } from '../../lib/permissions';
-import { formatDateTime } from '../../lib/format';
-import { applyFieldErrors, notifyApiError, notifyError, notifySuccess, notifyWarning } from '../../lib/notify';
+import AppShell from '../../../components/AppShell';
+import ModuleDisabledState, { useIsModuleEnabled } from '../../../components/ModuleDisabledState';
+import { useAuth } from '../../../context/AuthContext';
+import { apiDownloadBlob, apiRequest, apiUpload, newIdempotencyKey } from '../../../services/apiClient';
+import { useBeforeUnload } from '../../../hooks/useBeforeUnload';
+import { useRetryAfterCountdown } from '../../../hooks/useRetryAfterCountdown';
+import { hasPermission } from '../../../lib/permissions';
+import { formatDateTime } from '../../../lib/format';
+import { applyFieldErrors, notifyApiError, notifyError, notifySuccess, notifyWarning } from '../../../lib/notify';
 import { PERMISSIONS } from '@social-hub/shared';
 
-import { AppTable, PageHeader, useServerTable } from '../../components/shared';
+import { AppTable, PageHeader, useServerTable } from '../../../components/shared';
 const { Title, Text } = Typography;
 
 function renderDynamicFieldInput(field) {

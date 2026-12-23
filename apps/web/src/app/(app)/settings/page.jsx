@@ -28,15 +28,15 @@ import {
   Tag,
   Typography,
 } from 'antd';
-import AppShell from '../../components/AppShell';
-import LandingPageEditor from '../../components/LandingPageEditor';
-import { useAuth } from '../../context/AuthContext';
-import { apiRequest } from '../../services/apiClient';
-import { hasPermission } from '../../lib/permissions';
-import { applyFieldErrors, notifyApiError, notifySuccess } from '../../lib/notify';
+import AppShell from '../../../components/AppShell';
+import LandingPageEditor from '../../../components/LandingPageEditor';
+import { useAuth } from '../../../context/AuthContext';
+import { apiRequest } from '../../../services/apiClient';
+import { hasPermission } from '../../../lib/permissions';
+import { applyFieldErrors, notifyApiError, notifySuccess } from '../../../lib/notify';
 import { PERMISSIONS } from '@social-hub/shared';
 
-import { ConfirmDeleteButton, PageHeader } from '../../components/shared';
+import { ConfirmDeleteButton, PageHeader } from '../../../components/shared';
 const { Title, Text } = Typography;
 
 function renderPreview(text, values) {

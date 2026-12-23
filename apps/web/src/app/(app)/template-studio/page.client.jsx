@@ -51,21 +51,21 @@ import {
   Tag,
   Typography,
 } from 'antd';
-import AppShell from '../../components/AppShell';
-import ModuleDisabledState, { useIsModuleEnabled } from '../../components/ModuleDisabledState';
-import WhatsappQrConnectModal from '../../components/WhatsappQrConnectModal';
-import { useAuth } from '../../context/AuthContext';
-import { apiDownloadBlob, apiRequest, apiUpload, newIdempotencyKey } from '../../services/apiClient';
-import { useBeforeUnload } from '../../hooks/useBeforeUnload';
-import { useRetryAfterCountdown } from '../../hooks/useRetryAfterCountdown';
-import { socketClient } from '../../services/socketClient';
-import { hasPermission } from '../../lib/permissions';
-import { normalizeKey } from '../../lib/format';
-import { notifySuccess, notifyApiError, notifyWarning, notifyInfo } from '../../lib/notify';
-import { whatsappSenderOptions } from '../../lib/whatsapp';
+import AppShell from '../../../components/AppShell';
+import ModuleDisabledState, { useIsModuleEnabled } from '../../../components/ModuleDisabledState';
+import WhatsappQrConnectModal from '../../../components/WhatsappQrConnectModal';
+import { useAuth } from '../../../context/AuthContext';
+import { apiDownloadBlob, apiRequest, apiUpload, newIdempotencyKey } from '../../../services/apiClient';
+import { useBeforeUnload } from '../../../hooks/useBeforeUnload';
+import { useRetryAfterCountdown } from '../../../hooks/useRetryAfterCountdown';
+import { socketClient } from '../../../services/socketClient';
+import { hasPermission } from '../../../lib/permissions';
+import { normalizeKey } from '../../../lib/format';
+import { notifySuccess, notifyApiError, notifyWarning, notifyInfo } from '../../../lib/notify';
+import { whatsappSenderOptions } from '../../../lib/whatsapp';
 import { PERMISSIONS } from '@social-hub/shared';
 
-import { AppTable, PageHeader, SectionErrorBoundary } from '../../components/shared';
+import { AppTable, PageHeader, SectionErrorBoundary } from '../../../components/shared';
 const { Title, Text, Paragraph } = Typography;
 
 

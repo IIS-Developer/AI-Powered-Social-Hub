@@ -32,15 +32,15 @@ import {
   Typography,
 } from 'antd';
 import { FIELD_TYPES, PERMISSIONS } from '@social-hub/shared';
-import AppShell from '../../components/AppShell';
-import ModuleDisabledState, { useIsModuleEnabled } from '../../components/ModuleDisabledState';
-import { useAuth } from '../../context/AuthContext';
-import { apiDownloadBlob, apiRequest } from '../../services/apiClient';
-import { hasPermission } from '../../lib/permissions';
-import { normalizeKey } from '../../lib/format';
-import { applyFieldErrors, notifyApiError } from '../../lib/notify';
+import AppShell from '../../../components/AppShell';
+import ModuleDisabledState, { useIsModuleEnabled } from '../../../components/ModuleDisabledState';
+import { useAuth } from '../../../context/AuthContext';
+import { apiDownloadBlob, apiRequest } from '../../../services/apiClient';
+import { hasPermission } from '../../../lib/permissions';
+import { normalizeKey } from '../../../lib/format';
+import { applyFieldErrors, notifyApiError } from '../../../lib/notify';
 
-import { AppTable, PageHeader } from '../../components/shared';
+import { AppTable, PageHeader } from '../../../components/shared';
 const { Title, Text, Paragraph } = Typography;
 
 export default function DynamicFieldsPage() {

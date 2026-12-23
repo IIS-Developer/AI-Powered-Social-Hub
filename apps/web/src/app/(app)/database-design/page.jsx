@@ -3,11 +3,11 @@
 import React, { useEffect, useState } from 'react';
 import { DatabaseOutlined, NodeIndexOutlined, SearchOutlined } from '@ant-design/icons';
 import {Alert, Card, Col, Input, Row, Space, Steps, Tag, Typography} from 'antd';
-import AppShell from '../../components/AppShell';
-import { apiRequest } from '../../services/apiClient';
-import { resolveErrorInfo } from '../../lib/errorMessages';
+import AppShell from '../../../components/AppShell';
+import { apiRequest } from '../../../services/apiClient';
+import { resolveErrorInfo } from '../../../lib/errorMessages';
 
-import { AppTable, PageHeader } from '../../components/shared';
+import { AppTable, PageHeader } from '../../../components/shared';
 const { Title, Paragraph, Text } = Typography;
 
 export default function DatabaseDesignPage() {
