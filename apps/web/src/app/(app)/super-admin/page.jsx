@@ -596,7 +596,15 @@ export default function SuperAdminPage() {
                             <div>
                               <Text strong>{name}</Text>
                               <div style={{ fontSize: 12, color: 'var(--neu-muted)' }}>
-                                {rec.client_code} · {rec.industry_type || 'General'}
+                                {rec.client_code} · {rec.industry_type || 'General'} ·{' '}
+                                <a
+                                  href={`/shop/${rec.client_code}`}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  style={{ color: 'var(--neu-accent)' }}
+                                >
+                                  /shop/{rec.client_code}
+                                </a>
                               </div>
                             </div>
                           ),
@@ -864,27 +872,14 @@ export default function SuperAdminPage() {
 
           {shopSlugPreview && (
             <div className="inset" style={{ marginBottom: 14, padding: '8px 12px', fontSize: 12.5 }}>
-              {typeof window !== 'undefined' && window.location.hostname === 'localhost' ? (
-                <>
-                  <div>
-                    <Text type="secondary">Subdomain URL: </Text>
-                    <Text strong>{`http://${shopSlugPreview}.localhost:3000/login`}</Text>
-                  </div>
-                  <div>
-                    <Text type="secondary">Backup Link: </Text>
-                    <Text code>{`/shop/${shopSlugPreview}`}</Text>
-                  </div>
-                </>
-              ) : (
-                <div>
-                  <Text type="secondary">Shop Portal URL: </Text>
-                  <Text strong>
-                    {typeof window !== 'undefined'
-                      ? `${window.location.origin}/shop/${shopSlugPreview}`
-                      : `/shop/${shopSlugPreview}`}
-                  </Text>
-                </div>
-              )}
+              <div>
+                <Text type="secondary">Shop URL: </Text>
+                <Text strong>
+                  {typeof window !== 'undefined'
+                    ? `${window.location.origin}/shop/${shopSlugPreview}`
+                    : `/shop/${shopSlugPreview}`}
+                </Text>
+              </div>
             </div>
           )}
 
@@ -963,10 +958,12 @@ export default function SuperAdminPage() {
             icon={kitCopied ? <CheckOutlined /> : <CopyOutlined />}
             onClick={() => {
               if (!welcomeKit) return;
+              const primaryUrl = welcomeKit.shopUrls?.pathUrl || welcomeKit.shopUrls?.subdomainUrl || '';
+              const secondaryUrl = welcomeKit.shopUrls?.subdomainUrl || '';
               const lines = [
                 `Welcome to ${welcomeKit.name}!`,
-                `Shop URL: ${welcomeKit.shopUrls?.subdomainUrl || ''}`,
-                `Backup Login URL: ${welcomeKit.shopUrls?.pathUrl || ''}`,
+                `Shop URL: ${primaryUrl}`,
+                ...(secondaryUrl && secondaryUrl !== primaryUrl ? [`Subdomain URL: ${secondaryUrl}`] : []),
                 `Workspace Slug: ${welcomeKit.client_code}`,
                 ...(welcomeKit.initialAdmin
                   ? [
@@ -990,8 +987,20 @@ export default function SuperAdminPage() {
             <Alert type="success" showIcon message="Workspace provisioned and ready for your client." />
             <div className="inset" style={{ padding: '12px 14px' }}>
               <Space direction="vertical" size={6} style={{ width: '100%' }}>
-                <div><Text type="secondary">Subdomain URL: </Text><Text strong copyable>{welcomeKit.shopUrls?.subdomainUrl}</Text></div>
-                <div><Text type="secondary">Backup URL: </Text><Text code copyable>{welcomeKit.shopUrls?.pathUrl}</Text></div>
+                <div>
+                  <Text type="secondary">Shop URL: </Text>
+                  <Text strong copyable>
+                    {welcomeKit.shopUrls?.pathUrl || welcomeKit.shopUrls?.subdomainUrl}
+                  </Text>
+                </div>
+                {welcomeKit.shopUrls?.subdomainUrl &&
+                  welcomeKit.shopUrls?.pathUrl &&
+                  welcomeKit.shopUrls.subdomainUrl !== welcomeKit.shopUrls.pathUrl && (
+                    <div>
+                      <Text type="secondary">Subdomain URL: </Text>
+                      <Text code copyable>{welcomeKit.shopUrls.subdomainUrl}</Text>
+                    </div>
+                  )}
                 <div><Text type="secondary">Workspace Slug: </Text><Text code>{welcomeKit.client_code}</Text></div>
                 {welcomeKit.initialAdmin && (
                   <>
