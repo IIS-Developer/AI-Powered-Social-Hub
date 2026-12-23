@@ -20,7 +20,7 @@ import { formatDateTime } from '../../lib/format';
 import { activeStatusColor } from '../../lib/statusColors';
 import { notifyApiError } from '../../lib/notify';
 
-import { AppTable, PageHeader, SectionErrorBoundary, StatusTag } from '../../components/shared';
+import { AppTable, PageHeader, SectionErrorBoundary, StatCard, StatusTag } from '../../components/shared';
 const { Title, Text } = Typography;
 
 export default function ReportsPage() {
@@ -122,72 +122,42 @@ export default function ReportsPage() {
 
         <Row gutter={[20, 20]}>
           <Col xs={24} sm={12} lg={6}>
-            <Card className="neu-card" variant="borderless">
-              <Space align="start">
-                <span className="chip" aria-hidden="true"><ContactsOutlined /></span>
-                <div>
-                  <Statistic title="Contacts" value={displaySummary.contacts_count ?? displaySummary.contacts ?? 0} />
-                  <Text style={{ fontSize: 12 }}>
-                    {isSuperAdmin ? `Across ${adminReport?.clientSummary?.length || 0} clients` : `${summary.imports_count ?? 0} Excel imports`}
-                  </Text>
-                </div>
-              </Space>
-            </Card>
+            <StatCard
+              icon={<ContactsOutlined />}
+              title="Contacts"
+              value={displaySummary.contacts_count ?? displaySummary.contacts ?? 0}
+              subtitle={isSuperAdmin ? `Across ${adminReport?.clientSummary?.length || 0} clients` : `${summary.imports_count ?? 0} Excel imports`}
+            />
           </Col>
           <Col xs={24} sm={12} lg={6}>
-            <Card className="neu-card" variant="borderless">
-              <Space align="start" style={{ width: '100%' }}>
-                <span className="chip chip--pink" aria-hidden="true"><MessageOutlined /></span>
-                <div style={{ flex: 1 }}>
-                  <Statistic
-                    title="Messages Sent"
-                    value={displaySummary.messages_sent ?? 0}
-                    suffix={!isSuperAdmin && limits.max_monthly_messages ? `/ ${limits.max_monthly_messages}` : ''}
-                  />
-                  <Text style={{ fontSize: 12 }}>
-                    {isSuperAdmin ? 'Platform total' : `${summary.messages_failed ?? 0} failed`}
-                  </Text>
-                  {!isSuperAdmin && (
-                    <div className="progress" style={{ marginTop: 6 }}>
-                      <div className="progress__fill" style={{ width: `${msgPct}%` }} />
-                    </div>
-                  )}
-                </div>
-              </Space>
-            </Card>
+            <StatCard
+              icon={<MessageOutlined />}
+              chipClassName="chip chip--pink"
+              title="Messages Sent"
+              value={displaySummary.messages_sent ?? 0}
+              suffix={!isSuperAdmin && limits.max_monthly_messages ? `/ ${limits.max_monthly_messages}` : ''}
+              subtitle={isSuperAdmin ? 'Platform total' : `${summary.messages_failed ?? 0} failed`}
+              progressPercent={!isSuperAdmin ? msgPct : undefined}
+            />
           </Col>
           <Col xs={24} sm={12} lg={6}>
-            <Card className="neu-card" variant="borderless">
-              <Space align="start" style={{ width: '100%' }}>
-                <span className="chip" aria-hidden="true"><FilePdfOutlined /></span>
-                <div style={{ flex: 1 }}>
-                  <Statistic
-                    title="PDFs Generated"
-                    value={displaySummary.pdfs_generated ?? 0}
-                    suffix={!isSuperAdmin && limits.max_monthly_pdfs ? `/ ${limits.max_monthly_pdfs}` : ''}
-                  />
-                  <Text style={{ fontSize: 12 }}>
-                    {isSuperAdmin ? 'Platform total' : `${summary.pdfs_failed ?? 0} failed`}
-                  </Text>
-                  {!isSuperAdmin && (
-                    <div className="progress" style={{ marginTop: 6 }}>
-                      <div className="progress__fill" style={{ width: `${pdfPct}%` }} />
-                    </div>
-                  )}
-                </div>
-              </Space>
-            </Card>
+            <StatCard
+              icon={<FilePdfOutlined />}
+              title="PDFs Generated"
+              value={displaySummary.pdfs_generated ?? 0}
+              suffix={!isSuperAdmin && limits.max_monthly_pdfs ? `/ ${limits.max_monthly_pdfs}` : ''}
+              subtitle={isSuperAdmin ? 'Platform total' : `${summary.pdfs_failed ?? 0} failed`}
+              progressPercent={!isSuperAdmin ? pdfPct : undefined}
+            />
           </Col>
           <Col xs={24} sm={12} lg={6}>
-            <Card className="neu-card" variant="borderless">
-              <Space align="start">
-                <span className="chip chip--pink" aria-hidden="true"><SendOutlined /></span>
-                <div>
-                  <Statistic title="PDFs Delivered" value={displaySummary.pdfs_delivered ?? 0} />
-                  <Text style={{ fontSize: 12 }}>Storage used: {storageMb} MB</Text>
-                </div>
-              </Space>
-            </Card>
+            <StatCard
+              icon={<SendOutlined />}
+              chipClassName="chip chip--pink"
+              title="PDFs Delivered"
+              value={displaySummary.pdfs_delivered ?? 0}
+              subtitle={`Storage used: ${storageMb} MB`}
+            />
           </Col>
         </Row>
 

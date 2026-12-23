@@ -37,7 +37,7 @@ import { activeStatusColor } from '../../lib/statusColors';
 import { resolveErrorInfo } from '../../lib/errorMessages';
 import { SectionErrorBoundary } from '../../components/shared';
 
-import { AppTable, PageHeader, StatusTag } from '../../components/shared';
+import { AppTable, PageHeader, StatCard, StatusTag } from '../../components/shared';
 const { Title, Paragraph, Text } = Typography;
 
 function formatPdfOverlayStatus(rawStatus) {
@@ -251,36 +251,36 @@ export default function DashboardPage() {
         {user?.role === 'super_admin' && adminDashboard && (
           <Row gutter={[20, 20]}>
             <Col xs={12} md={6}>
-              <Card className="neu-card" variant="borderless">
-                <Statistic title="Active Clients" value={totals.active_clients ?? 0} />
-                <Text style={{ fontSize: 12, color: 'var(--neu-muted)' }}>
-                  {totals.inactive_clients ?? 0} suspended
-                </Text>
-              </Card>
+              <StatCard
+                title="Active Clients"
+                value={totals.active_clients ?? 0}
+                subtitle={`${totals.inactive_clients ?? 0} suspended`}
+                subtitleStyle={{ color: 'var(--neu-muted)' }}
+              />
             </Col>
             <Col xs={12} md={6}>
-              <Card className="neu-card" variant="borderless">
-                <Statistic title="Team Users" value={totals.total_users ?? 0} />
-                <Text style={{ fontSize: 12, color: 'var(--neu-muted)' }}>
-                  {totals.connected_whatsapp_accounts ?? 0} WhatsApp linked
-                </Text>
-              </Card>
+              <StatCard
+                title="Team Users"
+                value={totals.total_users ?? 0}
+                subtitle={`${totals.connected_whatsapp_accounts ?? 0} WhatsApp linked`}
+                subtitleStyle={{ color: 'var(--neu-muted)' }}
+              />
             </Col>
             <Col xs={12} md={6}>
-              <Card className="neu-card" variant="borderless">
-                <Statistic title="Messages Sent" value={totals.messages_sent ?? 0} />
-                <Text style={{ fontSize: 12, color: 'var(--neu-muted)' }}>
-                  {totals.failed_jobs ?? 0} failed jobs
-                </Text>
-              </Card>
+              <StatCard
+                title="Messages Sent"
+                value={totals.messages_sent ?? 0}
+                subtitle={`${totals.failed_jobs ?? 0} failed jobs`}
+                subtitleStyle={{ color: 'var(--neu-muted)' }}
+              />
             </Col>
             <Col xs={12} md={6}>
-              <Card className="neu-card" variant="borderless">
-                <Statistic title="PDFs Generated" value={totals.pdfs_generated ?? 0} />
-                <Text style={{ fontSize: 12, color: 'var(--neu-muted)' }}>
-                  {Math.round(Number(totals.storage_bytes || 0) / 1024)} KB used
-                </Text>
-              </Card>
+              <StatCard
+                title="PDFs Generated"
+                value={totals.pdfs_generated ?? 0}
+                subtitle={`${Math.round(Number(totals.storage_bytes || 0) / 1024)} KB used`}
+                subtitleStyle={{ color: 'var(--neu-muted)' }}
+              />
             </Col>
           </Row>
         )}
