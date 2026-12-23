@@ -31,6 +31,13 @@ function attachWorkerListeners(worker, queueName) {
   });
 }
 
+import {
+  markSocketOwnerProcess,
+  startWhatsappRedisRpcListener,
+  stopWhatsappRedisRpcListener,
+  whatsappProvider,
+} from '../modules/whatsapp/whatsappProvider.adapter.js';
+
 function startWorkers() {
   const campaignWorker = createBullWorker(
     QUEUE_NAMES.CAMPAIGN_SEND,
@@ -58,6 +65,22 @@ function startWorkers() {
 
   workers.push(campaignWorker, pdfGenWorker, pdfDeliverWorker);
   console.log('[Workers] BullMQ workers listening on queues:', Object.values(QUEUE_NAMES).join(', '));
+
+  if (process.env.WHATSAPP_SOCKET_OWNER === 'worker' || process.env.VERCEL === '1') {
+    markSocketOwnerProcess();
+    whatsappProvider.restoreConnectedSessions().catch((err) => {
+      console.error('[Workers] WhatsApp session restore failed:', err?.message || err);
+    });
+    startWhatsappRedisRpcListener().catch((err) => {
+      console.error('[Workers] WhatsApp Redis RPC listener failed:', err?.message || err);
+    });
+    process.once('SIGTERM', () => {
+      stopWhatsappRedisRpcListener().catch(() => {});
+    });
+    process.once('SIGINT', () => {
+      stopWhatsappRedisRpcListener().catch(() => {});
+    });
+  }
 }
 
 let shuttingDown = false;

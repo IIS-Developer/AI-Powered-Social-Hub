@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import IORedis from 'ioredis';
 import makeWASocket, {
   Browsers,
   DisconnectReason,
@@ -19,7 +20,140 @@ import { phonesMatch } from '../../utils/phone.js';
 const silentLogger = pino({ level: 'silent' });
 const activeSockets = new Map();
 const MAX_QR_ATTEMPTS = Number(process.env.WHATSAPP_MAX_QR_ATTEMPTS || 4);
+const WA_RPC_REQ_KEY = 'whatsapp:rpc:req';
+const WA_RPC_RESP_CHANNEL = 'whatsapp:rpc:resp';
 let socketOwnerProcess = false;
+
+let rpcCmdClient = null;
+let rpcSubClient = null;
+let rpcSubReady = null;
+const pendingRpcRequests = new Map();
+let rpcWorkerRunning = false;
+let rpcWorkerBlockingClient = null;
+let rpcWorkerPubClient = null;
+
+function isRemoteWorkerSocketMode() {
+  return (
+    env.nodeEnv !== 'test' &&
+    !socketOwnerProcess &&
+    (process.env.WHATSAPP_SOCKET_OWNER === 'worker' || process.env.VERCEL === '1')
+  );
+}
+
+async function ensureRpcClients() {
+  if (!env.redisUrl) return null;
+  if (!rpcCmdClient) {
+    rpcCmdClient = new IORedis(env.redisUrl, {
+      maxRetriesPerRequest: 2,
+      enableReadyCheck: false,
+    });
+    rpcCmdClient.on('error', () => {});
+  }
+  if (!rpcSubClient) {
+    rpcSubClient = new IORedis(env.redisUrl, {
+      maxRetriesPerRequest: 2,
+      enableReadyCheck: false,
+    });
+    rpcSubClient.on('error', () => {});
+    rpcSubClient.on('message', (channel, raw) => {
+      if (channel !== WA_RPC_RESP_CHANNEL) return;
+      try {
+        const msg = JSON.parse(raw);
+        const pending = pendingRpcRequests.get(msg.reqId);
+        if (!pending) return;
+        clearTimeout(pending.timer);
+        pendingRpcRequests.delete(msg.reqId);
+        if (msg.ok) pending.resolve(msg.data);
+        else pending.reject(new Error(msg.error || 'WhatsApp worker RPC failed'));
+      } catch {
+        // ignore malformed rpc message
+      }
+    });
+    rpcSubReady = rpcSubClient.subscribe(WA_RPC_RESP_CHANNEL).catch(() => {});
+  }
+  if (rpcSubReady) await rpcSubReady;
+  return rpcCmdClient;
+}
+
+async function callWhatsappWorkerRpc(action, payload, timeoutMs = 18_000) {
+  const client = await ensureRpcClients();
+  if (!client) return null;
+
+  const reqId = crypto.randomUUID();
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => {
+      pendingRpcRequests.delete(reqId);
+      resolve(null);
+    }, timeoutMs);
+
+    pendingRpcRequests.set(reqId, {
+      timer,
+      resolve: (data) => resolve(data),
+      reject: () => resolve(null),
+    });
+
+    client.rpush(WA_RPC_REQ_KEY, JSON.stringify({ reqId, action, payload })).catch(() => {
+      clearTimeout(timer);
+      pendingRpcRequests.delete(reqId);
+      resolve(null);
+    });
+  });
+}
+
+export async function startWhatsappRedisRpcListener() {
+  if (rpcWorkerRunning || env.nodeEnv === 'test' || !env.redisUrl) return;
+  rpcWorkerRunning = true;
+  rpcWorkerBlockingClient = new IORedis(env.redisUrl, {
+    maxRetriesPerRequest: null,
+    enableReadyCheck: false,
+  });
+  rpcWorkerPubClient = new IORedis(env.redisUrl, {
+    maxRetriesPerRequest: 2,
+    enableReadyCheck: false,
+  });
+  rpcWorkerBlockingClient.on('error', () => {});
+  rpcWorkerPubClient.on('error', () => {});
+
+  const loop = async () => {
+    while (rpcWorkerRunning) {
+      try {
+        const item = await rpcWorkerBlockingClient.blpop(WA_RPC_REQ_KEY, 2);
+        if (!item || !item[1]) continue;
+        const { reqId, action, payload } = JSON.parse(item[1]);
+        let response;
+        try {
+          let data = null;
+          if (action === 'initConnection') data = await whatsappProvider.initConnection(payload);
+          else if (action === 'disconnect') data = await whatsappProvider.disconnect(payload);
+          else if (action === 'confirmConnected') data = await whatsappProvider.confirmConnected(payload);
+          else if (action === 'getAccountLiveStatus') data = await whatsappProvider.getAccountLiveStatus(payload.account);
+          else if (action === 'getRuntimeStatus') data = whatsappProvider.getRuntimeStatus(payload.accountId);
+          else if (action === 'sendText') data = await whatsappProvider.sendText(payload);
+          else if (action === 'sendDocument') data = await whatsappProvider.sendDocument(payload);
+          response = { reqId, ok: true, data };
+        } catch (err) {
+          response = { reqId, ok: false, error: err?.message || 'Worker RPC error' };
+        }
+        await rpcWorkerPubClient.publish(WA_RPC_RESP_CHANNEL, JSON.stringify(response)).catch(() => {});
+      } catch (err) {
+        if (!rpcWorkerRunning) break;
+        await new Promise((r) => setTimeout(r, 1000));
+      }
+    }
+  };
+  loop().catch(() => {});
+  console.log('[Workers] WhatsApp Redis RPC listener active.');
+}
+
+export async function stopWhatsappRedisRpcListener() {
+  rpcWorkerRunning = false;
+  await Promise.all([
+    rpcWorkerBlockingClient?.quit().catch(() => rpcWorkerBlockingClient?.disconnect()),
+    rpcWorkerPubClient?.quit().catch(() => rpcWorkerPubClient?.disconnect()),
+  ]);
+  rpcWorkerBlockingClient = null;
+  rpcWorkerPubClient = null;
+}
 
 export function markSocketOwnerProcess() {
   socketOwnerProcess = true;
@@ -358,7 +492,10 @@ export const whatsappProvider = {
   },
 
   async getAccountLiveStatus(row) {
-    if (!socketOwnerProcess && env.nodeEnv !== 'test') {
+    if (isRemoteWorkerSocketMode()) {
+      const bridged = await callWhatsappWorkerRpc('getAccountLiveStatus', { account: row }, 8_000);
+      if (bridged) return bridged;
+    } else if (!socketOwnerProcess && env.nodeEnv !== 'test') {
       const bridged = await proxyToSocketOwner('live-status', { account: row });
       if (bridged?.liveStatus) return bridged.liveStatus;
     }
@@ -375,6 +512,28 @@ export const whatsappProvider = {
   async initConnection({ clientId, accountId, label, phoneNumber, method = 'qr', clearAuth = false, retryCount = 0 }) {
     const accId = Number(accountId);
     const cId = normalizeClientId(clientId);
+
+    if (isRemoteWorkerSocketMode()) {
+      const bridged = await callWhatsappWorkerRpc('initConnection', {
+        clientId: cId,
+        accountId: accId,
+        label,
+        phoneNumber,
+        method,
+        clearAuth,
+        retryCount,
+      });
+      if (bridged) return bridged;
+      return {
+        status: 'disconnected',
+        method,
+        qrPayload: null,
+        qrDataUrl: null,
+        pairingCode: null,
+        phoneNumber: phoneNumber || null,
+        lastError: 'WhatsApp worker daemon is offline or unreachable. Ensure the worker daemon is running.',
+      };
+    }
 
     if (env.nodeEnv === 'test') {
       const qrPayload = `baileys-test://client-${cId}/acc-${accId}/${crypto.randomUUID()}`;
@@ -756,6 +915,14 @@ export const whatsappProvider = {
   async confirmConnected({ clientId, accountId, phoneNumber }) {
     const accId = Number(accountId);
     const cId = normalizeClientId(clientId);
+    if (isRemoteWorkerSocketMode()) {
+      const bridged = await callWhatsappWorkerRpc('confirmConnected', {
+        clientId: cId,
+        accountId: accId,
+        phoneNumber,
+      });
+      if (bridged) return bridged;
+    }
     await closeRuntimeSocket(accId);
 
     await persistSessionState({
@@ -777,6 +944,13 @@ export const whatsappProvider = {
   async disconnect({ clientId, accountId }) {
     const accId = Number(accountId);
     const cId = normalizeClientId(clientId);
+    if (isRemoteWorkerSocketMode()) {
+      const bridged = await callWhatsappWorkerRpc('disconnect', {
+        clientId: cId,
+        accountId: accId,
+      });
+      if (bridged) return bridged;
+    }
     // Capture the stored identity BEFORE closing so the UI/log keeps showing
     // who owns this slot — label & phone_number are intentionally preserved.
     const identityRes = await query(
