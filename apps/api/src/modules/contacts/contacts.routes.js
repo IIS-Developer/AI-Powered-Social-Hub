@@ -11,7 +11,7 @@ import { AppError } from '../../utils/appError.js';
 import { assertExpectedUpdatedAt } from '../../utils/concurrency.js';
 import { idempotency } from '../../middlewares/idempotency.middleware.js';
 import { sendSuccess } from '../../utils/apiResponse.js';
-import { detectSpreadsheetHeaderRow, extractCellText, loadSpreadsheetWorksheet } from '../../utils/spreadsheet.js';
+import { detectMobileColumn, detectSpreadsheetHeaderRow, extractCellText, loadSpreadsheetWorksheet } from '../../utils/spreadsheet.js';
 import { digitsOnly } from '../../utils/phone.js';
 import { parseListQuery, buildOrderBy, paginatedData, wantsPagination } from '../../utils/pagination.js';
 import { normalizeWhatsappDigits } from '../whatsapp/whatsappProvider.adapter.js';
@@ -57,23 +57,9 @@ const contactSchema = z.object({
 });
 
 
-async function parseAndValidateExcel(buffer, clientId, filename = '') {
-  const sheet = await loadSpreadsheetWorksheet(buffer, filename);
-  const detected = detectSpreadsheetHeaderRow(sheet);
-  if (!detected || sheet.rowCount <= detected.headerRowNumber) {
-    throw new AppError('Excel file is empty or missing data rows.', {
-      statusCode: 400,
-      code: 'EMPTY_EXCEL_FILE',
-    });
-  }
-
-  const { headerRowNumber, colIndexes } = detected;
-  const headers = [];
-  colIndexes.forEach(({ colNumber, raw, norm }) => {
-    headers[colNumber] = { raw, norm };
-  });
-
-  const [fieldsRes, existingRes] = await Promise.all([
+async function parseAndValidateExcel(buffer, clientId, filename = '', { headerRowOverride = null } = {}) {
+  const [sheet, fieldsRes, existingRes] = await Promise.all([
+    loadSpreadsheetWorksheet(buffer, filename),
     query(
       `SELECT field_key, label, is_required, allow_excel_import
        FROM custom_fields WHERE client_id = $1 AND is_active = TRUE`,
@@ -85,6 +71,21 @@ async function parseAndValidateExcel(buffer, clientId, filename = '') {
     ),
   ]);
 
+  const knownFields = fieldsRes.rows.flatMap((f) => [f.field_key, f.label]).filter(Boolean);
+  const detected = detectSpreadsheetHeaderRow(sheet, { knownFields, headerRowOverride });
+  if (!detected || sheet.rowCount <= detected.headerRowNumber) {
+    throw new AppError('Excel file is empty or missing data rows.', {
+      statusCode: 400,
+      code: 'EMPTY_EXCEL_FILE',
+    });
+  }
+
+  const { headerRowNumber, detectedAutomatically, skippedRows, columns, colIndexes } = detected;
+  const headers = [];
+  colIndexes.forEach(({ colNumber, raw, norm }) => {
+    headers[colNumber] = { raw, norm };
+  });
+
   const existingMobiles = new Set(
     existingRes.rows.map((r) => normalizeWhatsappDigits(r.mobile_number, '91')).filter(Boolean)
   );
@@ -94,9 +95,11 @@ async function parseAndValidateExcel(buffer, clientId, filename = '') {
   const previewRows = [];
   const invalidErrors = [];
 
+  const rawRowsForMobile = [];
   for (let rowIdx = headerRowNumber + 1; rowIdx <= sheet.rowCount; rowIdx += 1) {
     const row = sheet.getRow(rowIdx);
     const rawObj = {};
+    const headerObj = {};
     let hasAnyValue = false;
 
     headers.forEach((hdr, colIdx) => {
@@ -105,11 +108,25 @@ async function parseAndValidateExcel(buffer, clientId, filename = '') {
       if (cellVal) hasAnyValue = true;
       rawObj[hdr.norm] = cellVal;
       rawObj[hdr.raw] = cellVal;
+      headerObj[hdr.raw] = cellVal;
     });
 
     if (!hasAnyValue) continue;
+    rawRowsForMobile.push({ rowIdx, rawObj, headerObj });
+  }
 
-    const rawMobile = rawObj.mobile_number || rawObj.mobile || rawObj.phone || '';
+  const detectedMobileCol = detectMobileColumn(
+    colIndexes,
+    rawRowsForMobile.map((r) => r.headerObj)
+  );
+
+  for (const { rowIdx, rawObj } of rawRowsForMobile) {
+    const rawMobile =
+      rawObj.mobile_number ||
+      rawObj.mobile ||
+      rawObj.phone ||
+      (detectedMobileCol ? rawObj[detectedMobileCol] : '') ||
+      '';
     const mobile = normalizeWhatsappDigits(rawMobile, '91');
     const combinedParts = [rawObj.first_name, rawObj.middle_name, rawObj.last_name]
       .map((s) => String(s || '').trim())
@@ -172,7 +189,7 @@ async function parseAndValidateExcel(buffer, clientId, filename = '') {
 
     if (mobile) seenInFile.add(mobile);
 
-    const dataRowNumber = previewRows.length + 1;
+    const dataRowNumber = rowIdx;
     const valid = reasons.length === 0;
     const item = {
       rowNumber: dataRowNumber,
@@ -192,6 +209,13 @@ async function parseAndValidateExcel(buffer, clientId, filename = '') {
   }
 
   return {
+    headerRow: headerRowNumber,
+    detectedAutomatically,
+    skippedRows,
+    headers: columns,
+    mobileColumn: detectedMobileCol,
+    rowCount: previewRows.length,
+    sampleRows: previewRows.slice(0, 5),
     totalRows: previewRows.length,
     validRows: previewRows.filter((r) => r.valid).length,
     invalidRows: invalidErrors.length,
@@ -662,8 +686,20 @@ router.post(
       if (!req.file) {
         throw new AppError('Please upload an Excel (.xlsx) file.', { statusCode: 400, code: 'FILE_REQUIRED' });
       }
-      const result = await parseAndValidateExcel(req.file.buffer, req.tenantId, req.file.originalname);
-      return sendSuccess(res, { message: 'Excel file validated.', data: result });
+      const rawHeaderRow = req.body?.headerRow ?? req.query?.headerRow;
+      let headerRowOverride = null;
+      if (rawHeaderRow !== undefined && rawHeaderRow !== null && rawHeaderRow !== '') {
+        headerRowOverride = z.coerce.number().int().min(1).max(100).parse(rawHeaderRow);
+      }
+      const result = await parseAndValidateExcel(req.file.buffer, req.tenantId, req.file.originalname, {
+        headerRowOverride,
+      });
+      return sendSuccess(res, {
+        message: 'Excel file validated.',
+        data: {
+          ...result,
+        },
+      });
     } catch (err) {
       return next(err);
     }
@@ -695,7 +731,14 @@ router.post(
         throw new AppError('Please upload an Excel (.xlsx) file.', { statusCode: 400, code: 'FILE_REQUIRED' });
       }
 
-      const validation = await parseAndValidateExcel(req.file.buffer, req.tenantId, req.file.originalname);
+      const rawHeaderRow = req.body?.headerRow ?? req.query?.headerRow;
+      let headerRowOverride = null;
+      if (rawHeaderRow !== undefined && rawHeaderRow !== null && rawHeaderRow !== '') {
+        headerRowOverride = z.coerce.number().int().min(1).max(100).parse(rawHeaderRow);
+      }
+      const validation = await parseAndValidateExcel(req.file.buffer, req.tenantId, req.file.originalname, {
+        headerRowOverride,
+      });
       const validRows = validation.previewRows.filter((r) => r.valid);
 
       const jobSummary = await withTransaction(async (tx) => {

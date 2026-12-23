@@ -15,7 +15,7 @@ import { requireTenant } from '../../middlewares/tenant.middleware.js';
 import { recordAuditLog } from '../../services/audit.service.js';
 import { AppError } from '../../utils/appError.js';
 import { sendSuccess } from '../../utils/apiResponse.js';
-import { detectSpreadsheetHeaderRow, extractCellText, loadSpreadsheetWorksheet } from '../../utils/spreadsheet.js';
+import { detectMobileColumn, detectSpreadsheetHeaderRow, extractCellText, loadSpreadsheetWorksheet } from '../../utils/spreadsheet.js';
 import { enqueueJob, QUEUE_NAMES } from '../../queues/queueFactory.js';
 import { idempotency } from '../../middlewares/idempotency.middleware.js';
 import {
@@ -119,13 +119,19 @@ router.post(
         throw new AppError('Please upload an Excel (.xlsx) or CSV (.csv) file.', { statusCode: 400, code: 'FILE_REQUIRED' });
       }
 
+      const rawHeaderRow = req.body?.headerRow ?? req.query?.headerRow;
+      let headerRowOverride = null;
+      if (rawHeaderRow !== undefined && rawHeaderRow !== null && rawHeaderRow !== '') {
+        headerRowOverride = z.coerce.number().int().min(1).max(100).parse(rawHeaderRow);
+      }
+
       const sheet = await loadSpreadsheetWorksheet(req.file.buffer, req.file.originalname);
-      const detected = detectSpreadsheetHeaderRow(sheet);
+      const detected = detectSpreadsheetHeaderRow(sheet, { headerRowOverride });
       if (!detected || sheet.rowCount <= detected.headerRowNumber) {
         throw new AppError('Uploaded Excel file has no data rows.', { statusCode: 400, code: 'EMPTY_EXCEL_FILE' });
       }
 
-      const { headerRowNumber, columns, colIndexes } = detected;
+      const { headerRowNumber, detectedAutomatically, skippedRows, columns, colIndexes } = detected;
 
       const rows = [];
       for (let r = headerRowNumber + 1; r <= sheet.rowCount; r += 1) {
@@ -138,16 +144,28 @@ router.post(
           obj[headerName] = val;
         });
         if (hasData) {
-          rows.push({ _rowNumber: rows.length + 1, ...obj });
+          rows.push({ _rowNumber: r, ...obj });
         }
       }
+
+      if (rows.length === 0) {
+        throw new AppError('Uploaded Excel file has no data rows.', { statusCode: 400, code: 'EMPTY_EXCEL_FILE' });
+      }
+
+      const mobileColumn = detectMobileColumn(colIndexes, rows);
 
       return sendSuccess(res, {
         message: `Parsed ${rows.length} rows from Excel.`,
         data: {
           filename: req.file.originalname,
           columns,
+          headers: columns,
+          headerRow: headerRowNumber,
+          detectedAutomatically,
+          skippedRows,
+          mobileColumn,
           rowCount: rows.length,
+          sampleRows: rows.slice(0, 5),
           rows,
         },
       });
