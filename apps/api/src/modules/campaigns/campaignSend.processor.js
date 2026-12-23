@@ -39,6 +39,19 @@ export async function validateCampaignBeforeEnqueue({ campId, tenantId }) {
       { statusCode: 409, code: 'WHATSAPP_NOT_CONNECTED' }
     );
   }
+  if (process.env.NODE_ENV !== 'test') {
+    const liveStatus = await whatsappProvider.getAccountLiveStatus({
+      id: campaign.whatsapp_account_id,
+      client_id: campaign.wa_client_id,
+      status: campaign.wa_status,
+    });
+    if (liveStatus !== 'active') {
+      throw new AppError(
+        'Your WhatsApp sender is currently offline. Reconnect it on the WhatsApp page before sending campaigns.',
+        { statusCode: 409, code: 'WHATSAPP_NOT_CONNECTED' }
+      );
+    }
+  }
 
   const pendingRes = await query(
     `SELECT COUNT(*)::int AS cnt

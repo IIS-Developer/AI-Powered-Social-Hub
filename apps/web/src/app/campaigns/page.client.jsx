@@ -366,6 +366,36 @@ export default function MessageCampaignsPage() {
         )
       ).filter((t) => !excelColumnSet.has(String(t).trim().toLowerCase()));
 
+  const pollCampaignOutcome = useCallback(
+    (campId) => {
+      if (!campId) return;
+      const checkOnce = async (attempt) => {
+        try {
+          const rep = await apiRequest(`/campaigns/${campId}/report`, { auth: true });
+          const c = rep?.data?.campaign;
+          if (!c) return;
+          const st = String(c.status || '').toLowerCase();
+          if (st === 'processing' && attempt < 4) {
+            setTimeout(() => checkOnce(attempt + 1), 2500);
+            return;
+          }
+          await loadData();
+          if (st === 'paused') {
+            notifyWarning('Campaign paused', c.failure_reason || 'WhatsApp sender disconnected or daily cap reached.');
+          } else if (st === 'failed') {
+            notifyWarning('Campaign failed', c.failure_reason || 'Message delivery failed. Check Delivery Report.');
+          } else if (st === 'completed') {
+            notifySuccess('Campaign completed', `${c.sent_count ?? 0}/${c.total_recipients ?? 0} message(s) sent.`);
+          }
+        } catch {
+          // ignore background poll error
+        }
+      };
+      setTimeout(() => checkOnce(1), 2500);
+    },
+    [loadData]
+  );
+
   const handleSendExcelCampaign = async () => {
     if (!excelSheet?.rows?.length) {
       notifyWarning('Check input', 'Please upload an Excel (.xlsx) or CSV file first.');
@@ -422,14 +452,15 @@ export default function MessageCampaignsPage() {
         if (skippedOpted > 0) parts.push(`${skippedOpted} opted-out (DND)`);
         if (skippedPhone > 0) parts.push(`${skippedPhone} missing phone`);
         notifyWarning(
-          'Sent with skipped rows',
+          'Queued with skipped rows',
           `Queued ${res.data?.total_recipients ?? targetRows.length} recipient(s). Skipped: ${parts.join(', ')}.`
         );
       } else {
-        notifySuccess('Sent', res.message || `Messages sent to ${targetRows.length} numbers!`);
+        notifySuccess('Queued', res.message || `Sending to ${targetRows.length} number(s)...`);
       }
       setSelectedExcelRowNums([]);
       await loadData();
+      if (res.data?.id) pollCampaignOutcome(res.data.id);
     } catch (err) {
       if (err?.code === 'WHATSAPP_NOT_CONNECTED') {
         modal.warning({
@@ -475,8 +506,9 @@ export default function MessageCampaignsPage() {
         ...(isSend ? { idempotencyKey: sendIdemKeyRef.current } : {}),
       });
       if (isSend) sendIdemKeyRef.current = null;
-      notifySuccess('Done', res.message);
+      notifySuccess('Queued', res.message);
       await loadData();
+      if (isSend) pollCampaignOutcome(id);
     } catch (err) {
       triggerFromError(err);
       if (err?.code === 'WHATSAPP_NOT_CONNECTED') {
