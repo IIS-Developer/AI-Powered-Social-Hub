@@ -3,7 +3,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   CopyOutlined,
-  DeleteOutlined,
   EditOutlined,
   GlobalOutlined,
   MessageOutlined,
@@ -19,7 +18,6 @@ import {
   Form,
   Input,
   Modal,
-  Popconfirm,
   Row,
   Segmented,
   Select,
@@ -38,7 +36,7 @@ import { hasPermission } from '../../lib/permissions';
 import { applyFieldErrors, notifyApiError, notifySuccess } from '../../lib/notify';
 import { PERMISSIONS } from '@social-hub/shared';
 
-import { PageHeader } from '../../components/shared';
+import { ConfirmDeleteButton, PageHeader } from '../../components/shared';
 const { Title, Text } = Typography;
 
 function renderPreview(text, values) {
@@ -406,20 +404,14 @@ export default function SettingsPage() {
                                 >
                                   Edit
                                 </Button>
-                                <Popconfirm
+                                <ConfirmDeleteButton
                                   title={t.is_premade ? 'Delete this premade template?' : 'Delete this custom template?'}
-                                  okText="Delete"
-                                  cancelText="Cancel"
+                                  size="middle"
+                                  ariaLabel={`Delete ${t.name}`}
                                   onConfirm={() => handleDelete(t)}
                                 >
-                                  <Button
-                                    danger
-                                    icon={<DeleteOutlined />}
-                                    aria-label={`Delete ${t.name}`}
-                                  >
-                                    Delete
-                                  </Button>
-                                </Popconfirm>
+                                  Delete
+                                </ConfirmDeleteButton>
                               </>
                             )}
                           </div>

@@ -4,7 +4,6 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link';
 import {
   DisconnectOutlined,
-  DeleteOutlined,
   LinkOutlined,
   MessageOutlined,
   QrcodeOutlined,
@@ -21,7 +20,6 @@ import {
   Col,
   Input,
   Modal,
-  Popconfirm,
   Row,
   Select,
   Space,
@@ -42,7 +40,7 @@ import { formatDisplayPhone, formatDateTime } from '../../lib/format';
 import { notifyApiError, notifySuccess, notifyWarning } from '../../lib/notify';
 import { PERMISSIONS } from '@social-hub/shared';
 
-import { AppTable, PageHeader, SectionErrorBoundary } from '../../components/shared';
+import { AppTable, ConfirmDeleteButton, PageHeader, SectionErrorBoundary } from '../../components/shared';
 const { Title, Text, Paragraph } = Typography;
 
 
@@ -471,17 +469,15 @@ export default function WhatsAppPage() {
                     </Button>
                   )}
                   {isOnlineOrPending && (
-                    <Popconfirm
+                    <ConfirmDeleteButton
                       title="Log out & unlink this WhatsApp?"
                       description="This signs out the Linked Device session on WhatsApp and logs the event."
                       okText="Log Out"
-                      cancelText="Cancel"
+                      icon={<DisconnectOutlined />}
                       onConfirm={() => handleDisconnect(rec.id)}
                     >
-                      <Button size="small" danger icon={<DisconnectOutlined />}>
-                        Log Out
-                      </Button>
-                    </Popconfirm>
+                      Log Out
+                    </ConfirmDeleteButton>
                   )}
                   {canAssignStaff && (
                     <Button size="small" icon={<TeamOutlined />} aria-label={`Assign staff to ${rec.label}`} onClick={() => openStaffAssignModal(rec)}>
@@ -489,17 +485,15 @@ export default function WhatsAppPage() {
                     </Button>
                   )}
                   {live !== 'active' && rec.status !== 'connected' && (
-                    <Popconfirm
+                    <ConfirmDeleteButton
                       title="Remove this WhatsApp entry?"
                       description="Hides this offline/unlinked sender from your workspace."
                       okText="Remove"
-                      cancelText="Cancel"
+                      ariaLabel={`Remove ${rec.label}`}
                       onConfirm={() => handleDeleteAccount(rec.id)}
                     >
-                      <Button size="small" danger icon={<DeleteOutlined />} aria-label={`Remove ${rec.label}`}>
-                        Remove
-                      </Button>
-                    </Popconfirm>
+                      Remove
+                    </ConfirmDeleteButton>
                   )}
                 </Space>
               );
