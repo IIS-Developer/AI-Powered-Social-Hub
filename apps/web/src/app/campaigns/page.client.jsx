@@ -415,7 +415,19 @@ export default function MessageCampaignsPage() {
           sendNow: true,
         },
       });
-      notifySuccess('Sent', res.message || `Messages sent to ${targetRows.length} numbers!`);
+      const skippedOpted = Number(res.data?.skippedOptedOut || 0);
+      const skippedPhone = Number(res.data?.skippedNoPhone || 0);
+      if (skippedOpted > 0 || skippedPhone > 0) {
+        const parts = [];
+        if (skippedOpted > 0) parts.push(`${skippedOpted} opted-out (DND)`);
+        if (skippedPhone > 0) parts.push(`${skippedPhone} missing phone`);
+        notifyWarning(
+          'Sent with skipped rows',
+          `Queued ${res.data?.total_recipients ?? targetRows.length} recipient(s). Skipped: ${parts.join(', ')}.`
+        );
+      } else {
+        notifySuccess('Sent', res.message || `Messages sent to ${targetRows.length} numbers!`);
+      }
       setSelectedExcelRowNums([]);
       await loadData();
     } catch (err) {

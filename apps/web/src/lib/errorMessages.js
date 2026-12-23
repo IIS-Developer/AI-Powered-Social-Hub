@@ -312,6 +312,10 @@ const ERROR_CODE_MAP = {
     title: 'No eligible recipients',
     message: 'No valid, non-opted-out recipients were found.',
   },
+  ALL_RECIPIENTS_OPTED_OUT: {
+    title: 'Recipients opted out',
+    message: 'All selected contacts have opted out (DND). Uncheck "Opted Out" in Contacts & Groups to send to them.',
+  },
   EMPTY_GENERATION_SOURCE: {
     title: 'No rows to generate',
     message: 'Please select a contact group or upload rows before generating.',
@@ -442,6 +446,18 @@ export function resolveErrorInfo(err) {
 
   if ((status === 429 || status === 503) && retryAfterSeconds) {
     message = `${message} Try again in ${retryAfterSeconds}s.`;
+  }
+
+  if ((code === 'NO_VALID_RECIPIENTS' || code === 'ALL_RECIPIENTS_OPTED_OUT') && err?.details && typeof err.details === 'object') {
+    const skippedOptedOut = Number(err.details.skippedOptedOut || err.details.excludedOptedOut || 0);
+    const skippedNoPhone = Number(err.details.skippedNoPhone || 0);
+    if (skippedOptedOut > 0 && skippedNoPhone > 0) {
+      message = `${skippedOptedOut} selected contact(s) opted out (DND) and ${skippedNoPhone} row(s) are missing a valid phone number.`;
+    } else if (skippedOptedOut > 0) {
+      message = `${skippedOptedOut} selected contact(s) opted out (DND). Uncheck "Opted Out" in Contacts & Groups to send to them.`;
+    } else if (skippedNoPhone > 0) {
+      message = `${skippedNoPhone} selected row(s) are missing a valid phone number.`;
+    }
   }
 
   if (status >= 500 && requestId) {

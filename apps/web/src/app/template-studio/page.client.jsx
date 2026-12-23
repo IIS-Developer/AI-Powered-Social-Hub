@@ -1067,7 +1067,14 @@ export default function TemplateStudioPage() {
         });
       }
       setSelectedDocIds([]);
-      notifySuccess('Sent', res.message || 'PDFs queued for WhatsApp delivery!');
+      if (Number(res.data?.optedOutCount || 0) > 0) {
+        notifyWarning(
+          'Queued with opted-out skipped',
+          res.message || `Queued ${res.data.eligibleCount} PDF(s); skipped ${res.data.optedOutCount} opted-out (DND) contact(s).`
+        );
+      } else {
+        notifySuccess('Sent', res.message || 'PDFs queued for WhatsApp delivery!');
+      }
     } catch (err) {
       triggerFromError(err);
       if (err.code === 'WHATSAPP_NOT_CONNECTED') {

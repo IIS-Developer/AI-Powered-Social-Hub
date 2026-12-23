@@ -296,6 +296,14 @@ router.post(
 
         // Automatically exclude opted-out contacts (Assignment Section 14)
         const eligible = contactsRes.rows.filter((c) => !c.is_opted_out);
+        const excludedOptedOut = contactsRes.rows.length - eligible.length;
+        if (contactsRes.rows.length > 0 && eligible.length === 0) {
+          throw new AppError('All selected contacts have opted out (DND).', {
+            statusCode: 400,
+            code: 'ALL_RECIPIENTS_OPTED_OUT',
+            details: { excludedOptedOut },
+          });
+        }
         const campIns = await tx.query(
           `INSERT INTO campaigns (client_id, whatsapp_account_id, message_template_id, contact_group_id, name, status, total_recipients, created_by)
            VALUES ($1, $2, $3, $4, $5, 'pending', $6, $7) RETURNING *`,
@@ -495,9 +503,17 @@ router.post(
         }
 
         if (preparedRecipients.length === 0) {
-          throw new AppError('No valid non-opted-out phone numbers found in the uploaded file.', {
+          const code = skippedOptedOut > 0 && skippedNoPhone === 0 ? 'ALL_RECIPIENTS_OPTED_OUT' : 'NO_VALID_RECIPIENTS';
+          const msg =
+            skippedOptedOut > 0 && skippedNoPhone === 0
+              ? 'All selected contacts have opted out (DND).'
+              : skippedOptedOut > 0 && skippedNoPhone > 0
+                ? `${skippedOptedOut} recipient(s) opted out and ${skippedNoPhone} row(s) missing a valid phone number.`
+                : 'No valid phone numbers found in the uploaded file.';
+          throw new AppError(msg, {
             statusCode: 400,
-            code: 'NO_VALID_RECIPIENTS',
+            code,
+            details: { skippedOptedOut, skippedNoPhone },
           });
         }
 

@@ -21,7 +21,8 @@ async function loadDeliveryPdfBuffer(fileRow) {
   return fs.readFile(path.join(env.storageRoot, fileRow.relative_path));
 }
 
-export async function validatePdfDeliveryBeforeEnqueue({ tenantId, jobId, whatsappAccountId, actorRole }) {
+export async function validatePdfDeliveryBeforeEnqueue({ tenantId, jobId, whatsappAccountId, actorRole, documentIds = null }) {
+  const selectedIds = Array.isArray(documentIds) && documentIds.length > 0 ? documentIds.map(Number) : null;
   const [accRes, docsRes] = await Promise.all([
     query(
       `SELECT id, client_id, phone_number, status, daily_cap
@@ -29,10 +30,13 @@ export async function validatePdfDeliveryBeforeEnqueue({ tenantId, jobId, whatsa
       [whatsappAccountId, tenantId, canUsePlatformWhatsapp(actorRole)]
     ),
     query(
-      `SELECT COUNT(*)::int AS cnt
-       FROM generated_documents
-       WHERE pdf_generation_job_id = $1 AND client_id = $2 AND status = 'generated'`,
-      [jobId, tenantId]
+      `SELECT COUNT(*)::int AS cnt,
+              COUNT(*) FILTER (WHERE COALESCE(ct.is_opted_out, FALSE) = TRUE)::int AS opted_out_cnt
+       FROM generated_documents gd
+       LEFT JOIN contacts ct ON ct.id = gd.contact_id AND ct.client_id = gd.client_id
+       WHERE gd.pdf_generation_job_id = $1 AND gd.client_id = $2 AND gd.status = 'generated'
+         AND ($3::bigint[] IS NULL OR gd.id = ANY($3::bigint[]))`,
+      [jobId, tenantId, selectedIds]
     ),
   ]);
 
@@ -47,11 +51,20 @@ export async function validatePdfDeliveryBeforeEnqueue({ tenantId, jobId, whatsa
     });
   }
   const totalCount = Number(docsRes.rows[0]?.cnt || 0);
+  const optedOutCount = Number(docsRes.rows[0]?.opted_out_cnt || 0);
+  const eligibleCount = Math.max(0, totalCount - optedOutCount);
   if (totalCount === 0) {
     throw new AppError('No generated documents found for this job.', { statusCode: 404, code: 'JOB_EMPTY' });
   }
+  if (optedOutCount > 0 && eligibleCount === 0) {
+    throw new AppError('All selected contacts have opted out (DND).', {
+      statusCode: 400,
+      code: 'ALL_RECIPIENTS_OPTED_OUT',
+      details: { skippedOptedOut: optedOutCount },
+    });
+  }
 
-  return { account: accRes.rows[0], totalCount };
+  return { account: accRes.rows[0], totalCount, optedOutCount, eligibleCount };
 }
 
 export async function processPdfDelivery({

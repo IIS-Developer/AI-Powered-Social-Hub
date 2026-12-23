@@ -100,11 +100,12 @@ router.post(
     try {
       const payload = sendPdfDeliverySchema.parse(req.body);
       await assertStaffWhatsappAccountAccess(req, payload.whatsappAccountId);
-      const { totalCount } = await validatePdfDeliveryBeforeEnqueue({
+      const { totalCount, optedOutCount, eligibleCount } = await validatePdfDeliveryBeforeEnqueue({
         tenantId: req.tenantId,
         jobId: payload.jobId,
         whatsappAccountId: payload.whatsappAccountId,
         actorRole: req.auth?.role,
+        documentIds: payload.documentIds || null,
       });
 
       const jobPayload = {
@@ -125,10 +126,15 @@ router.post(
         fallbackRunner: processPdfDelivery,
       });
 
+      const summaryMsg =
+        optedOutCount > 0
+          ? `PDF delivery queued for ${eligibleCount} document(s) (${optedOutCount} opted-out contact(s) skipped).`
+          : `PDF delivery queued for ${totalCount} document(s).`;
+
       return sendSuccess(res, {
         statusCode: 202,
-        message: `PDF delivery queued for ${totalCount} document(s).`,
-        data: { ...queueInfo, jobId: payload.jobId, status: 'processing', totalCount },
+        message: summaryMsg,
+        data: { ...queueInfo, jobId: payload.jobId, status: 'processing', totalCount, optedOutCount, eligibleCount },
       });
     } catch (err) {
       return next(err);
