@@ -188,6 +188,44 @@ function AppShellInner({ children }) {
     };
   }, [routeDenied, pathname]);
   
+  const preloadedChunksRef = React.useRef(new Set());
+  const preloadRouteChunk = React.useCallback((route) => {
+    const loaders = {
+      '/template-studio': () => import('../app/(app)/template-studio/page.client'),
+      '/whatsapp': () => import('../app/(app)/whatsapp/page.client'),
+      '/campaigns': () => import('../app/(app)/campaigns/page.client'),
+    };
+    const loader = loaders[route];
+    if (!loader || preloadedChunksRef.current.has(route)) return;
+    preloadedChunksRef.current.add(route);
+    loader().catch(() => {
+      preloadedChunksRef.current.delete(route);
+    });
+  }, []);
+
+  useEffect(() => {
+    if (!user) return undefined;
+    const allowedRoutes = isSuperAdmin
+      ? ['/dashboard', '/super-admin', '/contacts', '/dynamic-fields', '/whatsapp', '/campaigns', '/template-studio', '/reports', '/settings']
+      : ['/dashboard', ...NAV_ITEMS.filter((item) => canAccessNavItem(user, item)).map((item) => item.key)];
+
+    const runPrefetch = () => {
+      for (const route of allowedRoutes) {
+        if (route !== pathname) {
+          router.prefetch(route);
+          preloadRouteChunk(route);
+        }
+      }
+    };
+
+    if (typeof window !== 'undefined' && typeof window.requestIdleCallback === 'function') {
+      const id = window.requestIdleCallback(runPrefetch, { timeout: 2000 });
+      return () => window.cancelIdleCallback(id);
+    }
+    const timer = setTimeout(runPrefetch, 800);
+    return () => clearTimeout(timer);
+  }, [user, isSuperAdmin, pathname, router, preloadRouteChunk]);
+
   const handleMenuClick = ({ key, domEvent }) => {
     if (domEvent?.target?.closest('a')) return;
     if (!key.startsWith('/') || key === pathname) return;
@@ -196,7 +234,9 @@ function AppShellInner({ children }) {
       showDeniedToast();
       return;
     }
-    router.push(key);
+    React.startTransition(() => {
+      router.push(key);
+    });
   };
 
   const isSuperAdmin = user?.role === 'super_admin';
@@ -221,7 +261,13 @@ function AppShellInner({ children }) {
         label: (
           <span style={{ opacity: allowed ? 1 : 0.45, display: 'inline-flex', alignItems: 'center', gap: 6 }}>
             {allowed ? (
-              <Link href={item.key} prefetch={false}>{item.label}</Link>
+              <Link
+                href={item.key}
+                onMouseEnter={() => preloadRouteChunk(item.key)}
+                onFocus={() => preloadRouteChunk(item.key)}
+              >
+                {item.label}
+              </Link>
             ) : (
               <span>{item.label}</span>
             )}
@@ -236,7 +282,7 @@ function AppShellInner({ children }) {
         {
           key: '/dashboard',
           icon: <DashboardOutlined style={{ color: '#7B68EE' }} />,
-          label: <Link href="/dashboard" prefetch={false}>Overview</Link>,
+          label: <Link href="/dashboard">Overview</Link>,
         },
         {
           type: 'group',
@@ -246,42 +292,66 @@ function AppShellInner({ children }) {
             {
               key: '/super-admin',
               icon: <CrownOutlined style={{ color: '#D97706' }} />,
-              label: <Link href="/super-admin" prefetch={false}>Clients &amp; Releases</Link>,
+              label: <Link href="/super-admin">Clients &amp; Releases</Link>,
             },
             {
               key: '/contacts',
               icon: NAV_ICONS['/contacts'],
-              label: <Link href="/contacts" prefetch={false}>Contacts &amp; Groups</Link>,
+              label: <Link href="/contacts">Contacts &amp; Groups</Link>,
             },
             {
               key: '/dynamic-fields',
               icon: NAV_ICONS['/dynamic-fields'],
-              label: <Link href="/dynamic-fields" prefetch={false}>Custom Fields</Link>,
+              label: <Link href="/dynamic-fields">Custom Fields</Link>,
             },
             {
               key: '/whatsapp',
               icon: NAV_ICONS['/whatsapp'],
-              label: <Link href="/whatsapp" prefetch={false}>WhatsApp</Link>,
+              label: (
+                <Link
+                  href="/whatsapp"
+                  onMouseEnter={() => preloadRouteChunk('/whatsapp')}
+                  onFocus={() => preloadRouteChunk('/whatsapp')}
+                >
+                  WhatsApp
+                </Link>
+              ),
             },
             {
               key: '/campaigns',
               icon: NAV_ICONS['/campaigns'],
-              label: <Link href="/campaigns" prefetch={false}>Message Campaigns</Link>,
+              label: (
+                <Link
+                  href="/campaigns"
+                  onMouseEnter={() => preloadRouteChunk('/campaigns')}
+                  onFocus={() => preloadRouteChunk('/campaigns')}
+                >
+                  Message Campaigns
+                </Link>
+              ),
             },
             {
               key: '/template-studio',
               icon: NAV_ICONS['/template-studio'],
-              label: <Link href="/template-studio" prefetch={false}>Template Studio</Link>,
+              label: (
+                <Link
+                  href="/template-studio"
+                  onMouseEnter={() => preloadRouteChunk('/template-studio')}
+                  onFocus={() => preloadRouteChunk('/template-studio')}
+                >
+                  Template Studio
+                </Link>
+              ),
             },
             {
               key: '/reports',
               icon: NAV_ICONS['/reports'],
-              label: <Link href="/reports" prefetch={false}>Reports</Link>,
+              label: <Link href="/reports">Reports</Link>,
             },
             {
               key: '/settings',
               icon: NAV_ICONS['/settings'],
-              label: <Link href="/settings" prefetch={false}>Settings</Link>,
+              label: <Link href="/settings">Settings</Link>,
             },
           ],
         },
@@ -290,7 +360,7 @@ function AppShellInner({ children }) {
         {
           key: '/dashboard',
           icon: <DashboardOutlined style={{ color: '#7B68EE' }} />,
-          label: <Link href="/dashboard" prefetch={false}>Overview</Link>,
+          label: <Link href="/dashboard">Overview</Link>,
         },
         ...NAV_GROUPS.map((g) => {
           const children = navChildrenFor(g.key);
