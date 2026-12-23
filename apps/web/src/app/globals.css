@@ -1229,11 +1229,27 @@ select:focus-visible,
 }
 
 /* ---------- Boot loader (pre-hydration) ----------
-   Reuses .neu-loader-screen/.neu-loader-card/.te-* markup so it is
-   pixel-identical to LoadingScreen — same loader, just painted earlier. */
+   Reuses .neu-loader-screen/.neu-loader-card/.neu-simple-spinner markup so it is
+   pixel-identical to LoadingScreen — one consistent loader everywhere. */
 #sh-boot-loader {
   z-index: 10000;
   pointer-events: none;
+}
+
+.neu-simple-spinner {
+  width: 38px;
+  height: 38px;
+  margin: 0 auto;
+  border-radius: 50%;
+  border: 3.5px solid rgba(123, 104, 238, 0.22);
+  border-top-color: var(--neu-accent, #7B68EE);
+  animation: neu-spin 0.75s linear infinite;
+}
+
+@keyframes neu-spin {
+  to {
+    transform: rotate(360deg);
+  }
 }
 
 /* ---------- Landing page motion (subtle, neumorphism-safe) ---------- */

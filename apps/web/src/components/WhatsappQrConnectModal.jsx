@@ -7,7 +7,6 @@ import { apiRequest } from '../services/apiClient';
 import { socketClient } from '../services/socketClient';
 import { useAuth } from '../context/AuthContext';
 import { resolveErrorInfo } from '../lib/errorMessages';
-import TrackingEyes from './TrackingEyes';
 
 const { Text } = Typography;
 
@@ -155,8 +154,8 @@ export default function WhatsappQrConnectModal({
           }}
         >
           {loading ? (
-            <Space direction="vertical" align="center">
-              <TrackingEyes size="sm" label="Generating WhatsApp QR code…" />
+            <Space direction="vertical" align="center" size={12}>
+              <div className="neu-simple-spinner" aria-hidden="true" />
               <Text type="secondary">Generating WhatsApp QR code...</Text>
             </Space>
           ) : qrState?.qrDataUrl ? (

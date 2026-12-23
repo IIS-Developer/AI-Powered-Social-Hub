@@ -51,7 +51,6 @@ import {
 } from 'antd';
 import AppShell from '../../components/AppShell';
 import ModuleDisabledState, { useIsModuleEnabled } from '../../components/ModuleDisabledState';
-import TrackingEyes from '../../components/TrackingEyes';
 import { useAuth } from '../../context/AuthContext';
 import { apiRequest, apiUpload, newIdempotencyKey } from '../../services/apiClient';
 import { useBeforeUnload } from '../../hooks/useBeforeUnload';

@@ -7,7 +7,7 @@ import { Alert, Button, Card, Form, Input, Space, Typography } from 'antd';
 import { useAuth } from '../context/AuthContext';
 import { resolveErrorInfo } from '../lib/errorMessages';
 import { useRetryAfterCountdown } from '../hooks/useRetryAfterCountdown';
-import TrackingEyes from './TrackingEyes';
+import LoadingScreen from './LoadingScreen';
 
 const { Title, Text } = Typography;
 
@@ -56,11 +56,7 @@ export default function AuthLoginCard({
   };
 
   if (!authReady) {
-    return (
-      <div className="neu-shell" style={{ minHeight: '100vh', display: 'grid', placeItems: 'center' }}>
-        <TrackingEyes size="lg" label="Verifying session…" />
-      </div>
-    );
+    return <LoadingScreen label="Verifying session…" />;
   }
 
   return (

@@ -31,7 +31,6 @@ import {
 } from 'antd';
 import AppShell from '../../components/AppShell';
 import ModuleDisabledState, { useIsModuleEnabled } from '../../components/ModuleDisabledState';
-import TrackingEyes from '../../components/TrackingEyes';
 import { useAuth } from '../../context/AuthContext';
 import { apiRequest } from '../../services/apiClient';
 import { socketClient } from '../../services/socketClient';
@@ -757,7 +756,7 @@ export default function WhatsAppPage() {
                 </>
               ) : (
                 <div style={{ padding: '20px 0', textAlign: 'center' }}>
-                  <TrackingEyes size="md" label="Connecting to WhatsApp…" />
+                  <div className="neu-simple-spinner" aria-hidden="true" />
                   <Paragraph style={{ marginTop: 12, marginBottom: 0 }}>Connecting to WhatsApp...</Paragraph>
                 </div>
               )}

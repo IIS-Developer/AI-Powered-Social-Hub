@@ -12,7 +12,7 @@ import { apiRequest } from '../../../services/apiClient';
 import { useRootPlatformUrl } from '../../../lib/domain';
 import { resolveErrorInfo } from '../../../lib/errorMessages';
 import AuthLoginCard from '../../../components/AuthLoginCard';
-import TrackingEyes from '../../../components/TrackingEyes';
+import LoadingScreen from '../../../components/LoadingScreen';
 
 const { Title, Text } = Typography;
 
@@ -75,11 +75,7 @@ export default function BrandedShopLoginPage() {
 
   // Show spinner while session is restoring or workspace is loading.
   if (!authReady || wsLoading) {
-    return (
-      <div className="neu-shell" style={{ minHeight: '100vh', display: 'grid', placeItems: 'center' }}>
-        <TrackingEyes size="lg" label="Loading shop workspace…" />
-      </div>
-    );
+    return <LoadingScreen label="Loading shop workspace…" />;
   }
 
   if (wsError || !workspace) {

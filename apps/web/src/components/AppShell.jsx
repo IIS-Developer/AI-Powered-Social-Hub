@@ -32,7 +32,6 @@ import { apiRequest, getAccessToken, SWAGGER_URL } from '../services/apiClient';
 import { canAccessNavItem, canAccessRoute, hasModule, NAV_ITEMS, ROUTE_ACCESS } from '../lib/permissions';
 import { getCurrentShopSlug, useRootPlatformUrl } from '../lib/domain';
 import SocketStatusChip from './SocketStatusChip';
-import TrackingEyes from './TrackingEyes';
 
 const { Header, Sider, Content } = Layout;
 const { Text, Title } = Typography;

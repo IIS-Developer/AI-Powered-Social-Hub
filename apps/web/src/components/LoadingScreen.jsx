@@ -1,15 +1,13 @@
-import TrackingEyes from './TrackingEyes';
+'use client';
 
-/**
- * Branded full-screen loading state — tracking-eyes loader + caption.
- * Used by app/loading.jsx (route transitions) and auth/redirect gates.
- */
+import React from 'react';
+
 export default function LoadingScreen({ label = 'Loading your workspace…' }) {
   return (
-    <div className="neu-loader-screen" role="status" aria-live="polite" aria-label={label}>
+    <div className="neu-loader-screen" role="status" aria-live="polite">
       <div className="neu-loader-card">
-        <TrackingEyes size="lg" label={label} />
-        <p className="neu-loader-label">{label}</p>
+        <div className="neu-simple-spinner" aria-hidden="true" />
+        {label ? <p className="neu-loader-label">{label}</p> : null}
       </div>
     </div>
   );
