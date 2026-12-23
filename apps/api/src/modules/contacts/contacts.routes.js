@@ -11,7 +11,7 @@ import { AppError } from '../../utils/appError.js';
 import { assertExpectedUpdatedAt } from '../../utils/concurrency.js';
 import { idempotency } from '../../middlewares/idempotency.middleware.js';
 import { sendSuccess } from '../../utils/apiResponse.js';
-import { loadSpreadsheetWorksheet, normalizeHeader } from '../../utils/spreadsheet.js';
+import { detectSpreadsheetHeaderRow, extractCellText, loadSpreadsheetWorksheet } from '../../utils/spreadsheet.js';
 import { digitsOnly } from '../../utils/phone.js';
 import { parseListQuery, buildOrderBy, paginatedData, wantsPagination } from '../../utils/pagination.js';
 import { normalizeWhatsappDigits } from '../whatsapp/whatsappProvider.adapter.js';
@@ -59,20 +59,18 @@ const contactSchema = z.object({
 
 async function parseAndValidateExcel(buffer, clientId, filename = '') {
   const sheet = await loadSpreadsheetWorksheet(buffer, filename);
-  if (!sheet || sheet.rowCount < 2) {
+  const detected = detectSpreadsheetHeaderRow(sheet);
+  if (!detected || sheet.rowCount <= detected.headerRowNumber) {
     throw new AppError('Excel file is empty or missing data rows.', {
       statusCode: 400,
       code: 'EMPTY_EXCEL_FILE',
     });
   }
 
-  const headerRow = sheet.getRow(1);
+  const { headerRowNumber, colIndexes } = detected;
   const headers = [];
-  headerRow.eachCell({ includeEmpty: false }, (cell, colNumber) => {
-    headers[colNumber] = {
-      raw: String(cell.value ?? '').trim(),
-      norm: normalizeHeader(cell.value),
-    };
+  colIndexes.forEach(({ colNumber, raw, norm }) => {
+    headers[colNumber] = { raw, norm };
   });
 
   const [fieldsRes, existingRes] = await Promise.all([
@@ -96,14 +94,14 @@ async function parseAndValidateExcel(buffer, clientId, filename = '') {
   const previewRows = [];
   const invalidErrors = [];
 
-  for (let rowIdx = 2; rowIdx <= sheet.rowCount; rowIdx += 1) {
+  for (let rowIdx = headerRowNumber + 1; rowIdx <= sheet.rowCount; rowIdx += 1) {
     const row = sheet.getRow(rowIdx);
     const rawObj = {};
     let hasAnyValue = false;
 
     headers.forEach((hdr, colIdx) => {
       if (!hdr) return;
-      const cellVal = row.getCell(colIdx).text?.trim() ?? '';
+      const cellVal = extractCellText(row.getCell(colIdx));
       if (cellVal) hasAnyValue = true;
       rawObj[hdr.norm] = cellVal;
       rawObj[hdr.raw] = cellVal;

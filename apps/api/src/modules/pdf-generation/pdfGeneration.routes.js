@@ -15,7 +15,7 @@ import { requireTenant } from '../../middlewares/tenant.middleware.js';
 import { recordAuditLog } from '../../services/audit.service.js';
 import { AppError } from '../../utils/appError.js';
 import { sendSuccess } from '../../utils/apiResponse.js';
-import { loadSpreadsheetWorksheet, normalizeHeader } from '../../utils/spreadsheet.js';
+import { detectSpreadsheetHeaderRow, extractCellText, loadSpreadsheetWorksheet } from '../../utils/spreadsheet.js';
 import { enqueueJob, QUEUE_NAMES } from '../../queues/queueFactory.js';
 import { idempotency } from '../../middlewares/idempotency.middleware.js';
 import {
@@ -120,28 +120,20 @@ router.post(
       }
 
       const sheet = await loadSpreadsheetWorksheet(req.file.buffer, req.file.originalname);
-      if (!sheet || sheet.rowCount < 2) {
+      const detected = detectSpreadsheetHeaderRow(sheet);
+      if (!detected || sheet.rowCount <= detected.headerRowNumber) {
         throw new AppError('Uploaded Excel file has no data rows.', { statusCode: 400, code: 'EMPTY_EXCEL_FILE' });
       }
 
-      const headerRow = sheet.getRow(1);
-      const columns = [];
-      const colIndexes = [];
-      headerRow.eachCell({ includeEmpty: false }, (cell, colNumber) => {
-        const headerName = String(cell.value ?? '').trim();
-        if (headerName) {
-          columns.push(headerName);
-          colIndexes.push({ colNumber, headerName, norm: normalizeHeader(headerName) });
-        }
-      });
+      const { headerRowNumber, columns, colIndexes } = detected;
 
       const rows = [];
-      for (let r = 2; r <= sheet.rowCount; r += 1) {
+      for (let r = headerRowNumber + 1; r <= sheet.rowCount; r += 1) {
         const row = sheet.getRow(r);
         const obj = {};
         let hasData = false;
         colIndexes.forEach(({ colNumber, headerName }) => {
-          const val = row.getCell(colNumber).text?.trim() ?? '';
+          const val = extractCellText(row.getCell(colNumber));
           if (val) hasData = true;
           obj[headerName] = val;
         });
