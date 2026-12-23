@@ -90,23 +90,71 @@ async function checkRedisStatus() {
  *       200:
  *         description: Health and Phase 1 infrastructure status
  */
-router.get('/health', async (_req, res) => {
-  let postgres = { status: 'unreachable', tablesCount: 0, migrationsApplied: [] };
+const PING_CACHE_TTL_MS = 10_000;
+const DETAILS_CACHE_TTL_MS = 5 * 60 * 1000;
+let pingCache = { checkedAt: 0, ok: false };
+let detailsCache = { checkedAt: 0, tablesCount: 0, migrationsApplied: [], redis: { status: 'unreachable' } };
+
+async function queryWithTimeout(sql, timeoutMs = 2000) {
+  let timer;
   try {
-    const [tablesRes, migRes] = await Promise.all([
-      query(`SELECT COUNT(*)::int AS count FROM information_schema.tables WHERE table_schema = 'public'`),
-      query(`SELECT version, applied_at FROM schema_migrations ORDER BY applied_at DESC`).catch(() => ({ rows: [] })),
+    return await Promise.race([
+      query(sql),
+      new Promise((_, reject) => {
+        timer = setTimeout(() => reject(new Error('DB health ping timed out')), timeoutMs);
+      }),
     ]);
-    postgres = {
-      status: 'connected',
-      tablesCount: tablesRes.rows[0]?.count ?? 0,
-      migrationsApplied: migRes.rows,
-    };
-  } catch {
-    postgres = { status: 'unreachable', tablesCount: 0, migrationsApplied: [] };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+router.get('/health', async (_req, res) => {
+  res.set('Cache-Control', 'no-store');
+  const now = Date.now();
+
+  let dbOk = pingCache.ok;
+  if (now - pingCache.checkedAt >= PING_CACHE_TTL_MS) {
+    try {
+      await queryWithTimeout('SELECT 1', 2000);
+      dbOk = true;
+    } catch {
+      dbOk = false;
+    }
+    pingCache = { checkedAt: now, ok: dbOk };
   }
 
-  const redis = await checkRedisStatus();
+  if (now - detailsCache.checkedAt >= DETAILS_CACHE_TTL_MS || (dbOk && detailsCache.tablesCount === 0)) {
+    let tablesCount = detailsCache.tablesCount;
+    let migrationsApplied = detailsCache.migrationsApplied;
+    if (dbOk) {
+      try {
+        const [tablesRes, migRes] = await Promise.all([
+          queryWithTimeout(
+            `SELECT COUNT(*)::int AS count FROM information_schema.tables WHERE table_schema = 'public'`,
+            2500
+          ),
+          queryWithTimeout(`SELECT version, applied_at FROM schema_migrations ORDER BY applied_at DESC`, 2500).catch(
+            () => ({ rows: [] })
+          ),
+        ]);
+        tablesCount = tablesRes.rows[0]?.count ?? 0;
+        migrationsApplied = migRes.rows;
+      } catch {
+        // retain previous cached details on transient error
+      }
+    }
+    const redis = await checkRedisStatus();
+    detailsCache = { checkedAt: now, tablesCount, migrationsApplied, redis };
+  }
+
+  const postgres = dbOk
+    ? {
+        status: 'connected',
+        tablesCount: detailsCache.tablesCount,
+        migrationsApplied: detailsCache.migrationsApplied,
+      }
+    : { status: 'unreachable', tablesCount: 0, migrationsApplied: [] };
 
   return sendSuccess(res, {
     message: 'AI Powered Social Hub API v1 is running.',
@@ -115,7 +163,7 @@ router.get('/health', async (_req, res) => {
       version: '0.1.0',
       phase: 'Phase 1 - Setup, PostgreSQL Design & Auth Foundation',
       postgres,
-      redis,
+      redis: detailsCache.redis,
       timestamp: new Date().toISOString(),
     },
   });

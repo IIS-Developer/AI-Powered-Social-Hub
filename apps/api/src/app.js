@@ -4,9 +4,7 @@ import cors from 'cors';
 import express from 'express';
 import helmet from 'helmet';
 import morgan from 'morgan';
-import swaggerUi from 'swagger-ui-express';
 import { env } from './config/env.js';
-import { swaggerSpec } from './config/swagger.js';
 import { errorHandler, notFoundHandler } from './middlewares/error.middleware.js';
 import { createRateLimiter } from './middlewares/rateLimit.middleware.js';
 import { requestIdMiddleware } from './middlewares/requestId.middleware.js';
@@ -67,6 +65,7 @@ export function createApp() {
         return callback(new AppError('Origin not allowed by CORS policy.', { statusCode: 403, code: 'CORS_FORBIDDEN' }));
       },
       credentials: true,
+      maxAge: 600,
       allowedHeaders: ['Authorization', 'Content-Type', 'x-client-id', 'x-auth-portal', 'Idempotency-Key'],
       exposedHeaders: ['X-Request-Id', 'Retry-After', 'Idempotent-Replay'],
     })
@@ -90,20 +89,49 @@ export function createApp() {
     });
   });
 
-  app.get('/api-docs.json', (_req, res) => {
-    res.json(swaggerSpec);
+  let cachedSwaggerSetup = null;
+  async function loadSwaggerBundle() {
+    if (!cachedSwaggerSetup) {
+      const [{ default: swaggerUi }, { swaggerSpec }] = await Promise.all([
+        import('swagger-ui-express'),
+        import('./config/swagger.js'),
+      ]);
+      const setupMiddleware = swaggerUi.setup(swaggerSpec, {
+        customCssUrl: 'https://unpkg.com/swagger-ui-dist@5/swagger-ui.css',
+        customJs: [
+          'https://unpkg.com/swagger-ui-dist@5/swagger-ui-bundle.js',
+          'https://unpkg.com/swagger-ui-dist@5/swagger-ui-standalone-preset.js',
+        ],
+      });
+      cachedSwaggerSetup = { swaggerSpec, serve: swaggerUi.serve, setupMiddleware };
+    }
+    return cachedSwaggerSetup;
+  }
+
+  app.get('/api-docs.json', async (_req, res, next) => {
+    try {
+      const { swaggerSpec } = await loadSwaggerBundle();
+      res.json(swaggerSpec);
+    } catch (err) {
+      next(err);
+    }
   });
-  app.use(
-    '/api-docs',
-    swaggerUi.serve,
-    swaggerUi.setup(swaggerSpec, {
-      customCssUrl: 'https://unpkg.com/swagger-ui-dist@5/swagger-ui.css',
-      customJs: [
-        'https://unpkg.com/swagger-ui-dist@5/swagger-ui-bundle.js',
-        'https://unpkg.com/swagger-ui-dist@5/swagger-ui-standalone-preset.js',
-      ],
-    })
-  );
+  app.use('/api-docs', async (req, res, next) => {
+    try {
+      const { serve, setupMiddleware } = await loadSwaggerBundle();
+      const idx = req.url === '/' || req.url === '' ? 0 : -1;
+      const runServe = (i) => {
+        if (i >= serve.length) return setupMiddleware(req, res, next);
+        return serve[i](req, res, (err) => (err ? next(err) : runServe(i + 1)));
+      };
+      if (idx === 0 || req.path.endsWith('.css') || req.path.endsWith('.js') || req.path.endsWith('.png') || req.path.endsWith('.html')) {
+        return runServe(0);
+      }
+      return setupMiddleware(req, res, next);
+    } catch (err) {
+      return next(err);
+    }
+  });
 
   // Internal loopback-only bridge so BullMQ worker processes can invoke live
   // Baileys sockets held in-memory by the API server process.
