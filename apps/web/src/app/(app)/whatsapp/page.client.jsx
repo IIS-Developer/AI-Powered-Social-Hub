@@ -32,7 +32,7 @@ import {
 import AppShell from '../../../components/AppShell';
 import ModuleDisabledState, { useIsModuleEnabled } from '../../../components/ModuleDisabledState';
 import { useAuth } from '../../../context/AuthContext';
-import { apiRequest } from '../../../services/apiClient';
+import { apiRequest, getCachedResponse } from '../../../services/apiClient';
 import { socketClient } from '../../../services/socketClient';
 import { hasPermission } from '../../../lib/permissions';
 import { formatDisplayPhone, formatDateTime } from '../../../lib/format';
@@ -108,16 +108,34 @@ export default function WhatsAppPage() {
 
   const loadData = useCallback(async () => {
     if (!user) return;
-    setLoading(true);
-    if (canWaView) setMessagesLoading(true);
+    const waClientOpt = user.role === 'super_admin' ? { clientId: false } : {};
+    const cachedAcc = getCachedResponse('/whatsapp/accounts', { auth: true, allowStale: true, ...waClientOpt });
+    const cachedMsg = canWaView
+      ? getCachedResponse('/whatsapp/messages?limit=100', { auth: true, allowStale: true, ...waClientOpt })
+      : null;
+    if (cachedAcc) {
+      setAccounts(cachedAcc.data?.data || []);
+      setLoading(false);
+    } else {
+      setLoading(true);
+    }
+    if (canWaView) {
+      if (cachedMsg) {
+        const msgPayload = cachedMsg.data?.data;
+        setSentMessages(Array.isArray(msgPayload) ? msgPayload : msgPayload?.items || []);
+        setMessagesLoading(false);
+      } else {
+        setMessagesLoading(true);
+      }
+    }
     try {
       const [aRes, uRes, mRes] = await Promise.all([
-        apiRequest('/whatsapp/accounts', { auth: true, fresh: true, ...(user.role === 'super_admin' ? { clientId: false } : {}) }).catch(() => ({ data: [] })),
+        apiRequest('/whatsapp/accounts', { auth: true, fresh: true, ...waClientOpt }).catch(() => ({ data: [] })),
         user.role === 'client_admin' && canWaEdit
           ? apiRequest('/users', { auth: true }).catch(() => ({ data: [] }))
           : Promise.resolve({ data: [] }),
         canWaView
-          ? apiRequest('/whatsapp/messages?limit=100', { auth: true, fresh: true, ...(user.role === 'super_admin' ? { clientId: false } : {}) }).catch(() => ({ data: [] }))
+          ? apiRequest('/whatsapp/messages?limit=100', { auth: true, fresh: true, ...waClientOpt }).catch(() => ({ data: [] }))
           : Promise.resolve({ data: [] }),
       ]);
       setAccounts(aRes.data || []);

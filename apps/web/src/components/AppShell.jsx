@@ -28,7 +28,7 @@ import {
 } from '@ant-design/icons';
 import { Avatar, Badge, Button, Input, Layout, List, Modal, Menu, Select, Space, Tag, Typography } from 'antd';
 import { useAuth } from '../context/AuthContext';
-import { apiRequest, getAccessToken, SWAGGER_URL } from '../services/apiClient';
+import { apiRequest, getAccessToken, prefetchGet, SWAGGER_URL } from '../services/apiClient';
 import { canAccessNavItem, canAccessRoute, hasModule, NAV_ITEMS, ROUTE_ACCESS } from '../lib/permissions';
 import { getCurrentShopSlug, useRootPlatformUrl } from '../lib/domain';
 import SocketStatusChip from './SocketStatusChip';
@@ -189,6 +189,35 @@ function AppShellInner({ children }) {
   }, [routeDenied, pathname]);
   
   const preloadedChunksRef = React.useRef(new Set());
+  const preloadRouteData = React.useCallback(
+    (route) => {
+      if (!user) return;
+      const isSuper = user.role === 'super_admin';
+      const hasClientScope =
+        !isSuper || (typeof window !== 'undefined' && Boolean(window.sessionStorage?.getItem('sh_active_client_id')));
+      if (route === '/whatsapp') {
+        prefetchGet('/whatsapp/accounts', { auth: true, ...(isSuper ? { clientId: false } : {}) });
+        return;
+      }
+      if (route === '/super-admin' && isSuper) {
+        prefetchGet('/admin/clients', { auth: true, clientId: false });
+        return;
+      }
+      if (!hasClientScope) return;
+      const routeEndpointMap = {
+        '/contacts': '/contacts?page=1&limit=20&paginated=1',
+        '/dynamic-fields': '/config/fields',
+        '/users': '/users',
+        '/campaigns': '/campaigns',
+        '/template-studio': '/pdf/templates',
+        '/reports': '/reports/overview',
+      };
+      const ep = routeEndpointMap[route];
+      if (ep) prefetchGet(ep, { auth: true });
+    },
+    [user]
+  );
+
   const preloadRouteChunk = React.useCallback((route) => {
     const loaders = {
       '/template-studio': () => import('../app/(app)/template-studio/page.client'),
@@ -202,6 +231,14 @@ function AppShellInner({ children }) {
       preloadedChunksRef.current.delete(route);
     });
   }, []);
+
+  const handleNavHover = React.useCallback(
+    (route) => {
+      preloadRouteChunk(route);
+      preloadRouteData(route);
+    },
+    [preloadRouteChunk, preloadRouteData]
+  );
 
   useEffect(() => {
     if (!user) return undefined;
@@ -263,8 +300,8 @@ function AppShellInner({ children }) {
             {allowed ? (
               <Link
                 href={item.key}
-                onMouseEnter={() => preloadRouteChunk(item.key)}
-                onFocus={() => preloadRouteChunk(item.key)}
+                onMouseEnter={() => handleNavHover(item.key)}
+                onFocus={() => handleNavHover(item.key)}
               >
                 {item.label}
               </Link>
@@ -292,17 +329,41 @@ function AppShellInner({ children }) {
             {
               key: '/super-admin',
               icon: <CrownOutlined style={{ color: '#D97706' }} />,
-              label: <Link href="/super-admin">Clients &amp; Releases</Link>,
+              label: (
+                <Link
+                  href="/super-admin"
+                  onMouseEnter={() => handleNavHover('/super-admin')}
+                  onFocus={() => handleNavHover('/super-admin')}
+                >
+                  Clients &amp; Releases
+                </Link>
+              ),
             },
             {
               key: '/contacts',
               icon: NAV_ICONS['/contacts'],
-              label: <Link href="/contacts">Contacts &amp; Groups</Link>,
+              label: (
+                <Link
+                  href="/contacts"
+                  onMouseEnter={() => handleNavHover('/contacts')}
+                  onFocus={() => handleNavHover('/contacts')}
+                >
+                  Contacts &amp; Groups
+                </Link>
+              ),
             },
             {
               key: '/dynamic-fields',
               icon: NAV_ICONS['/dynamic-fields'],
-              label: <Link href="/dynamic-fields">Custom Fields</Link>,
+              label: (
+                <Link
+                  href="/dynamic-fields"
+                  onMouseEnter={() => handleNavHover('/dynamic-fields')}
+                  onFocus={() => handleNavHover('/dynamic-fields')}
+                >
+                  Custom Fields
+                </Link>
+              ),
             },
             {
               key: '/whatsapp',
@@ -310,8 +371,8 @@ function AppShellInner({ children }) {
               label: (
                 <Link
                   href="/whatsapp"
-                  onMouseEnter={() => preloadRouteChunk('/whatsapp')}
-                  onFocus={() => preloadRouteChunk('/whatsapp')}
+                  onMouseEnter={() => handleNavHover('/whatsapp')}
+                  onFocus={() => handleNavHover('/whatsapp')}
                 >
                   WhatsApp
                 </Link>
@@ -323,8 +384,8 @@ function AppShellInner({ children }) {
               label: (
                 <Link
                   href="/campaigns"
-                  onMouseEnter={() => preloadRouteChunk('/campaigns')}
-                  onFocus={() => preloadRouteChunk('/campaigns')}
+                  onMouseEnter={() => handleNavHover('/campaigns')}
+                  onFocus={() => handleNavHover('/campaigns')}
                 >
                   Message Campaigns
                 </Link>
@@ -336,8 +397,8 @@ function AppShellInner({ children }) {
               label: (
                 <Link
                   href="/template-studio"
-                  onMouseEnter={() => preloadRouteChunk('/template-studio')}
-                  onFocus={() => preloadRouteChunk('/template-studio')}
+                  onMouseEnter={() => handleNavHover('/template-studio')}
+                  onFocus={() => handleNavHover('/template-studio')}
                 >
                   Template Studio
                 </Link>
@@ -346,7 +407,15 @@ function AppShellInner({ children }) {
             {
               key: '/reports',
               icon: NAV_ICONS['/reports'],
-              label: <Link href="/reports">Reports</Link>,
+              label: (
+                <Link
+                  href="/reports"
+                  onMouseEnter={() => handleNavHover('/reports')}
+                  onFocus={() => handleNavHover('/reports')}
+                >
+                  Reports
+                </Link>
+              ),
             },
             {
               key: '/settings',

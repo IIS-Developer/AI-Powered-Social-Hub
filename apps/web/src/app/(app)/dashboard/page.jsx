@@ -31,7 +31,7 @@ import {
 import AppShell from '../../../components/AppShell';
 import { useAuth } from '../../../context/AuthContext';
 import { useStatus } from '../../../context/StatusContext';
-import { apiRequest, getAccessToken } from '../../../services/apiClient';
+import { apiRequest, getAccessToken, getCachedResponse } from '../../../services/apiClient';
 import { formatDateTime } from '../../../lib/format';
 import { activeStatusColor } from '../../../lib/statusColors';
 import { resolveErrorInfo } from '../../../lib/errorMessages';
@@ -60,7 +60,13 @@ export default function DashboardPage() {
   const [loading, setLoading] = useState(true);
 
   const loadFoundation = useCallback(async () => {
-    setLoading(true);
+    const cachedBlueprint = getCachedResponse('/foundation/blueprint', { auth: false, allowStale: true });
+    if (cachedBlueprint) {
+      setBlueprint(cachedBlueprint.data?.data ?? null);
+      setLoading(false);
+    } else {
+      setLoading(true);
+    }
     setApiError(null);
     try {
       const [bRes] = await Promise.all([
@@ -69,7 +75,9 @@ export default function DashboardPage() {
       ]);
       setBlueprint(bRes.data);
     } catch (err) {
-      setApiError(resolveErrorInfo(err).message);
+      if (!cachedBlueprint) {
+        setApiError(resolveErrorInfo(err).message);
+      }
     } finally {
       setLoading(false);
     }
@@ -82,29 +90,22 @@ export default function DashboardPage() {
       return;
     }
 
-    try {
-      const sessRes = await apiRequest('/auth/sessions', { auth: true });
-      setSessions(sessRes.data || []);
-    } catch {
-      setSessions([]);
-    }
-
     if (user.role === 'super_admin') {
-      try {
-        const dashRes = await apiRequest('/admin/dashboard', { auth: true });
-        setAdminDashboard(dashRes.data || null);
-      } catch {
-        setAdminDashboard(null);
-      }
+      const [sessOutcome, dashOutcome] = await Promise.allSettled([
+        apiRequest('/auth/sessions', { auth: true }),
+        apiRequest('/admin/dashboard', { auth: true }),
+      ]);
+      setSessions(sessOutcome.status === 'fulfilled' ? sessOutcome.value.data || [] : []);
+      setAdminDashboard(dashOutcome.status === 'fulfilled' ? dashOutcome.value.data || null : null);
       setClientOverview(null);
     } else {
       setAdminDashboard(null);
-      try {
-        const ovRes = await apiRequest('/reports/overview', { auth: true });
-        setClientOverview(ovRes.data || null);
-      } catch {
-        setClientOverview(null);
-      }
+      const [sessOutcome, ovOutcome] = await Promise.allSettled([
+        apiRequest('/auth/sessions', { auth: true }),
+        apiRequest('/reports/overview', { auth: true }),
+      ]);
+      setSessions(sessOutcome.status === 'fulfilled' ? sessOutcome.value.data || [] : []);
+      setClientOverview(ovOutcome.status === 'fulfilled' ? ovOutcome.value.data || null : null);
     }
   }, [authReady, user]);
 

@@ -1,4 +1,4 @@
-import { getCurrentShopSlug } from '../lib/domain';
+import { getCurrentShopSlug } from '../lib/domain.js';
 
 function getApiBaseUrl() {
   const configured =
@@ -36,7 +36,6 @@ let activeClientHeaderId = null;
 let activeUserScope = 'anon';
 let authPortalOverride = null;
 
-const GET_CACHE_TTL_MS = 15_000;
 const STALE_TTL_MS = 10 * 60 * 1000;
 const getCache = new Map();
 const inflightGets = new Map();
@@ -103,12 +102,56 @@ export function clearGetCache(pathPrefix = null) {
     return;
   }
   for (const key of getCache.keys()) {
-    const idx = key.indexOf(':');
-    const urlPart = idx >= 0 ? key.slice(idx + 1) : key;
+    const slashIdx = key.indexOf('/');
+    const urlPart = slashIdx >= 0 ? key.slice(slashIdx) : key;
     if (urlPart.startsWith(pathPrefix)) {
       getCache.delete(key);
     }
   }
+}
+
+export function resolveCacheTtlMs(path, cacheTtlMs = null) {
+  if (typeof cacheTtlMs === 'number') return cacheTtlMs;
+  if (!path || path.startsWith('/auth/') || path.includes('/qr') || path.includes('/pdf/jobs/') || path.includes('/progress')) {
+    return 0;
+  }
+  if (
+    path.startsWith('/config/') ||
+    path.startsWith('/pdf/templates') ||
+    path.startsWith('/roles') ||
+    path.startsWith('/message-templates') ||
+    path.startsWith('/admin/clients')
+  ) {
+    return 5 * 60_000;
+  }
+  return 60_000;
+}
+
+export function buildCacheKey(path, { auth = true, clientId = null } = {}) {
+  const clientScope = auth
+    ? String(clientId === false ? 'platform' : (clientId || activeClientHeaderId || getStoredActiveClientId() || 'none'))
+    : 'public';
+  return `${clientScope}:${activeUserScope}:${path}`;
+}
+
+export function getCachedResponse(path, { auth = true, clientId = null, allowStale = true, cacheTtlMs = null } = {}) {
+  if (!path) return null;
+  const ttl = resolveCacheTtlMs(path, cacheTtlMs);
+  if (ttl <= 0) return null;
+  const key = buildCacheKey(path, { auth, clientId });
+  const entry = getCache.get(key);
+  if (!entry) return null;
+  const age = Date.now() - entry.ts;
+  const isStale = age >= ttl;
+  if (isStale && !allowStale) return null;
+  return { data: entry.data, ts: entry.ts, isStale };
+}
+
+export function prefetchGet(path, opts = {}) {
+  if (!path || typeof path !== 'string') return Promise.resolve(null);
+  const existing = getCachedResponse(path, { ...opts, allowStale: false });
+  if (existing) return Promise.resolve(existing.data);
+  return apiRequest(path, { ...opts, method: 'GET' }).catch(() => null);
 }
 
 export function clearStaleStore() {
@@ -422,24 +465,19 @@ export async function apiRequest(
     timeoutMs = 15_000,
     signal = null,
     idempotencyKey = null,
+    cacheTtlMs = null,
   } = {}
 ) {
   const upperMethod = String(method || 'GET').toUpperCase();
   const isGet = upperMethod === 'GET';
-  const isCacheableGet =
-    isGet &&
-    !fresh &&
-    !path.startsWith('/auth/') &&
-    !path.includes('/qr');
-  const clientScope = auth
-    ? String(clientId === false ? 'platform' : (clientId || activeClientHeaderId || getStoredActiveClientId() || 'none'))
-    : 'public';
-  const cacheKey = `${clientScope}:${path}`;
-  const staleKey = `${clientScope}:${activeUserScope}:${path}`;
+  const ttlMs = resolveCacheTtlMs(path, cacheTtlMs);
+  const isCacheableGet = isGet && !fresh && ttlMs > 0;
+  const cacheKey = buildCacheKey(path, { auth, clientId });
+  const staleKey = cacheKey;
 
   if (isCacheableGet && !signal) {
     const cached = getCache.get(cacheKey);
-    if (cached && Date.now() - cached.ts < GET_CACHE_TTL_MS) {
+    if (cached && Date.now() - cached.ts < ttlMs) {
       return cached.data;
     }
     if (inflightGets.has(cacheKey)) {
@@ -468,7 +506,7 @@ export async function apiRequest(
         );
         const json = await safeParseResponse(res);
 
-        if (isCacheableGet) {
+        if (isGet && ttlMs > 0) {
           getCache.set(cacheKey, { ts: Date.now(), data: json });
         } else if (!isGet) {
           invalidateApiCache();

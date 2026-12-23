@@ -52,7 +52,7 @@ import {
 import AppShell from '../../../components/AppShell';
 import ModuleDisabledState, { useIsModuleEnabled } from '../../../components/ModuleDisabledState';
 import { useAuth } from '../../../context/AuthContext';
-import { apiRequest, apiUpload, newIdempotencyKey } from '../../../services/apiClient';
+import { apiRequest, apiUpload, getCachedResponse, newIdempotencyKey } from '../../../services/apiClient';
 import { useBeforeUnload } from '../../../hooks/useBeforeUnload';
 import { useRetryAfterCountdown } from '../../../hooks/useRetryAfterCountdown';
 import { socketClient } from '../../../services/socketClient';
@@ -169,10 +169,26 @@ export default function MessageCampaignsPage() {
   const loadData = useCallback(async () => {
     if (!user) return;
     if (user.role === 'super_admin' && !activeClientId) return;
-    setLoading(true);
+    const waClientOpt = user.role === 'super_admin' ? { clientId: false } : {};
+    const cachedAcc = getCachedResponse('/whatsapp/accounts', { auth: true, allowStale: true, ...waClientOpt });
+    const cachedTpl = getCachedResponse('/message-templates', { auth: true, allowStale: true });
+    const cachedCmp = getCachedResponse('/campaigns', { auth: true, allowStale: true });
+    const cachedGrp = getCachedResponse('/contact-groups', { auth: true, allowStale: true });
+    const cachedCt = getCachedResponse('/contacts', { auth: true, allowStale: true });
+    const hasWarmCache = Boolean(cachedCmp || cachedTpl || cachedAcc);
+    if (hasWarmCache) {
+      if (cachedAcc?.data?.data) setAccounts(cachedAcc.data.data);
+      if (cachedTpl?.data?.data) setTemplates(cachedTpl.data.data);
+      if (cachedCmp?.data?.data) setCampaigns(cachedCmp.data.data);
+      if (cachedGrp?.data?.data) setGroups(cachedGrp.data.data);
+      if (cachedCt?.data?.data) setSampleContacts((cachedCt.data.data || []).slice(0, 20));
+      setLoading(false);
+    } else {
+      setLoading(true);
+    }
     try {
       const [aRes, tRes, cRes, gRes, ctRes] = await Promise.all([
-        apiRequest('/whatsapp/accounts', { auth: true, ...(user.role === 'super_admin' ? { clientId: false } : {}) }).catch(() => ({ data: [] })),
+        apiRequest('/whatsapp/accounts', { auth: true, ...waClientOpt }).catch(() => ({ data: [] })),
         apiRequest('/message-templates', { auth: true }).catch(() => ({ data: [] })),
         apiRequest('/campaigns', { auth: true, fresh: true }).catch(() => ({ data: [] })),
         apiRequest('/contact-groups', { auth: true }).catch(() => ({ data: [] })),

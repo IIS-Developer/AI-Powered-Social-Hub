@@ -30,7 +30,7 @@ import {
 import AppShell from '../../../components/AppShell';
 import ModuleDisabledState, { useIsModuleEnabled } from '../../../components/ModuleDisabledState';
 import { useAuth } from '../../../context/AuthContext';
-import { apiRequest } from '../../../services/apiClient';
+import { apiRequest, getCachedResponse } from '../../../services/apiClient';
 import { hasPermission, CLIENT_ROLE_OPTIONS, ROLE_LABELS } from '../../../lib/permissions';
 import { applyFieldErrors, notifyApiError, notifySuccess } from '../../../lib/notify';
 import { PERMISSIONS, STAFF_PERMISSION_MATRIX } from '@social-hub/shared';
@@ -84,12 +84,19 @@ export default function UsersRolesPage() {
   const loadData = useCallback(async () => {
     if (!user) return;
     if (user.role === 'super_admin' && !activeClientId) return;
-    setLoading(true);
+    const cached = getCachedResponse('/users', { auth: true, allowStale: true });
+    if (cached) {
+      setUsers(cached.data?.data || []);
+      setLoading(false);
+      if (!cached.isStale) return;
+    } else {
+      setLoading(true);
+    }
     try {
-      const uRes = await apiRequest('/users', { auth: true });
+      const uRes = await apiRequest('/users', { auth: true, fresh: Boolean(cached?.isStale) });
       setUsers(uRes.data || []);
     } catch (err) {
-      notifyApiError(err);
+      if (!cached) notifyApiError(err);
     } finally {
       setLoading(false);
     }

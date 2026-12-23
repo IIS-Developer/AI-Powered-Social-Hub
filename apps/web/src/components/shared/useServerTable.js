@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { apiRequest } from '../../services/apiClient';
+import { apiRequest, getCachedResponse } from '../../services/apiClient';
 
 const DEFAULT_PAGE_SIZE = 20;
 
@@ -39,21 +39,19 @@ export function useServerTable(endpoint, { extraParams = {}, mapData, enabled = 
   const fetchPage = useCallback(async () => {
     if (!enabled || !endpoint) return;
     const mySeq = ++seq.current;
-    setLoading(true);
-    try {
-      const params = new URLSearchParams();
-      params.set('page', String(state.page));
-      params.set('limit', String(state.pageSize));
-      params.set('paginated', '1');
-      if (state.q) params.set('q', state.q);
-      if (state.sortBy) params.set('sortBy', state.sortBy);
-      if (state.sortOrder) params.set('sortOrder', state.sortOrder);
-      const extras = JSON.parse(extraKey);
-      Object.entries(extras).forEach(([k, v]) => {
-        if (v !== undefined && v !== null && v !== '') params.set(k, String(v));
-      });
-      const res = await apiRequest(`${endpoint}?${params.toString()}`, { auth: true });
-      if (mySeq !== seq.current) return;
+    const params = new URLSearchParams();
+    params.set('page', String(state.page));
+    params.set('limit', String(state.pageSize));
+    params.set('paginated', '1');
+    if (state.q) params.set('q', state.q);
+    if (state.sortBy) params.set('sortBy', state.sortBy);
+    if (state.sortOrder) params.set('sortOrder', state.sortOrder);
+    const extras = JSON.parse(extraKey);
+    Object.entries(extras).forEach(([k, v]) => {
+      if (v !== undefined && v !== null && v !== '') params.set(k, String(v));
+    });
+    const requestPath = `${endpoint}?${params.toString()}`;
+    const applyResponse = (res) => {
       const d = res?.data;
       if (d && Array.isArray(d.items)) {
         setItems(d.items);
@@ -63,8 +61,23 @@ export function useServerTable(endpoint, { extraParams = {}, mapData, enabled = 
         setItems(arr);
         setTotal(arr.length);
       }
+    };
+
+    const cached = getCachedResponse(requestPath, { auth: true, allowStale: true });
+    if (cached) {
+      applyResponse(cached.data);
+      setLoading(false);
+      if (!cached.isStale) return;
+    } else {
+      setLoading(true);
+    }
+
+    try {
+      const res = await apiRequest(requestPath, { auth: true, fresh: Boolean(cached?.isStale) });
+      if (mySeq !== seq.current) return;
+      applyResponse(res);
     } catch {
-      if (mySeq === seq.current) {
+      if (mySeq === seq.current && !cached) {
         setItems([]);
         setTotal(0);
       }

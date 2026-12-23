@@ -40,7 +40,7 @@ import {
 import AppShell from '../../../components/AppShell';
 import ModuleDisabledState, { useIsModuleEnabled } from '../../../components/ModuleDisabledState';
 import { useAuth } from '../../../context/AuthContext';
-import { apiDownloadBlob, apiRequest, apiUpload, newIdempotencyKey } from '../../../services/apiClient';
+import { apiDownloadBlob, apiRequest, apiUpload, getCachedResponse, newIdempotencyKey } from '../../../services/apiClient';
 import { useBeforeUnload } from '../../../hooks/useBeforeUnload';
 import { useRetryAfterCountdown } from '../../../hooks/useRetryAfterCountdown';
 import { hasPermission } from '../../../lib/permissions';
@@ -129,7 +129,25 @@ export default function ContactsPage() {
   const loadData = useCallback(async () => {
     if (!user) return;
     if (user.role === 'super_admin' && !activeClientId) return;
-    setLoading(true);
+    const cachedAll = getCachedResponse('/contacts', { auth: true, allowStale: true });
+    const cachedFields = getCachedResponse('/config/fields', { auth: true, allowStale: true });
+    const cachedGroups = getCachedResponse('/contact-groups', { auth: true, allowStale: true });
+    if (cachedAll || cachedFields || cachedGroups) {
+      if (cachedAll) {
+        const list = cachedAll.data?.data?.items || cachedAll.data?.data || [];
+        setAllContacts(Array.isArray(list) ? list : []);
+      }
+      if (cachedFields?.data?.data) {
+        setDynamicFields((cachedFields.data.data || []).filter((f) => f.is_active));
+      }
+      if (cachedGroups?.data?.data) {
+        const gData = cachedGroups.data.data;
+        setGroups(Array.isArray(gData) ? gData : (gData?.items || []));
+      }
+      setLoading(false);
+    } else {
+      setLoading(true);
+    }
     try {
       const [allCRes, fRes, gRes] = await Promise.all([
         apiRequest('/contacts', { auth: true }).catch(() => ({ data: [] })),
