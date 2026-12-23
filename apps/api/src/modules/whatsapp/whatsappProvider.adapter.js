@@ -22,6 +22,7 @@ const activeSockets = new Map();
 const MAX_QR_ATTEMPTS = Number(process.env.WHATSAPP_MAX_QR_ATTEMPTS || 4);
 const WA_RPC_REQ_KEY = 'whatsapp:rpc:req';
 const WA_RPC_RESP_CHANNEL = 'whatsapp:rpc:resp';
+const WA_WORKER_ALIVE_KEY = 'whatsapp:worker:alive';
 let socketOwnerProcess = false;
 
 let rpcCmdClient = null;
@@ -31,6 +32,7 @@ const pendingRpcRequests = new Map();
 let rpcWorkerRunning = false;
 let rpcWorkerBlockingClient = null;
 let rpcWorkerPubClient = null;
+let rpcWorkerHeartbeatTimer = null;
 
 function isRemoteWorkerSocketMode() {
   return (
@@ -79,6 +81,9 @@ async function callWhatsappWorkerRpc(action, payload, timeoutMs = 18_000) {
   const client = await ensureRpcClients();
   if (!client) return null;
 
+  const alive = await client.get(WA_WORKER_ALIVE_KEY).catch(() => null);
+  if (!alive) return null;
+
   const reqId = crypto.randomUUID();
   return new Promise((resolve) => {
     const timer = setTimeout(() => {
@@ -114,6 +119,13 @@ export async function startWhatsappRedisRpcListener() {
   rpcWorkerBlockingClient.on('error', () => {});
   rpcWorkerPubClient.on('error', () => {});
 
+  const refreshHeartbeat = () => {
+    rpcWorkerPubClient?.set(WA_WORKER_ALIVE_KEY, '1', 'EX', 15).catch(() => {});
+  };
+  refreshHeartbeat();
+  rpcWorkerHeartbeatTimer = setInterval(refreshHeartbeat, 5_000);
+  rpcWorkerHeartbeatTimer.unref?.();
+
   const loop = async () => {
     while (rpcWorkerRunning) {
       try {
@@ -147,6 +159,11 @@ export async function startWhatsappRedisRpcListener() {
 
 export async function stopWhatsappRedisRpcListener() {
   rpcWorkerRunning = false;
+  if (rpcWorkerHeartbeatTimer) {
+    clearInterval(rpcWorkerHeartbeatTimer);
+    rpcWorkerHeartbeatTimer = null;
+  }
+  await rpcWorkerPubClient?.del(WA_WORKER_ALIVE_KEY).catch(() => {});
   await Promise.all([
     rpcWorkerBlockingClient?.quit().catch(() => rpcWorkerBlockingClient?.disconnect()),
     rpcWorkerPubClient?.quit().catch(() => rpcWorkerPubClient?.disconnect()),
@@ -493,7 +510,7 @@ export const whatsappProvider = {
 
   async getAccountLiveStatus(row) {
     if (isRemoteWorkerSocketMode()) {
-      const bridged = await callWhatsappWorkerRpc('getAccountLiveStatus', { account: row }, 8_000);
+      const bridged = await callWhatsappWorkerRpc('getAccountLiveStatus', { account: row }, 2_500);
       if (bridged) return bridged;
     } else if (!socketOwnerProcess && env.nodeEnv !== 'test') {
       const bridged = await proxyToSocketOwner('live-status', { account: row });
