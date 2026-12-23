@@ -2,8 +2,6 @@ import crypto from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { Router } from 'express';
-import ExcelJS from 'exceljs';
-import JSZip from 'jszip';
 import multer from 'multer';
 import { z } from 'zod';
 import { MODULE_KEYS, PERMISSIONS } from '@social-hub/shared';
@@ -190,6 +188,7 @@ router.post(
         ? req.body.fieldKeys
         : ['guest_name', 'mobile_number', 'booth_number', 'voting_location'];
 
+      const { default: ExcelJS } = await import('exceljs');
       const workbook = new ExcelJS.Workbook();
       const sheet = workbook.addWorksheet('TemplateData');
       sheet.columns = fieldKeys.map((k) => ({ header: String(k), key: String(k), width: 24 }));
@@ -581,6 +580,7 @@ router.get(
         throw new AppError('No generated PDFs found for this job.', { statusCode: 404, code: 'JOB_EMPTY' });
       }
 
+      const { default: JSZip } = await import('jszip');
       const zip = new JSZip();
       const usedZipNames = new Set();
       for (const row of docsRes.rows) {

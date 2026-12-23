@@ -3,7 +3,6 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { Router } from 'express';
 import multer from 'multer';
-import { PDFDocument } from 'pdf-lib';
 import { z } from 'zod';
 import { MODULE_KEYS, PERMISSIONS } from '@social-hub/shared';
 import { query, withTransaction } from '../../config/db.js';
@@ -64,6 +63,7 @@ async function saveTemplateBuffer({ tenantId, userId, buffer, originalFilename, 
 
   let pdfDoc;
   try {
+    const { PDFDocument } = await import('pdf-lib');
     pdfDoc = await PDFDocument.load(buffer);
   } catch {
     throw new AppError('Could not parse PDF structure.', { statusCode: 400, code: 'CORRUPT_PDF_FILE' });

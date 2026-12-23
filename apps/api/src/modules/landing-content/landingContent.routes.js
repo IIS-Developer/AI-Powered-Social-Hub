@@ -36,8 +36,7 @@ export const publicLandingRouter = Router();
 
 publicLandingRouter.get('/landing-content', async (_req, res, next) => {
   try {
-    res.set('Cache-Control', 'no-store, no-cache, must-revalidate');
-    res.set('Pragma', 'no-cache');
+    res.set('Cache-Control', 'public, s-maxage=60, stale-while-revalidate=300');
     const data = await fetchStoredLandingContent();
     return sendSuccess(res, {
       message: 'Landing content retrieved.',
@@ -65,8 +64,7 @@ publicLandingRouter.get('/landing-content', async (_req, res, next) => {
  */
 publicLandingRouter.get('/workspace/:slug', async (req, res, next) => {
   try {
-    res.set('Cache-Control', 'no-store, no-cache, must-revalidate');
-    res.set('Pragma', 'no-cache');
+    res.set('Cache-Control', 'public, s-maxage=60, stale-while-revalidate=300');
     const slug = String(req.params.slug || '').trim().toLowerCase();
     const wsRes = await query(
       `SELECT client_code AS slug, name, status, is_active

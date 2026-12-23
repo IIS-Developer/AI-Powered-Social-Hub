@@ -1,5 +1,4 @@
 import { Router } from 'express';
-import ExcelJS from 'exceljs';
 import multer from 'multer';
 import { z } from 'zod';
 import { MODULE_KEYS, PERMISSIONS } from '@social-hub/shared';
@@ -364,6 +363,7 @@ router.get(
         ),
       ]);
 
+      const { default: ExcelJS } = await import('exceljs');
       const workbook = new ExcelJS.Workbook();
       const sheet = workbook.addWorksheet('Contacts');
       const keys = fieldsRes.rows.map((f) => f.field_key);

@@ -1,5 +1,4 @@
 import { Router } from 'express';
-import ExcelJS from 'exceljs';
 import { z } from 'zod';
 import { MODULE_KEYS, PERMISSIONS } from '@social-hub/shared';
 import { query, withTransaction } from '../../config/db.js';
@@ -316,6 +315,7 @@ router.get(
         [req.tenantId]
       );
 
+      const { default: ExcelJS } = await import('exceljs');
       const workbook = new ExcelJS.Workbook();
       const sheet = workbook.addWorksheet('Contacts');
 
