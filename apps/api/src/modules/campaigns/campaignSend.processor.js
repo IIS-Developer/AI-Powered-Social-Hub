@@ -305,7 +305,7 @@ export async function processCampaignSend({ campId, tenantId, actorType = 'syste
     total,
     status: finalStatus,
     ...(pauseReason ? { failureReason: pauseReason } : {}),
-  });
+  }).catch(() => {});
 
   await recordAuditLog({
     clientId: tenantId,
@@ -315,12 +315,18 @@ export async function processCampaignSend({ campId, tenantId, actorType = 'syste
     entityType: 'campaign',
     entityId: campId,
     metadata: { sentCount, failedCount, ...(pauseReason ? { failureReason: pauseReason } : {}) },
-  });
+  }).catch(() => {});
 
   return { campaignId: campId, sentCount, failedCount, status: finalStatus };
   } catch (fatalErr) {
     const failStatus =
-      PAUSE_ERROR_CODES.has(fatalErr?.code) || fatalErr?.code === 'LIMIT_REACHED' ? 'paused' : 'failed';
+      sentCount > 0 && failedCount === 0
+        ? sentCount >= total
+          ? 'completed'
+          : 'paused'
+        : PAUSE_ERROR_CODES.has(fatalErr?.code) || fatalErr?.code === 'LIMIT_REACHED'
+          ? 'paused'
+          : 'failed';
     const failReason = String(fatalErr?.message || 'Campaign processing failed.').slice(0, 500);
     await query(
       `UPDATE campaign_recipients SET status = 'pending', updated_at = NOW()

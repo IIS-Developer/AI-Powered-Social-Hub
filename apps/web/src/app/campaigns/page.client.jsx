@@ -690,7 +690,7 @@ export default function MessageCampaignsPage() {
                                     Resume
                                   </Button>
                                 )}
-                                {(status === 'completed' || status === 'cancelled') && (
+                                {(status === 'completed' || status === 'failed' || status === 'paused' || status === 'cancelled') && (
                                   <Button
                                     size="small"
                                     icon={<BarChartOutlined />}
