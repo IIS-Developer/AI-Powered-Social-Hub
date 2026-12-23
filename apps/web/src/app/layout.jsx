@@ -2,6 +2,7 @@ import React, { Suspense } from 'react';
 import { AntdRegistry } from '@ant-design/nextjs-registry';
 import { App as AntdApp, ConfigProvider } from 'antd';
 import { AuthProvider } from '../context/AuthContext';
+import { StatusProvider } from '../context/StatusContext';
 import NavProgress from '../components/NavProgress';
 import BootLoader from '../components/BootLoader';
 import GlobalErrorListeners from '../components/GlobalErrorListeners';
@@ -16,8 +17,17 @@ export const metadata = {
 };
 
 export default function RootLayout({ children }) {
+  const apiBase = String(process.env.NEXT_PUBLIC_API_BASE_URL || '').trim();
+  const apiOrigin = /^https?:\/\//i.test(apiBase) ? apiBase.replace(/\/api\/v1\/?$/i, '').replace(/\/+$/, '') : null;
+
   return (
     <html lang="en">
+      {apiOrigin && (
+        <head>
+          <link rel="preconnect" href={apiOrigin} crossOrigin="anonymous" />
+          <link rel="dns-prefetch" href={apiOrigin} />
+        </head>
+      )}
       <body>
         <div id="sh-boot-loader" className="neu-loader-screen" aria-hidden="true">
           <div className="neu-loader-card">
@@ -130,11 +140,13 @@ export default function RootLayout({ children }) {
               <NotificationBridge />
               <GlobalErrorListeners />
               <AuthProvider>
-                <NetworkStatusBar />
-                <Suspense fallback={null}>
-                  <NavProgress />
-                </Suspense>
-                {children}
+                <StatusProvider>
+                  <NetworkStatusBar />
+                  <Suspense fallback={null}>
+                    <NavProgress />
+                  </Suspense>
+                  {children}
+                </StatusProvider>
               </AuthProvider>
             </AntdApp>
           </ConfigProvider>

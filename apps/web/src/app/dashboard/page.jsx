@@ -11,6 +11,7 @@ import {
   MessageOutlined,
   ReloadOutlined,
   SendOutlined,
+  SyncOutlined,
 } from '@ant-design/icons';
 import {
   Alert,
@@ -29,6 +30,7 @@ import {
 } from 'antd';
 import AppShell from '../../components/AppShell';
 import { useAuth } from '../../context/AuthContext';
+import { useStatus } from '../../context/StatusContext';
 import { apiRequest } from '../../services/apiClient';
 import { formatDateTime } from '../../lib/format';
 import { activeStatusColor } from '../../lib/statusColors';
@@ -49,7 +51,7 @@ function formatPdfOverlayStatus(rawStatus) {
 
 export default function DashboardPage() {
   const { user, limits } = useAuth();
-  const [health, setHealth] = useState(null);
+  const { dbStatus, health, refreshHealth } = useStatus();
   const [blueprint, setBlueprint] = useState(null);
   const [sessions, setSessions] = useState([]);
   const [adminDashboard, setAdminDashboard] = useState(null);
@@ -61,18 +63,17 @@ export default function DashboardPage() {
     setLoading(true);
     setApiError(null);
     try {
-      const [hRes, bRes] = await Promise.all([
-        apiRequest('/health'),
+      const [bRes] = await Promise.all([
         apiRequest('/foundation/blueprint'),
+        refreshHealth({ silent: true }),
       ]);
-      setHealth(hRes.data);
       setBlueprint(bRes.data);
     } catch (err) {
       setApiError(resolveErrorInfo(err).message);
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [refreshHealth]);
 
   const loadAuthenticatedPanels = useCallback(async () => {
     if (!user) {
@@ -106,15 +107,6 @@ export default function DashboardPage() {
       }
     }
   }, [user]);
-
-  useEffect(() => {
-    const onRecovered = () => {
-      loadFoundation();
-      loadAuthenticatedPanels();
-    };
-    window.addEventListener('sh:network-recovered', onRecovered);
-    return () => window.removeEventListener('sh:network-recovered', onRecovered);
-  }, [loadFoundation, loadAuthenticatedPanels]);
 
   useEffect(() => {
     let active = true;
@@ -154,7 +146,6 @@ export default function DashboardPage() {
     }
   };
 
-  const pgConnected = health?.postgres?.connected === true || health?.postgres?.status === 'connected';
   const totals = adminDashboard?.totals || {};
 
   return (
@@ -166,11 +157,23 @@ export default function DashboardPage() {
         >
           <Space wrap>
             <Tag
-              color={pgConnected ? 'green' : 'red'}
-              icon={pgConnected ? <CheckCircleOutlined /> : <ExclamationCircleOutlined />}
-              style={{ padding: '4px 12px', fontSize: 12.5 }}
+              color={dbStatus === 'online' ? 'green' : dbStatus === 'offline' ? 'red' : 'default'}
+              icon={
+                dbStatus === 'online' ? (
+                  <CheckCircleOutlined />
+                ) : dbStatus === 'offline' ? (
+                  <ExclamationCircleOutlined />
+                ) : (
+                  <SyncOutlined spin />
+                )
+              }
+              style={{ padding: '4px 12px', fontSize: 12.5, minWidth: 164, textAlign: 'center' }}
             >
-              {pgConnected ? 'Database Connected' : 'Database Offline'}
+              {dbStatus === 'online'
+                ? 'Database Connected'
+                : dbStatus === 'offline'
+                  ? 'Database Offline'
+                  : 'Checking…'}
             </Tag>
           </Space>
         </PageHeader>
@@ -576,7 +579,7 @@ export default function DashboardPage() {
                         children: (
                           <Space direction="vertical" size={12} style={{ width: '100%' }}>
                             <Text>
-                              Database: <strong>{pgConnected ? 'Connected' : 'Disconnected'}</strong> · Tables:{' '}
+                              Database: <strong>{dbStatus === 'online' ? 'Connected' : dbStatus === 'offline' ? 'Disconnected' : 'Checking…'}</strong> · Tables:{' '}
                               <strong>{health?.postgres?.tablesCount ?? health?.postgres?.tablesDetected ?? 0}</strong> · Gujarati/Hindi PDF Overlay:{' '}
                               <strong>{formatPdfOverlayStatus(blueprint?.fontTestReport?.htmlOverlayEngineTest?.status)}</strong>
                             </Text>

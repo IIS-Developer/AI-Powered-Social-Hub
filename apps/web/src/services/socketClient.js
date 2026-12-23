@@ -21,6 +21,10 @@ function notifySocketStatus() {
   }
 }
 
+export function getSocketStatus() {
+  return { everConnected, paused: socketPaused };
+}
+
 export function subscribeSocketStatus(cb) {
   if (typeof cb !== 'function') return () => {};
   statusListeners.add(cb);
