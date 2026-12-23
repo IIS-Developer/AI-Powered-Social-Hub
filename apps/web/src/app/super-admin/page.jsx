@@ -864,14 +864,27 @@ export default function SuperAdminPage() {
 
           {shopSlugPreview && (
             <div className="inset" style={{ marginBottom: 14, padding: '8px 12px', fontSize: 12.5 }}>
-              <div>
-                <Text type="secondary">Subdomain URL: </Text>
-                <Text strong>{`http://${shopSlugPreview}.localhost:3000/login`}</Text>
-              </div>
-              <div>
-                <Text type="secondary">Backup Link: </Text>
-                <Text code>{`/shop/${shopSlugPreview}`}</Text>
-              </div>
+              {typeof window !== 'undefined' && window.location.hostname === 'localhost' ? (
+                <>
+                  <div>
+                    <Text type="secondary">Subdomain URL: </Text>
+                    <Text strong>{`http://${shopSlugPreview}.localhost:3000/login`}</Text>
+                  </div>
+                  <div>
+                    <Text type="secondary">Backup Link: </Text>
+                    <Text code>{`/shop/${shopSlugPreview}`}</Text>
+                  </div>
+                </>
+              ) : (
+                <div>
+                  <Text type="secondary">Shop Portal URL: </Text>
+                  <Text strong>
+                    {typeof window !== 'undefined'
+                      ? `${window.location.origin}/shop/${shopSlugPreview}`
+                      : `/shop/${shopSlugPreview}`}
+                  </Text>
+                </div>
+              )}
             </div>
           )}
 

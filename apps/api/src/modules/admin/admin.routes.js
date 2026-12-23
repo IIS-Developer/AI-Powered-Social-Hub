@@ -531,15 +531,28 @@ router.post('/clients', async (req, res, next) => {
     });
 
     const baseDomain = String(process.env.APP_BASE_DOMAIN || '').trim();
+    const reqOrigin = String(req.get('origin') || '').trim().replace(/\/+$/, '');
+    const primaryCorsOrigin = String(process.env.CORS_ORIGIN || '').split(',')[0].trim().replace(/\/+$/, '');
+    const fallbackOrigin = /^https?:\/\//i.test(reqOrigin)
+      ? reqOrigin
+      : /^https?:\/\//i.test(primaryCorsOrigin)
+        ? primaryCorsOrigin
+        : 'http://localhost:3000';
+    const isLocalOrigin = /localhost|127\.0\.0\.1/i.test(fallbackOrigin);
     const shopUrls = baseDomain
       ? {
           subdomainUrl: `https://${created.client_code}.${baseDomain}/login`,
           pathUrl: `https://${baseDomain}/shop/${created.client_code}`,
         }
-      : {
-          subdomainUrl: `http://${created.client_code}.localhost:3000/login`,
-          pathUrl: `http://localhost:3000/shop/${created.client_code}`,
-        };
+      : isLocalOrigin
+        ? {
+            subdomainUrl: `http://${created.client_code}.localhost:3000/login`,
+            pathUrl: `${fallbackOrigin}/shop/${created.client_code}`,
+          }
+        : {
+            subdomainUrl: `${fallbackOrigin}/shop/${created.client_code}`,
+            pathUrl: `${fallbackOrigin}/shop/${created.client_code}`,
+          };
 
     await recordAuditLog({
       clientId: Number(created.id),
