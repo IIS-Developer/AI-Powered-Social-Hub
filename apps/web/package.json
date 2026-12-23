@@ -23,7 +23,7 @@
     "socket.io-client": "^4.8.4"
   },
   "devDependencies": {
-    "eslint": "9.39.5",
+    "eslint": "^10.17.0",
     "eslint-config-next": "16.5.3"
   }
 }
