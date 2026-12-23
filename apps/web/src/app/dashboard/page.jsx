@@ -31,7 +31,7 @@ import {
 import AppShell from '../../components/AppShell';
 import { useAuth } from '../../context/AuthContext';
 import { useStatus } from '../../context/StatusContext';
-import { apiRequest } from '../../services/apiClient';
+import { apiRequest, getAccessToken } from '../../services/apiClient';
 import { formatDateTime } from '../../lib/format';
 import { activeStatusColor } from '../../lib/statusColors';
 import { resolveErrorInfo } from '../../lib/errorMessages';
@@ -50,7 +50,7 @@ function formatPdfOverlayStatus(rawStatus) {
 }
 
 export default function DashboardPage() {
-  const { user, limits } = useAuth();
+  const { user, limits, authReady } = useAuth();
   const { dbStatus, health, refreshHealth } = useStatus();
   const [blueprint, setBlueprint] = useState(null);
   const [sessions, setSessions] = useState([]);
@@ -76,7 +76,7 @@ export default function DashboardPage() {
   }, [refreshHealth]);
 
   const loadAuthenticatedPanels = useCallback(async () => {
-    if (!user) {
+    if (!authReady || !user || !getAccessToken()) {
       setSessions([]);
       setAdminDashboard(null);
       return;
@@ -106,7 +106,7 @@ export default function DashboardPage() {
         setClientOverview(null);
       }
     }
-  }, [user]);
+  }, [authReady, user]);
 
   useEffect(() => {
     let active = true;

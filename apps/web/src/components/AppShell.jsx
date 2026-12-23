@@ -28,7 +28,7 @@ import {
 } from '@ant-design/icons';
 import { Avatar, Badge, Button, Input, Layout, List, Modal, Menu, Select, Space, Tag, Typography } from 'antd';
 import { useAuth } from '../context/AuthContext';
-import { apiRequest, SWAGGER_URL } from '../services/apiClient';
+import { apiRequest, getAccessToken, SWAGGER_URL } from '../services/apiClient';
 import { canAccessNavItem, canAccessRoute, hasModule, NAV_ITEMS, ROUTE_ACCESS } from '../lib/permissions';
 import { getCurrentShopSlug, useRootPlatformUrl } from '../lib/domain';
 import SocketStatusChip from './SocketStatusChip';
@@ -38,6 +38,7 @@ const { Header, Sider, Content } = Layout;
 const { Text, Title } = Typography;
 
 const PUBLIC_ROUTES = new Set(['/', '/login', '/admin/login']);
+const unseenCheckedScopes = new Set();
 
 const NAV_ICONS = {
   '/dashboard': <DashboardOutlined style={{ color: '#7B68EE' }} />,
@@ -124,7 +125,11 @@ export default function AppShell({ children }) {
   }, [authReady, isProtectedRoute, isSuperAdminOnlyRoute, pathname, user, router]);
 
   useEffect(() => {
-    if (!user) return;
+    if (!authReady || !user || !getAccessToken()) return;
+    if (user.role === 'super_admin') return;
+    const scopeKey = `${user.role}:${user.id}`;
+    if (unseenCheckedScopes.has(scopeKey)) return;
+    unseenCheckedScopes.add(scopeKey);
     apiRequest('/releases/unseen', { auth: true })
       .then((res) => {
         const unseen = res.data || [];
@@ -134,8 +139,10 @@ export default function AppShell({ children }) {
           setWhatsNewOpen(true);
         }
       })
-      .catch(() => {});
-  }, [user]);
+      .catch(() => {
+        unseenCheckedScopes.delete(scopeKey);
+      });
+  }, [authReady, user]);
 
   const openReleaseHistory = async () => {
     setWhatsNewOpen(true);

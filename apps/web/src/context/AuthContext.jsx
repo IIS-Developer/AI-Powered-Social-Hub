@@ -1,7 +1,7 @@
 'use client';
 
 import '@ant-design/v5-patch-for-react-19';
-import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import {
   apiRequest,
   clearTokens,
@@ -292,10 +292,14 @@ export function AuthProvider({ children }) {
       } catch {
         // ignore storage parse error
       }
-      // If the access token disappeared from memory, force a restore so we
-      // detect a cross-tab logout that happened while this tab was hidden.
+      // If the access token disappeared from memory or is nearing 15m expiry,
+      // proactively refresh using the existing single-flight refresh helper.
       if (!getAccessToken()) {
         restoreSession();
+      } else if (Date.now() - sessionEstablishedAtRef.current >= 12 * 60 * 1000) {
+        refreshSessionTokens().then((ok) => {
+          if (ok) sessionEstablishedAtRef.current = Date.now();
+        });
       }
     };
 
@@ -417,29 +421,46 @@ export function AuthProvider({ children }) {
     return meRes.data;
   }, [refreshClientsForSuperAdmin]);
 
-  return (
-    <AuthContext.Provider
-      value={{
-        user,
-        limits,
-        clientsList,
-        activeClientId,
-        selectClientContext,
-        refreshClientsForSuperAdmin,
-        loading,
-        authReady,
-        login,
-        logout,
-        refreshProfile,
-        restoreSession,
-        conflictWarning,
-        clearConflictWarning: () => setConflictWarning(null),
-        clearLocalSession,
-      }}
-    >
-      {children}
-    </AuthContext.Provider>
+  const clearConflictWarning = useCallback(() => setConflictWarning(null), []);
+
+  const contextValue = useMemo(
+    () => ({
+      user,
+      limits,
+      clientsList,
+      activeClientId,
+      selectClientContext,
+      refreshClientsForSuperAdmin,
+      loading,
+      authReady,
+      login,
+      logout,
+      refreshProfile,
+      restoreSession,
+      conflictWarning,
+      clearConflictWarning,
+      clearLocalSession,
+    }),
+    [
+      user,
+      limits,
+      clientsList,
+      activeClientId,
+      selectClientContext,
+      refreshClientsForSuperAdmin,
+      loading,
+      authReady,
+      login,
+      logout,
+      refreshProfile,
+      restoreSession,
+      conflictWarning,
+      clearConflictWarning,
+      clearLocalSession,
+    ]
   );
+
+  return <AuthContext.Provider value={contextValue}>{children}</AuthContext.Provider>;
 }
 
 export function useAuth() {
