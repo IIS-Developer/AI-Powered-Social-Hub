@@ -156,6 +156,10 @@ export async function startWhatsappRedisRpcListener() {
           else if (action === 'getRuntimeStatus') data = whatsappProvider.getRuntimeStatus(payload.accountId);
           else if (action === 'sendText') data = await whatsappProvider.sendText(payload);
           else if (action === 'sendDocument') data = await whatsappProvider.sendDocument(payload);
+          else if (action === 'sendMedia') data = await whatsappProvider.sendMedia({
+            ...payload,
+            mediaBuffer: payload.mediaBase64 ? Buffer.from(payload.mediaBase64, 'base64') : null,
+          });
           else if (action === 'checkNumbersOnWhatsapp') data = await whatsappProvider.checkNumbersOnWhatsapp(payload);
           response = { reqId, ok: true, data };
         } catch (err) {
@@ -1338,5 +1342,89 @@ export const whatsappProvider = {
       }
     }
     return { ok: true, results, reason: null };
+  },
+
+  async sendMedia({ account, toMobile, mediaType, mediaBuffer, mediaMime, caption = '' }) {
+    if (isRemoteWorkerSocketMode()) {
+      const rpcRes = await callWorkerRpc(
+        'sendMedia',
+        {
+          account,
+          toMobile,
+          mediaType,
+          mediaBase64: mediaBuffer ? Buffer.from(mediaBuffer).toString('base64') : null,
+          mediaMime,
+          caption,
+        },
+        35_000
+      );
+      if (rpcRes && !rpcRes.ok) {
+        return {
+          ok: false,
+          status: 'failed',
+          errorCode: rpcRes.errorCode || WHATSAPP_ERROR_CODES.SEND_FAILED,
+          error: rpcRes.error || 'Failed to send media on WhatsApp.',
+        };
+      }
+      return rpcRes;
+    }
+
+    const runtime = account?.id ? activeSockets.get(Number(account.id)) : null;
+    if (runtime?.sock && runtime.status === 'connected') {
+      const target = await verifyRecipientOnWhatsapp(runtime.sock, toMobile, inferSenderCountryCode(account));
+      if (!target.ok) {
+        return {
+          ok: false,
+          status: 'failed',
+          errorCode: target.errorCode || WHATSAPP_ERROR_CODES.SEND_FAILED,
+          error: target.error,
+        };
+      }
+      try {
+        const bytes = Buffer.from(mediaBuffer);
+        if (mediaType === 'image') {
+          const sent = await runtime.sock.sendMessage(target.jid, {
+            image: bytes,
+            mimetype: mediaMime || 'image/jpeg',
+            caption: caption || undefined,
+          });
+          return { ok: Boolean(sent?.key?.id), status: 'sent', providerMessageId: sent?.key?.id || null, toMobile };
+        }
+        if (mediaType === 'video') {
+          const sent = await runtime.sock.sendMessage(target.jid, {
+            video: bytes,
+            mimetype: mediaMime || 'video/mp4',
+            caption: caption || undefined,
+          });
+          return { ok: Boolean(sent?.key?.id), status: 'sent', providerMessageId: sent?.key?.id || null, toMobile };
+        }
+        if (mediaType === 'audio') {
+          const sent = await runtime.sock.sendMessage(target.jid, {
+            audio: bytes,
+            mimetype: mediaMime || 'audio/mpeg',
+            ptt: false,
+          });
+          if (caption && String(caption).trim()) {
+            await runtime.sock.sendMessage(target.jid, { text: String(caption).trim() }).catch(() => {});
+          }
+          return { ok: Boolean(sent?.key?.id), status: 'sent', providerMessageId: sent?.key?.id || null, toMobile };
+        }
+        return { ok: false, status: 'failed', errorCode: WHATSAPP_ERROR_CODES.SEND_FAILED, error: 'Unsupported media type.' };
+      } catch (err) {
+        const mapped = mapBaileysSendError(err);
+        return { ok: false, status: 'failed', errorCode: mapped.errorCode, error: mapped.error };
+      }
+    }
+
+    if (process.env.NODE_ENV !== 'production' && account?.id && (await isTestSessionMode(account.id))) {
+      return { ok: true, status: 'sent', providerMessageId: `testmedia_${crypto.randomUUID()}`, toMobile, mode: 'test_adapter' };
+    }
+
+    return {
+      ok: false,
+      status: 'failed',
+      errorCode: WHATSAPP_ERROR_CODES.NOT_CONNECTED,
+      error: 'WhatsApp session is offline. Click Reconnect to scan QR or pair.',
+    };
   },
 };

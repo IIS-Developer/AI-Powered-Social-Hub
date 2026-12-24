@@ -1,4 +1,6 @@
+import crypto from 'node:crypto';
 import { Router } from 'express';
+import multer from 'multer';
 import { z } from 'zod';
 import { MODULE_KEYS, PERMISSIONS } from '@social-hub/shared';
 import { query, withTransaction } from '../../config/db.js';
@@ -16,11 +18,63 @@ import {
 } from '../whatsapp/senderScope.js';
 import { sendSuccess } from '../../utils/apiResponse.js';
 import { parseListQuery, buildOrderBy, paginatedData, wantsPagination } from '../../utils/pagination.js';
-import { enqueueJob, QUEUE_NAMES } from '../../queues/queueFactory.js';
+import { enqueueJob, QUEUE_NAMES, removeDelayedJob } from '../../queues/queueFactory.js';
+import { deleteMediaAsset, isCloudinaryEnabled, isTrustedCloudinaryUrl, uploadMediaBuffer } from '../../config/cloudinary.js';
 import { idempotency } from '../../middlewares/idempotency.middleware.js';
 import { processCampaignSend, validateCampaignBeforeEnqueue } from './campaignSend.processor.js';
 
 const router = Router();
+const uploadMedia = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 16 * 1024 * 1024 },
+});
+
+const MEDIA_MIMES = {
+  image: { mimes: new Set(['image/jpeg', 'image/png', 'image/webp']), maxBytes: 5 * 1024 * 1024, resourceType: 'image' },
+  video: { mimes: new Set(['video/mp4', 'video/webm', 'video/quicktime']), maxBytes: 16 * 1024 * 1024, resourceType: 'video' },
+  audio: { mimes: new Set(['audio/mpeg', 'audio/mp4', 'audio/ogg', 'audio/wav', 'audio/x-m4a']), maxBytes: 16 * 1024 * 1024, resourceType: 'video' },
+};
+
+function parseScheduledAt(raw) {
+  if (raw === undefined || raw === null || raw === '') return null;
+  const d = new Date(raw);
+  if (Number.isNaN(d.getTime()) || d.getTime() < Date.now() + 30_000) {
+    throw new AppError('Scheduled time must be in the future.', {
+      statusCode: 400,
+      code: 'VALIDATION_ERROR',
+      field: 'scheduledAt',
+    });
+  }
+  return d;
+}
+
+function validateMediaFields(payload) {
+  const mediaType = payload.mediaType || 'none';
+  if (mediaType === 'none') {
+    return { mediaType: 'none', mediaUrl: null, mediaMime: null, mediaFilename: null, mediaDurationSec: null };
+  }
+  if (!payload.mediaUrl || !isTrustedCloudinaryUrl(payload.mediaUrl)) {
+    throw new AppError('Media URL must be a trusted Cloudinary HTTPS URL.', {
+      statusCode: 400,
+      code: 'VALIDATION_ERROR',
+      field: 'mediaUrl',
+    });
+  }
+  if ((mediaType === 'video' || mediaType === 'audio') && Number(payload.mediaDurationSec || 0) > 30.5) {
+    throw new AppError('Audio and video must be 30 seconds or shorter.', {
+      statusCode: 400,
+      code: 'VALIDATION_ERROR',
+      field: 'media',
+    });
+  }
+  return {
+    mediaType,
+    mediaUrl: payload.mediaUrl,
+    mediaMime: payload.mediaMime || null,
+    mediaFilename: payload.mediaFilename || null,
+    mediaDurationSec: payload.mediaDurationSec ?? null,
+  };
+}
 
 // Super Admin may send via platform-owned connectors (client_id IS NULL)
 // in addition to the active tenant's own accounts — see senderScope.js.
@@ -41,6 +95,12 @@ const createCampaignSchema = z.object({
   messageTemplateId: z.number().int().positive(),
   contactGroupId: z.number().int().positive().nullable().optional(),
   contactIds: z.array(z.number().int().positive()).optional(),
+  scheduledAt: z.string().trim().nullable().optional(),
+  mediaType: z.enum(['none', 'image', 'video', 'audio']).optional().default('none'),
+  mediaUrl: z.string().trim().max(1000).nullable().optional(),
+  mediaMime: z.string().trim().max(80).nullable().optional(),
+  mediaFilename: z.string().trim().max(255).nullable().optional(),
+  mediaDurationSec: z.number().nonnegative().nullable().optional(),
 });
 
 const createFromExcelSchema = z.object({
@@ -48,8 +108,15 @@ const createFromExcelSchema = z.object({
   whatsappAccountId: z.number().int().positive(),
   messageTemplateId: z.number().int().positive().nullable().optional(),
   messageText: z.string().trim().min(1).max(4000).optional(),
+  messageColumn: z.string().trim().max(120).nullable().optional(),
   rows: z.array(z.record(z.any())).min(1).max(5000),
   sendNow: z.boolean().default(true),
+  scheduledAt: z.string().trim().nullable().optional(),
+  mediaType: z.enum(['none', 'image', 'video', 'audio']).optional().default('none'),
+  mediaUrl: z.string().trim().max(1000).nullable().optional(),
+  mediaMime: z.string().trim().max(80).nullable().optional(),
+  mediaFilename: z.string().trim().max(255).nullable().optional(),
+  mediaDurationSec: z.number().nonnegative().nullable().optional(),
 });
 
 export function renderTemplateBody(templateBody, contact = {}) {
@@ -262,6 +329,7 @@ router.post(
   async (req, res, next) => {
     try {
       const payload = createCampaignSchema.parse(req.body);
+      const media = validateMediaFields(payload);
       const created = await withTransaction(async (tx) => {
         const [accRes, tplRes] = await Promise.all([
           tx.query(`SELECT id FROM whatsapp_accounts WHERE ${WHATSAPP_SENDER_SCOPE_SQL}`, [payload.whatsappAccountId, req.tenantId, canUsePlatformWhatsapp(req.auth?.role)]),
@@ -305,9 +373,22 @@ router.post(
           });
         }
         const campIns = await tx.query(
-          `INSERT INTO campaigns (client_id, whatsapp_account_id, message_template_id, contact_group_id, name, status, total_recipients, created_by)
-           VALUES ($1, $2, $3, $4, $5, 'pending', $6, $7) RETURNING *`,
-          [req.tenantId, payload.whatsappAccountId, payload.messageTemplateId, payload.contactGroupId || null, payload.name, eligible.length, req.auth.userId]
+          `INSERT INTO campaigns (client_id, whatsapp_account_id, message_template_id, contact_group_id, name, status, total_recipients, media_type, media_url, media_mime, media_filename, media_duration_sec, created_by)
+           VALUES ($1, $2, $3, $4, $5, 'pending', $6, $7, $8, $9, $10, $11, $12) RETURNING *`,
+          [
+            req.tenantId,
+            payload.whatsappAccountId,
+            payload.messageTemplateId,
+            payload.contactGroupId || null,
+            payload.name,
+            eligible.length,
+            media.mediaType,
+            media.mediaUrl,
+            media.mediaMime,
+            media.mediaFilename,
+            media.mediaDurationSec,
+            req.auth.userId,
+          ]
         );
         const campaign = campIns.rows[0];
 
@@ -350,8 +431,10 @@ router.post(
   async (req, res, next) => {
     try {
       const payload = createFromExcelSchema.parse(req.body);
-      if (!payload.messageTemplateId && !payload.messageText) {
-        throw new AppError('Please provide a message template or message text.', {
+      const media = validateMediaFields(payload);
+      const scheduledDate = parseScheduledAt(payload.scheduledAt);
+      if (!payload.messageTemplateId && !payload.messageText && !payload.messageColumn) {
+        throw new AppError('Please provide a message template, message text, or Excel message column.', {
           statusCode: 400,
           code: 'MESSAGE_REQUIRED',
         });
@@ -390,6 +473,8 @@ router.post(
           throw new AppError('Message template not found.', { statusCode: 404, code: 'TEMPLATE_NOT_FOUND' });
         }
         templateBody = payload.messageText || tplRes.rows[0].body;
+      } else if (payload.messageColumn) {
+        templateBody = '';
       } else {
         const placeholders = Array.from(
           new Set((templateBody.match(/\{([a-zA-Z0-9_ ]+)\}/g) || []).map((m) => m.slice(1, -1).trim()))
@@ -490,7 +575,15 @@ router.post(
           if (seenContactIds.has(contactId)) continue;
           seenContactIds.add(contactId);
 
-          const rendered = renderTemplateBody(templateBody, {
+          const rawMsgSource = payload.messageColumn ? String(row[payload.messageColumn] ?? '').trim() : templateBody;
+          if (payload.messageColumn && !rawMsgSource) {
+            throw new AppError(`Row ${row._rowNumber || ''} is missing a message in column "${payload.messageColumn}".`, {
+              statusCode: 400,
+              code: 'VALIDATION_ERROR',
+              field: 'messageColumn',
+            });
+          }
+          const rendered = renderTemplateBody(rawMsgSource, {
             full_name: fullName,
             mobile_number: contactRow.mobile_number || digits,
             custom_data: row,
@@ -518,10 +611,22 @@ router.post(
         }
 
         const campIns = await tx.query(
-          `INSERT INTO campaigns (client_id, whatsapp_account_id, message_template_id, contact_group_id, name, status, total_recipients, created_by)
-           VALUES ($1, $2, $3, NULL, $4, 'pending', $5, $6)
+          `INSERT INTO campaigns (client_id, whatsapp_account_id, message_template_id, contact_group_id, name, status, total_recipients, media_type, media_url, media_mime, media_filename, media_duration_sec, created_by)
+           VALUES ($1, $2, $3, NULL, $4, 'pending', $5, $6, $7, $8, $9, $10, $11)
            RETURNING *`,
-          [req.tenantId, payload.whatsappAccountId, templateId, payload.name, preparedRecipients.length, req.auth.userId]
+          [
+            req.tenantId,
+            payload.whatsappAccountId,
+            templateId,
+            payload.name,
+            preparedRecipients.length,
+            media.mediaType,
+            media.mediaUrl,
+            media.mediaMime,
+            media.mediaFilename,
+            media.mediaDurationSec,
+            req.auth.userId,
+          ]
         );
         const campaign = campIns.rows[0];
 
@@ -548,13 +653,11 @@ router.post(
         req,
       });
 
-      if (payload.sendNow) {
+      if (payload.sendNow || scheduledDate) {
         const campId = Number(created.id);
         const { pendingCount } = await validateCampaignBeforeEnqueue({ campId, tenantId: req.tenantId });
-        await query(
-          `UPDATE campaigns SET status = 'processing', started_at = COALESCE(started_at, NOW()), updated_at = NOW() WHERE id = $1 AND client_id = $2`,
-          [campId, req.tenantId]
-        );
+        const delayMs = scheduledDate ? Math.max(0, scheduledDate.getTime() - Date.now()) : 0;
+        const nextStatus = scheduledDate ? 'scheduled' : 'processing';
         const jobPayload = {
           campId,
           tenantId: req.tenantId,
@@ -565,10 +668,21 @@ router.post(
         try {
           queueInfo = await enqueueJob({
             queueName: QUEUE_NAMES.CAMPAIGN_SEND,
-            jobName: `campaign-${campId}`,
+            jobName: scheduledDate ? `campaign-sched-${campId}` : `campaign-${campId}`,
             payload: jobPayload,
             fallbackRunner: processCampaignSend,
+            jobOpts: scheduledDate ? { delay: delayMs, jobId: `camp-sched-${campId}-${Date.now()}` } : {},
           });
+          await query(
+            `UPDATE campaigns
+             SET status = $3,
+                 scheduled_at = $4,
+                 bullmq_job_id = $5,
+                 started_at = CASE WHEN $3 = 'processing' THEN COALESCE(started_at, NOW()) ELSE started_at END,
+                 updated_at = NOW()
+             WHERE id = $1 AND client_id = $2`,
+            [campId, req.tenantId, nextStatus, scheduledDate ? scheduledDate.toISOString() : null, queueInfo.bullJobId || null]
+          );
         } catch (enqueueErr) {
           await query(
             `UPDATE campaigns SET status = 'paused', failure_reason = $3, updated_at = NOW() WHERE id = $1 AND client_id = $2`,
@@ -578,8 +692,10 @@ router.post(
         }
         return sendSuccess(res, {
           statusCode: 202,
-          message: `Excel campaign queued for background sending (${pendingCount} recipients).`,
-          data: { ...created, ...queueInfo, campaignId: campId, status: 'processing', pendingCount },
+          message: scheduledDate
+            ? `Excel campaign scheduled for ${scheduledDate.toISOString()} (${pendingCount} recipients).`
+            : `Excel campaign queued for background sending (${pendingCount} recipients).`,
+          data: { ...created, ...queueInfo, campaignId: campId, status: nextStatus, scheduledAt: scheduledDate?.toISOString() || null, pendingCount },
         });
       }
 
@@ -651,11 +767,10 @@ router.post(
   async (req, res, next) => {
     try {
       const campId = Number(req.params.id);
+      const scheduledDate = parseScheduledAt(req.body?.scheduledAt);
       const { pendingCount } = await validateCampaignBeforeEnqueue({ campId, tenantId: req.tenantId });
-      await query(
-        `UPDATE campaigns SET status = 'processing', started_at = COALESCE(started_at, NOW()), updated_at = NOW() WHERE id = $1 AND client_id = $2`,
-        [campId, req.tenantId]
-      );
+      const delayMs = scheduledDate ? Math.max(0, scheduledDate.getTime() - Date.now()) : 0;
+      const nextStatus = scheduledDate ? 'scheduled' : 'processing';
       const jobPayload = {
         campId,
         tenantId: req.tenantId,
@@ -666,10 +781,21 @@ router.post(
       try {
         queueInfo = await enqueueJob({
           queueName: QUEUE_NAMES.CAMPAIGN_SEND,
-          jobName: `campaign-${campId}`,
+          jobName: scheduledDate ? `campaign-sched-${campId}` : `campaign-${campId}`,
           payload: jobPayload,
           fallbackRunner: processCampaignSend,
+          jobOpts: scheduledDate ? { delay: delayMs, jobId: `camp-sched-${campId}-${Date.now()}` } : {},
         });
+        await query(
+          `UPDATE campaigns
+           SET status = $3,
+               scheduled_at = $4,
+               bullmq_job_id = $5,
+               started_at = CASE WHEN $3 = 'processing' THEN COALESCE(started_at, NOW()) ELSE started_at END,
+               updated_at = NOW()
+           WHERE id = $1 AND client_id = $2`,
+          [campId, req.tenantId, nextStatus, scheduledDate ? scheduledDate.toISOString() : null, queueInfo.bullJobId || null]
+        );
       } catch (enqueueErr) {
         await query(
           `UPDATE campaigns SET status = 'paused', failure_reason = $3, updated_at = NOW() WHERE id = $1 AND client_id = $2`,
@@ -679,8 +805,10 @@ router.post(
       }
       return sendSuccess(res, {
         statusCode: 202,
-        message: `Campaign queued for background sending (${pendingCount} recipients).`,
-        data: { ...queueInfo, campaignId: campId, status: 'processing', pendingCount },
+        message: scheduledDate
+          ? `Campaign scheduled for ${scheduledDate.toISOString()} (${pendingCount} recipients).`
+          : `Campaign queued for background sending (${pendingCount} recipients).`,
+        data: { ...queueInfo, campaignId: campId, status: nextStatus, scheduledAt: scheduledDate?.toISOString() || null, pendingCount },
       });
     } catch (err) {
       return next(err);
@@ -802,7 +930,11 @@ router.post('/:id/retry', authenticate, requireTenant, requireModule(MODULE_KEYS
 router.post('/:id/cancel', authenticate, requireTenant, requireModule(MODULE_KEYS.CAMPAIGNS), requirePermission(PERMISSIONS.CAMPAIGNS_EDIT), async (req, res, next) => {
   try {
     const campId = Number(req.params.id);
-    await query(`UPDATE campaigns SET status = 'cancelled', updated_at = NOW() WHERE id = $1 AND client_id = $2`, [campId, req.tenantId]);
+    const curRes = await query(`SELECT bullmq_job_id FROM campaigns WHERE id = $1 AND client_id = $2`, [campId, req.tenantId]);
+    if (curRes.rows[0]?.bullmq_job_id) {
+      await removeDelayedJob(QUEUE_NAMES.CAMPAIGN_SEND, curRes.rows[0].bullmq_job_id);
+    }
+    await query(`UPDATE campaigns SET status = 'cancelled', bullmq_job_id = NULL, updated_at = NOW() WHERE id = $1 AND client_id = $2`, [campId, req.tenantId]);
     await query(`UPDATE campaign_recipients SET status = 'cancelled', updated_at = NOW() WHERE campaign_id = $1 AND client_id = $2 AND status = 'pending'`, [campId, req.tenantId]);
     await recordAuditLog({
       clientId: req.tenantId,
@@ -818,6 +950,121 @@ router.post('/:id/cancel', authenticate, requireTenant, requireModule(MODULE_KEY
     return next(err);
   }
 });
+
+router.patch('/:id/schedule', authenticate, requireTenant, requireModule(MODULE_KEYS.CAMPAIGNS), requirePermission(PERMISSIONS.CAMPAIGNS_SEND), async (req, res, next) => {
+  try {
+    const campId = Number(req.params.id);
+    const scheduledDate = parseScheduledAt(req.body?.scheduledAt);
+    if (!scheduledDate) {
+      throw new AppError('Please provide a valid future scheduledAt time.', {
+        statusCode: 400,
+        code: 'VALIDATION_ERROR',
+        field: 'scheduledAt',
+      });
+    }
+    const curRes = await query(`SELECT id, status, bullmq_job_id FROM campaigns WHERE id = $1 AND client_id = $2`, [campId, req.tenantId]);
+    if (curRes.rowCount === 0) {
+      throw new AppError('Campaign not found.', { statusCode: 404, code: 'CAMPAIGN_NOT_FOUND' });
+    }
+    if (curRes.rows[0].bullmq_job_id) {
+      await removeDelayedJob(QUEUE_NAMES.CAMPAIGN_SEND, curRes.rows[0].bullmq_job_id);
+    }
+    const delayMs = Math.max(0, scheduledDate.getTime() - Date.now());
+    const queueInfo = await enqueueJob({
+      queueName: QUEUE_NAMES.CAMPAIGN_SEND,
+      jobName: `campaign-sched-${campId}`,
+      payload: { campId, tenantId: req.tenantId, actorType: req.auth.actorType, actorId: req.auth.userId },
+      fallbackRunner: processCampaignSend,
+      jobOpts: { delay: delayMs, jobId: `camp-sched-${campId}-${Date.now()}` },
+    });
+    await query(
+      `UPDATE campaigns SET status = 'scheduled', scheduled_at = $3, bullmq_job_id = $4, updated_at = NOW() WHERE id = $1 AND client_id = $2`,
+      [campId, req.tenantId, scheduledDate.toISOString(), queueInfo.bullJobId || null]
+    );
+    return sendSuccess(res, {
+      message: 'Campaign rescheduled.',
+      data: { campaignId: campId, status: 'scheduled', scheduledAt: scheduledDate.toISOString(), bullJobId: queueInfo.bullJobId || null },
+    });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+router.post(
+  '/media',
+  authenticate,
+  requireTenant,
+  requireModule(MODULE_KEYS.CAMPAIGNS),
+  requirePermission(PERMISSIONS.CAMPAIGNS_ADD),
+  uploadMedia.single('media'),
+  async (req, res, next) => {
+    try {
+      if (!req.file) {
+        throw new AppError('Please attach an image, video, or audio file.', {
+          statusCode: 400,
+          code: 'FILE_REQUIRED',
+          field: 'media',
+        });
+      }
+      const mime = String(req.file.mimetype || '').toLowerCase();
+      let mediaType = null;
+      for (const [type, cfg] of Object.entries(MEDIA_MIMES)) {
+        if (cfg.mimes.has(mime)) {
+          mediaType = type;
+          break;
+        }
+      }
+      if (!mediaType) {
+        throw new AppError('Unsupported media type. Allowed: JPEG/PNG/WebP images, MP4/WebM/MOV video, MP3/M4A/OGG/WAV audio.', {
+          statusCode: 400,
+          code: 'VALIDATION_ERROR',
+          field: 'media',
+        });
+      }
+      const cfg = MEDIA_MIMES[mediaType];
+      if (req.file.size > cfg.maxBytes) {
+        throw new AppError(`File too large. Max allowed size for ${mediaType} is ${Math.round(cfg.maxBytes / (1024 * 1024))} MB.`, {
+          statusCode: 400,
+          code: 'VALIDATION_ERROR',
+          field: 'media',
+        });
+      }
+      if (!isCloudinaryEnabled()) {
+        throw new AppError('Cloudinary media storage is not configured on the API server.', {
+          statusCode: 503,
+          code: 'MEDIA_STORAGE_UNAVAILABLE',
+        });
+      }
+      const uploaded = await uploadMediaBuffer({
+        buffer: req.file.buffer,
+        folder: 'social-hub/campaigns',
+        publicId: `camp-${req.tenantId}-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`,
+        resourceType: cfg.resourceType,
+      });
+      if ((mediaType === 'video' || mediaType === 'audio') && uploaded.duration !== null && Number(uploaded.duration) > 30.5) {
+        await deleteMediaAsset(uploaded.publicId, cfg.resourceType);
+        throw new AppError('Audio and video must be 30 seconds or shorter.', {
+          statusCode: 400,
+          code: 'VALIDATION_ERROR',
+          field: 'media',
+        });
+      }
+      return sendSuccess(res, {
+        statusCode: 201,
+        message: 'Media uploaded.',
+        data: {
+          mediaType,
+          mediaUrl: uploaded.secureUrl,
+          mediaMime: mime,
+          mediaFilename: req.file.originalname || `media.${mediaType}`,
+          mediaDurationSec: uploaded.duration !== null ? Number(uploaded.duration) : null,
+        },
+      });
+    } catch (err) {
+      return next(err);
+    }
+  }
+);
 
 router.get('/:id/report', authenticate, requireTenant, requireModule(MODULE_KEYS.CAMPAIGNS), requirePermission(PERMISSIONS.CAMPAIGNS_VIEW), async (req, res, next) => {
   try {

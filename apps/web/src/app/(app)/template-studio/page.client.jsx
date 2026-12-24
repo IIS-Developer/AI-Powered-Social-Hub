@@ -35,12 +35,14 @@ import {
   Button,
   Card,
   Col,
+  DatePicker,
   Divider,
   Form,
   Input,
   InputNumber,
   Modal,
   Popconfirm,
+  Radio,
   Row,
   Segmented,
   Select,
@@ -285,6 +287,8 @@ export default function TemplateStudioPage() {
   const [whatsappAccounts, setWhatsappAccounts] = useState([]);
   const [selectedSenderId, setSelectedSenderId] = useState(null);
   const [sendingJob, setSendingJob] = useState(false);
+  const [pdfScheduleMode, setPdfScheduleMode] = useState('now');
+  const [pdfScheduledAt, setPdfScheduledAt] = useState(null);
   const [qrConnectOpen, setQrConnectOpen] = useState(false);
 
   const [editTplOpen, setEditTplOpen] = useState(false);
@@ -1026,6 +1030,10 @@ export default function TemplateStudioPage() {
       setQrConnectOpen(true);
       return;
     }
+    if (pdfScheduleMode === 'later' && (!pdfScheduledAt || pdfScheduledAt.valueOf() < Date.now() + 30_000)) {
+      notifyWarning('Invalid schedule time', 'Please pick a future date and time at least 1 minute ahead.');
+      return;
+    }
     if (studioLockRef.current) return;
     studioLockRef.current = true;
     setSendingJob(true);
@@ -1041,6 +1049,7 @@ export default function TemplateStudioPage() {
           jobId: Number(bulkResult.jobId),
           whatsappAccountId: Number(selectedSenderId),
           ...(selectedDocIds.length > 0 ? { documentIds: selectedDocIds } : {}),
+          ...(pdfScheduleMode === 'later' && pdfScheduledAt ? { scheduledAt: pdfScheduledAt.toISOString() } : {}),
         },
       });
       deliverIdemKeyRef.current = null;
@@ -2745,6 +2754,19 @@ export default function TemplateStudioPage() {
                   onChange={(v) => setSelectedSenderId(v)}
                   options={whatsappSenderOptions(whatsappAccounts)}
                 />
+                <Radio.Group size="small" value={pdfScheduleMode} onChange={(e) => setPdfScheduleMode(e.target.value)}>
+                  <Radio.Button value="now">Now</Radio.Button>
+                  <Radio.Button value="later">Schedule</Radio.Button>
+                </Radio.Group>
+                {pdfScheduleMode === 'later' && (
+                  <DatePicker
+                    showTime
+                    value={pdfScheduledAt}
+                    onChange={setPdfScheduledAt}
+                    disabledDate={(cur) => cur && cur.valueOf() < Date.now() - 86_400_000}
+                    placeholder="Pick future date & time..."
+                  />
+                )}
                 <Button
                   type="primary"
                   icon={<SendOutlined />}
@@ -2752,9 +2774,11 @@ export default function TemplateStudioPage() {
                   disabled={!canPdfSend || !selectedSenderId}
                   onClick={handleSendJobViaWhatsapp}
                 >
-                  {selectedDocIds.length > 0
-                    ? `Send Selected (${selectedDocIds.length}) via WhatsApp`
-                    : 'Send All via WhatsApp'}
+                  {pdfScheduleMode === 'later'
+                    ? 'Schedule PDF Delivery'
+                    : selectedDocIds.length > 0
+                      ? `Send Selected (${selectedDocIds.length}) via WhatsApp`
+                      : 'Send All via WhatsApp'}
                 </Button>
                 <Button
                   icon={<DownloadOutlined />}

@@ -129,17 +129,25 @@ export function createBullWorker(name, processor, opts = {}) {
  * in-process via setImmediate so HTTP endpoints always return 202 immediately
  * and never block on large loops.
  */
-export async function enqueueJob({ queueName, jobName, payload, fallbackRunner }) {
+export async function enqueueJob({ queueName, jobName, payload, fallbackRunner, jobOpts = {} }) {
   const redisOk = await isRedisReachable();
   if (redisOk) {
     const queue = getQueue(queueName);
-    const job = await queue.add(jobName, payload);
+    const job = await queue.add(jobName, payload, jobOpts);
     return {
       queued: true,
       mode: 'bullmq',
       queueName,
       bullJobId: String(job.id),
     };
+  }
+
+  if (jobOpts?.delay && Number(jobOpts.delay) > 0) {
+    throw new AppError('Scheduled delivery requires Redis & the background worker queue to be running.', {
+      statusCode: 503,
+      code: 'QUEUE_UNAVAILABLE',
+      details: { retryAfterSeconds: 10 },
+    });
   }
 
   if (process.env.NODE_ENV === 'production') {
@@ -164,6 +172,22 @@ export async function enqueueJob({ queueName, jobName, payload, fallbackRunner }
     queueName,
     bullJobId: null,
   };
+}
+
+export async function removeDelayedJob(queueName, bullJobId) {
+  if (!bullJobId) return false;
+  try {
+    const redisOk = await isRedisReachable();
+    if (!redisOk) return false;
+    const job = await getQueue(queueName).getJob(String(bullJobId));
+    if (job) {
+      await job.remove();
+      return true;
+    }
+  } catch {
+    // ignore if already executed or missing
+  }
+  return false;
 }
 
 export async function closeAllQueues() {

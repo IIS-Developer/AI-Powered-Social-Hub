@@ -9,7 +9,7 @@ import { recordAuditLog } from '../../services/audit.service.js';
 import { AppError } from '../../utils/appError.js';
 import { assertStaffWhatsappAccountAccess as assertStaffWhatsappAccess } from '../whatsapp/senderScope.js';
 import { sendSuccess } from '../../utils/apiResponse.js';
-import { enqueueJob, QUEUE_NAMES } from '../../queues/queueFactory.js';
+import { enqueueJob, QUEUE_NAMES, removeDelayedJob } from '../../queues/queueFactory.js';
 import { idempotency } from '../../middlewares/idempotency.middleware.js';
 import { processPdfDelivery, processPdfDeliveryRetry, validatePdfDeliveryBeforeEnqueue } from './pdfDeliver.processor.js';
 
@@ -30,7 +30,21 @@ const sendPdfDeliverySchema = z.object({
   whatsappAccountId: z.number().int().positive(),
   documentIds: z.array(z.number().int().positive()).optional(),
   maxCount: z.number().int().positive().max(5000).optional(),
+  scheduledAt: z.string().trim().nullable().optional(),
 });
+
+function parseScheduledAt(raw) {
+  if (raw === undefined || raw === null || raw === '') return null;
+  const d = new Date(raw);
+  if (Number.isNaN(d.getTime()) || d.getTime() < Date.now() + 30_000) {
+    throw new AppError('Scheduled time must be in the future.', {
+      statusCode: 400,
+      code: 'VALIDATION_ERROR',
+      field: 'scheduledAt',
+    });
+  }
+  return d;
+}
 
 /**
  * @openapi
@@ -99,6 +113,7 @@ router.post(
   async (req, res, next) => {
     try {
       const payload = sendPdfDeliverySchema.parse(req.body);
+      const scheduledDate = parseScheduledAt(payload.scheduledAt);
       await assertStaffWhatsappAccountAccess(req, payload.whatsappAccountId);
       const { totalCount, optedOutCount, eligibleCount } = await validatePdfDeliveryBeforeEnqueue({
         tenantId: req.tenantId,
@@ -107,6 +122,9 @@ router.post(
         actorRole: req.auth?.role,
         documentIds: payload.documentIds || null,
       });
+
+      const delayMs = scheduledDate ? Math.max(0, scheduledDate.getTime() - Date.now()) : 0;
+      const nextStatus = scheduledDate ? 'scheduled' : 'processing';
 
       const jobPayload = {
         tenantId: req.tenantId,
@@ -121,20 +139,35 @@ router.post(
 
       const queueInfo = await enqueueJob({
         queueName: QUEUE_NAMES.PDF_DELIVER,
-        jobName: `pdf-deliver-${payload.jobId}`,
+        jobName: scheduledDate ? `pdf-deliver-sched-${payload.jobId}` : `pdf-deliver-${payload.jobId}`,
         payload: jobPayload,
         fallbackRunner: processPdfDelivery,
+        jobOpts: scheduledDate ? { delay: delayMs, jobId: `pdf-sched-${payload.jobId}-${Date.now()}` } : {},
       });
 
-      const summaryMsg =
-        optedOutCount > 0
+      if (scheduledDate) {
+        await query(
+          `UPDATE document_delivery dd
+           SET status = 'scheduled', scheduled_at = $3, bullmq_job_id = $4, updated_at = NOW()
+           FROM generated_documents gd
+           WHERE gd.id = dd.generated_document_id
+             AND gd.pdf_generation_job_id = $1
+             AND dd.client_id = $2
+             AND dd.status IN ('pending', 'failed', 'scheduled')`,
+          [payload.jobId, req.tenantId, scheduledDate.toISOString(), queueInfo.bullJobId || null]
+        ).catch(() => {});
+      }
+
+      const summaryMsg = scheduledDate
+        ? `PDF delivery scheduled for ${scheduledDate.toISOString()} (${eligibleCount} document(s)).`
+        : optedOutCount > 0
           ? `PDF delivery queued for ${eligibleCount} document(s) (${optedOutCount} opted-out contact(s) skipped).`
           : `PDF delivery queued for ${totalCount} document(s).`;
 
       return sendSuccess(res, {
         statusCode: 202,
         message: summaryMsg,
-        data: { ...queueInfo, jobId: payload.jobId, status: 'processing', totalCount, optedOutCount, eligibleCount },
+        data: { ...queueInfo, jobId: payload.jobId, status: nextStatus, scheduledAt: scheduledDate?.toISOString() || null, totalCount, optedOutCount, eligibleCount },
       });
     } catch (err) {
       return next(err);
@@ -279,6 +312,107 @@ router.get(
         message: 'Delivery report retrieved.',
         data: repRes.rows,
         meta: job ? { jobStatus: job.status, failureReason: job.failure_reason || null } : null,
+      });
+    } catch (err) {
+      return next(err);
+    }
+  }
+);
+
+router.post(
+  '/:jobId/cancel',
+  authenticate,
+  requireTenant,
+  requireModule(MODULE_KEYS.PDF_DELIVERY),
+  requirePermission(PERMISSIONS.PDF_DELIVERY_SEND),
+  async (req, res, next) => {
+    try {
+      const jobId = Number(req.params.jobId);
+      const curRes = await query(
+        `SELECT DISTINCT dd.bullmq_job_id
+         FROM document_delivery dd
+         JOIN generated_documents gd ON gd.id = dd.generated_document_id
+         WHERE gd.pdf_generation_job_id = $1 AND dd.client_id = $2 AND dd.bullmq_job_id IS NOT NULL`,
+        [jobId, req.tenantId]
+      );
+      for (const row of curRes.rows) {
+        await removeDelayedJob(QUEUE_NAMES.PDF_DELIVER, row.bullmq_job_id);
+      }
+      await query(
+        `UPDATE document_delivery dd
+         SET status = 'cancelled', bullmq_job_id = NULL, updated_at = NOW()
+         FROM generated_documents gd
+         WHERE gd.id = dd.generated_document_id AND gd.pdf_generation_job_id = $1 AND dd.client_id = $2 AND dd.status IN ('pending', 'scheduled')`,
+        [jobId, req.tenantId]
+      );
+      return sendSuccess(res, { message: 'Scheduled PDF delivery cancelled.' });
+    } catch (err) {
+      return next(err);
+    }
+  }
+);
+
+router.patch(
+  '/:jobId/schedule',
+  authenticate,
+  requireTenant,
+  requireModule(MODULE_KEYS.PDF_DELIVERY),
+  requirePermission(PERMISSIONS.PDF_DELIVERY_SEND),
+  async (req, res, next) => {
+    try {
+      const jobId = Number(req.params.jobId);
+      const scheduledDate = parseScheduledAt(req.body?.scheduledAt);
+      if (!scheduledDate) {
+        throw new AppError('Please provide a valid future scheduledAt time.', {
+          statusCode: 400,
+          code: 'VALIDATION_ERROR',
+          field: 'scheduledAt',
+        });
+      }
+      const whatsappAccountId = Number(req.body?.whatsappAccountId || 0);
+      if (!whatsappAccountId) {
+        throw new AppError('whatsappAccountId is required to reschedule PDF delivery.', {
+          statusCode: 400,
+          code: 'VALIDATION_ERROR',
+          field: 'whatsappAccountId',
+        });
+      }
+      await assertStaffWhatsappAccountAccess(req, whatsappAccountId);
+      const curRes = await query(
+        `SELECT DISTINCT dd.bullmq_job_id
+         FROM document_delivery dd
+         JOIN generated_documents gd ON gd.id = dd.generated_document_id
+         WHERE gd.pdf_generation_job_id = $1 AND dd.client_id = $2 AND dd.bullmq_job_id IS NOT NULL`,
+        [jobId, req.tenantId]
+      );
+      for (const row of curRes.rows) {
+        await removeDelayedJob(QUEUE_NAMES.PDF_DELIVER, row.bullmq_job_id);
+      }
+      const delayMs = Math.max(0, scheduledDate.getTime() - Date.now());
+      const queueInfo = await enqueueJob({
+        queueName: QUEUE_NAMES.PDF_DELIVER,
+        jobName: `pdf-deliver-sched-${jobId}`,
+        payload: {
+          tenantId: req.tenantId,
+          actorType: req.auth.actorType,
+          actorId: req.auth.userId,
+          actorRole: req.auth?.role,
+          jobId,
+          whatsappAccountId,
+        },
+        fallbackRunner: processPdfDelivery,
+        jobOpts: { delay: delayMs, jobId: `pdf-sched-${jobId}-${Date.now()}` },
+      });
+      await query(
+        `UPDATE document_delivery dd
+         SET status = 'scheduled', scheduled_at = $3, bullmq_job_id = $4, updated_at = NOW()
+         FROM generated_documents gd
+         WHERE gd.id = dd.generated_document_id AND gd.pdf_generation_job_id = $1 AND dd.client_id = $2 AND dd.status IN ('pending', 'scheduled', 'failed')`,
+        [jobId, req.tenantId, scheduledDate.toISOString(), queueInfo.bullJobId || null]
+      );
+      return sendSuccess(res, {
+        message: 'PDF delivery rescheduled.',
+        data: { jobId, status: 'scheduled', scheduledAt: scheduledDate.toISOString(), bullJobId: queueInfo.bullJobId || null },
       });
     } catch (err) {
       return next(err);

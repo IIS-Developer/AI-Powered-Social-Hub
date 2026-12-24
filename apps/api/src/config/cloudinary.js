@@ -57,4 +57,44 @@ export async function deleteRawAsset(publicId) {
   await cloudinary.uploader.destroy(publicId, { resource_type: 'raw' });
 }
 
+export async function uploadMediaBuffer({ buffer, folder = 'social-hub/campaigns', publicId, resourceType = 'image' }) {
+  if (!isConfigured) {
+    throw new Error('Cloudinary is not configured.');
+  }
+  return new Promise((resolve, reject) => {
+    const stream = cloudinary.uploader.upload_stream(
+      {
+        folder,
+        public_id: publicId,
+        resource_type: resourceType,
+        overwrite: true,
+      },
+      (err, result) => {
+        if (err) return reject(err);
+        return resolve({
+          secureUrl: result.secure_url,
+          publicId: result.public_id,
+          bytes: result.bytes,
+          duration: result.duration ?? null,
+        });
+      }
+    );
+    stream.end(buffer);
+  });
+}
+
+export async function deleteMediaAsset(publicId, resourceType = 'video') {
+  if (!isConfigured || !publicId) return;
+  await cloudinary.uploader.destroy(publicId, { resource_type: resourceType }).catch(() => {});
+}
+
+export function isTrustedCloudinaryUrl(rawUrl) {
+  try {
+    const u = new URL(String(rawUrl || ''));
+    return u.protocol === 'https:' && (u.hostname === 'res.cloudinary.com' || u.hostname.endsWith('.cloudinary.com'));
+  } catch {
+    return false;
+  }
+}
+
 export default cloudinary;
