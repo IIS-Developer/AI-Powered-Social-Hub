@@ -87,10 +87,30 @@ export function createBullWorker(name, processor, opts = {}) {
   const worker = new Worker(name, processor, {
     connection,
     concurrency: opts.concurrency || 2,
+    // Reduce idle Redis polling on Upstash/free-tier while keeping fast job pickup.
+    drainDelay: opts.drainDelay ?? 30,
+    stalledInterval: opts.stalledInterval ?? 120_000,
     ...opts,
   });
+  let lastQuotaLogAt = 0;
   worker.on('error', (err) => {
-    console.error(`[BullMQ Worker Error] ${name}:`, err?.message || err);
+    const msg = err?.message || String(err);
+    if (msg.includes('max requests limit exceeded')) {
+      const now = Date.now();
+      if (now - lastQuotaLogAt > 60_000) {
+        lastQuotaLogAt = now;
+        console.error(`[BullMQ Worker Error] ${name}: ${msg} (pausing worker 60s to prevent log/retry storm)`);
+      }
+      if (!worker.isPaused()) {
+        worker.pause();
+        const t = setTimeout(() => {
+          if (worker.isPaused()) worker.resume();
+        }, 60_000);
+        t.unref?.();
+      }
+      return;
+    }
+    console.error(`[BullMQ Worker Error] ${name}:`, msg);
   });
   return worker;
 }

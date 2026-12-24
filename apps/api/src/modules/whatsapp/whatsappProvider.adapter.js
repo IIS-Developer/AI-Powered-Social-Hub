@@ -133,16 +133,16 @@ export async function startWhatsappRedisRpcListener() {
   rpcWorkerPubClient.on('error', () => {});
 
   const refreshHeartbeat = () => {
-    rpcWorkerPubClient?.set(WA_WORKER_ALIVE_KEY, '1', 'EX', 15).catch(() => {});
+    rpcWorkerPubClient?.set(WA_WORKER_ALIVE_KEY, '1', 'EX', 90).catch(() => {});
   };
   refreshHeartbeat();
-  rpcWorkerHeartbeatTimer = setInterval(refreshHeartbeat, 5_000);
+  rpcWorkerHeartbeatTimer = setInterval(refreshHeartbeat, 30_000);
   rpcWorkerHeartbeatTimer.unref?.();
 
   const loop = async () => {
     while (rpcWorkerRunning) {
       try {
-        const item = await rpcWorkerBlockingClient.blpop(WA_RPC_REQ_KEY, 2);
+        const item = await rpcWorkerBlockingClient.blpop(WA_RPC_REQ_KEY, 30);
         if (!item || !item[1]) continue;
         const { reqId, action, payload } = JSON.parse(item[1]);
         let response;
@@ -162,7 +162,8 @@ export async function startWhatsappRedisRpcListener() {
         await rpcWorkerPubClient.publish(WA_RPC_RESP_CHANNEL, JSON.stringify(response)).catch(() => {});
       } catch (err) {
         if (!rpcWorkerRunning) break;
-        await new Promise((r) => setTimeout(r, 1000));
+        const isQuota = String(err?.message || '').includes('max requests limit exceeded');
+        await new Promise((r) => setTimeout(r, isQuota ? 60_000 : 2_000));
       }
     }
   };
