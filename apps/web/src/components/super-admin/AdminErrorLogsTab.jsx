@@ -226,7 +226,7 @@ export default function AdminErrorLogsTab() {
           {
             title: 'Severity',
             dataIndex: 'severity',
-            render: (v) => <StatusTag status={v} colorMap={SEVERITY_COLORS} />,
+            render: (v) => <StatusTag value={v} color={SEVERITY_COLORS[v] || 'default'} />,
           },
           {
             title: 'Message',

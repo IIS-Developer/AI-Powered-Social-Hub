@@ -1137,51 +1137,6 @@ router.get('/audit-logs', async (req, res, next) => {
  * /admin/error-logs:
  *   get:
  *     tags: [Super Admin]
- *     summary: View paginated frontend error logs (in-house Sentry replacement)
- *     security: [{ bearerAuth: [] }]
- *     responses:
- *       200:
- *         description: Paginated client error logs
- */
-router.get('/error-logs', async (req, res, next) => {
-  try {
-    const page = Math.max(Number(req.query.page || 1), 1);
-    const limit = Math.min(Math.max(Number(req.query.limit || 50), 1), 200);
-    const offset = (page - 1) * limit;
-
-    const [rowsRes, countRes] = await Promise.all([
-      query(
-        `SELECT id, client_id, actor_type, actor_id, name, message, route, request_id,
-                component_stack, app_version, fingerprint, occurrence_count, created_at, updated_at
-         FROM client_error_logs
-         ORDER BY updated_at DESC
-         LIMIT $1 OFFSET $2`,
-        [limit, offset]
-      ),
-      query(`SELECT COUNT(*)::int AS total FROM client_error_logs`),
-    ]);
-
-    const total = Number(countRes.rows[0]?.total || 0);
-    return sendSuccess(res, {
-      message: 'Client error logs retrieved.',
-      data: rowsRes.rows,
-      meta: {
-        page,
-        limit,
-        total,
-        totalPages: Math.max(1, Math.ceil(total / limit)),
-      },
-    });
-  } catch (err) {
-    return next(err);
-  }
-});
-
-/**
- * @openapi
- * /admin/error-logs:
- *   get:
- *     tags: [Super Admin]
  *     summary: List website-wide error logs with filters and summary counts
  *     security: [{ bearerAuth: [] }]
  *     responses:
