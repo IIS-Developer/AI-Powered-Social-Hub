@@ -42,9 +42,9 @@ export function buildSearchClause(q, columns, params) {
 }
 
 /** ORDER BY fragment from validated sort expr, or fallback. */
-export function buildOrderBy(sortExpr, sortOrder, fallback = 'id DESC') {
+export function buildOrderBy(sortExpr, sortOrder, fallback = 'id DESC', tieBreakerCol = null) {
   if (sortExpr) {
-    const tieBreaker = sortExpr.includes('.') ? `${sortExpr.split('.')[0]}.id` : 'id';
+    const tieBreaker = tieBreakerCol || (sortExpr.includes('.') ? `${sortExpr.split('.')[0]}.id` : 'id');
     return ` ORDER BY ${sortExpr} ${sortOrder}, ${tieBreaker} DESC`;
   }
   return ` ORDER BY ${fallback}`;

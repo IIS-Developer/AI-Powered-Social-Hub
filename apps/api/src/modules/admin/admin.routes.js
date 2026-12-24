@@ -424,7 +424,7 @@ router.get('/clients', async (req, res, next) => {
     if (paginated) {
       const countRes = await query(`SELECT COUNT(*)::int AS total ${fromJoin} WHERE ${where}`, params);
       const rowsRes = await query(
-        `SELECT ${selectCols} ${fromJoin} WHERE ${where}${buildOrderBy(lp.sortExpr, lp.sortOrder, 'c.id ASC')} LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
+        `SELECT ${selectCols} ${fromJoin} WHERE ${where}${buildOrderBy(lp.sortExpr, lp.sortOrder, 'c.id ASC', 'c.id')} LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
         [...params, lp.limit, lp.offset]
       );
       return sendSuccess(res, {

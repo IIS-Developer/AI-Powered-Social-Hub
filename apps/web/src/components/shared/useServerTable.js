@@ -44,8 +44,10 @@ export function useServerTable(endpoint, { extraParams = {}, mapData, enabled = 
     params.set('limit', String(state.pageSize));
     params.set('paginated', '1');
     if (state.q) params.set('q', state.q);
-    if (state.sortBy) params.set('sortBy', state.sortBy);
-    if (state.sortOrder) params.set('sortOrder', state.sortOrder);
+    if (state.sortBy && state.sortOrder) {
+      params.set('sortBy', state.sortBy);
+      params.set('sortOrder', state.sortOrder);
+    }
     const extras = JSON.parse(extraKey);
     Object.entries(extras).forEach(([k, v]) => {
       if (v !== undefined && v !== null && v !== '') params.set(k, String(v));
@@ -99,12 +101,14 @@ export function useServerTable(endpoint, { extraParams = {}, mapData, enabled = 
   }, [fetchPage, depsKey, nonce]);
 
   const handleTableChange = useCallback(({ page, pageSize, sortBy, sortOrder }) => {
+    const nextSortOrder = sortOrder || null;
+    const nextSortBy = nextSortOrder ? (sortBy ?? null) : null;
     setState((s) => ({
       ...s,
       page: page ?? 1,
       pageSize: pageSize ?? s.pageSize,
-      sortBy: sortBy ?? null,
-      sortOrder: sortOrder ?? null,
+      sortBy: nextSortBy,
+      sortOrder: nextSortOrder,
     }));
   }, []);
 

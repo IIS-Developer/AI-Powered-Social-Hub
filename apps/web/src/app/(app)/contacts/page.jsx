@@ -127,17 +127,29 @@ export default function ContactsPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [search]);
 
-  const loadData = useCallback(async () => {
+  const loadAllContacts = useCallback(async () => {
     if (!user) return;
     if (user.role === 'super_admin' && !activeClientId) return;
     const cachedAll = getCachedResponse('/contacts', { auth: true, allowStale: true });
+    if (cachedAll) {
+      const list = cachedAll.data?.data?.items || cachedAll.data?.data || [];
+      setAllContacts(Array.isArray(list) ? list : []);
+    }
+    try {
+      const allCRes = await apiRequest('/contacts', { auth: true }).catch(() => ({ data: [] }));
+      const allList = allCRes?.data?.items || allCRes?.data || [];
+      setAllContacts(Array.isArray(allList) ? allList : []);
+    } catch {
+      // ignore lazy load failure
+    }
+  }, [user, activeClientId]);
+
+  const loadData = useCallback(async () => {
+    if (!user) return;
+    if (user.role === 'super_admin' && !activeClientId) return;
     const cachedFields = getCachedResponse('/config/fields', { auth: true, allowStale: true });
     const cachedGroups = getCachedResponse('/contact-groups', { auth: true, allowStale: true });
-    if (cachedAll || cachedFields || cachedGroups) {
-      if (cachedAll) {
-        const list = cachedAll.data?.data?.items || cachedAll.data?.data || [];
-        setAllContacts(Array.isArray(list) ? list : []);
-      }
+    if (cachedFields || cachedGroups) {
       if (cachedFields?.data?.data) {
         setDynamicFields((cachedFields.data.data || []).filter((f) => f.is_active));
       }
@@ -150,13 +162,10 @@ export default function ContactsPage() {
       setLoading(true);
     }
     try {
-      const [allCRes, fRes, gRes] = await Promise.all([
-        apiRequest('/contacts', { auth: true }).catch(() => ({ data: [] })),
+      const [fRes, gRes] = await Promise.all([
         apiRequest('/config/fields', { auth: true }).catch(() => ({ data: [] })),
         apiRequest('/contact-groups', { auth: true }).catch(() => ({ data: [] })),
       ]);
-      const allList = allCRes?.data?.items || allCRes?.data || [];
-      setAllContacts(Array.isArray(allList) ? allList : []);
       setDynamicFields(((fRes.data || []).filter ? fRes.data : []).filter((f) => f.is_active));
       setGroups(Array.isArray(gRes.data) ? gRes.data : (gRes.data?.items || []));
       refetchContactsTable();
@@ -166,6 +175,17 @@ export default function ContactsPage() {
       setLoading(false);
     }
   }, [user, activeClientId, refetchContactsTable]);
+
+  useEffect(() => {
+    if (activeTab !== 'groups' && !managingGroup) return undefined;
+    let active = true;
+    queueMicrotask(() => {
+      if (active) loadAllContacts();
+    });
+    return () => {
+      active = false;
+    };
+  }, [activeTab, managingGroup, loadAllContacts]);
 
   useEffect(() => {
     let active = true;
@@ -666,6 +686,7 @@ export default function ContactsPage() {
                           {
                             title: 'Details',
                             dataIndex: 'custom_data',
+                            sorter: false,
                             render: (cd) => {
                               const entries = Object.entries(cd || {}).filter(([k]) => !k.startsWith('_'));
                               if (entries.length === 0) return <Text type="secondary">—</Text>;

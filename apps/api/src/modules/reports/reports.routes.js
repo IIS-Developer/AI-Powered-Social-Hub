@@ -167,7 +167,6 @@ router.get(
     try {
       const statusFilter = String(req.query.status || '').trim().toLowerCase();
       const typeFilter = String(req.query.type || '').trim().toLowerCase();
-      const search = String(req.query.search || '').trim();
       const params = [req.tenantId];
       let where = 'dal.client_id = $1';
 
@@ -208,18 +207,13 @@ router.get(
         params.push(typeFilter);
         where += ` AND dal.delivery_type = $${params.length}`;
       }
-      if (search) {
-        params.push(`%${search}%`);
-        where += ` AND (dal.recipient_name ILIKE $${params.length} OR dal.recipient_mobile ILIKE $${params.length} OR dal.item_summary ILIKE $${params.length})`;
-      }
-
       const lp = parseListQuery(req, {
         sortMap: { event_at: 'dal.event_at', status: 'dal.status', recipient_name: 'dal.recipient_name' },
         defaultSort: 'event_at',
         defaultLimit: 50,
       });
-      const paginated = wantsPagination(req) || !!search || !!lp.q;
-      const qClause = paginated ? buildSearchClause(lp.q, ['dal.recipient_name', 'dal.recipient_mobile', 'dal.item_summary'], params) : '';
+      const paginated = wantsPagination(req) || !!lp.q;
+      const qClause = buildSearchClause(lp.q, ['dal.recipient_name', 'dal.recipient_mobile', 'dal.item_summary'], params);
 
       const logsRes = paginated
         ? await (async () => {
@@ -231,7 +225,7 @@ router.get(
               `SELECT dal.log_id, dal.delivery_type, dal.recipient_name, dal.recipient_mobile, dal.sender_label, dal.item_summary, dal.status, dal.error_message, dal.event_at
                FROM delivery_activity_logs dal
                WHERE ${where}${qClause}
-               ${buildOrderBy(lp.sortExpr, lp.sortOrder, 'dal.event_at DESC')} LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
+               ${buildOrderBy(lp.sortExpr, lp.sortOrder, 'dal.event_at DESC', 'dal.log_id')} LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
               [...params, lp.limit, lp.offset]
             );
             return { rows: rowsRes.rows, total: countRes.rows[0]?.total };
