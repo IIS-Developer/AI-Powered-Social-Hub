@@ -19,7 +19,7 @@ const EXPECTED_TABLES = [
   'pdf_templates', 'pdf_template_versions', 'pdf_field_mappings', 'pdf_template_assets',
   'pdf_generation_jobs', 'generated_documents', 'document_delivery',
   // 7. Common
-  'file_storage', 'audit_logs', 'notifications', 'background_jobs', 'api_logs', 'client_error_logs',
+  'file_storage', 'audit_logs', 'notifications', 'background_jobs', 'api_logs', 'client_error_logs', 'error_logs',
   // 8. Releases
   'app_releases', 'release_targets', 'user_release_views',
   // Migrations
