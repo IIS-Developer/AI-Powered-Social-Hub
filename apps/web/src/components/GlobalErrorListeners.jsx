@@ -2,7 +2,7 @@
 
 import { useEffect } from 'react';
 import { notifyInfo } from '../lib/notify';
-import { reportClientError } from '../services/apiClient';
+import { reportDedupedClientError } from '../lib/errorReporter';
 
 const CHUNK_RELOAD_KEY = 'sh_chunk_reload_at';
 const CHUNK_WINDOW_MS = 10_000;
@@ -54,7 +54,7 @@ export default function GlobalErrorListeners() {
       const route = window.location.pathname || '/';
       const safeMsg = String(err?.message || event?.message || 'Unhandled window error').slice(0, 500);
       console.error('[GlobalWindowError]', { route, time: new Date().toISOString(), message: safeMsg });
-      reportClientError({ name: err?.name || 'WindowError', message: safeMsg, route });
+      reportDedupedClientError({ name: err?.name || 'WindowError', message: safeMsg, route });
       if (isChunkLoadError(err)) {
         handleChunkRecovery();
       }
@@ -65,11 +65,12 @@ export default function GlobalErrorListeners() {
       const route = window.location.pathname || '/';
       const safeMsg = String(reason?.message || reason || 'Unhandled promise rejection').slice(0, 500);
       console.error('[UnhandledRejection]', { route, time: new Date().toISOString(), message: safeMsg });
-      reportClientError({
+      reportDedupedClientError({
         name: reason?.name || 'UnhandledRejection',
         message: safeMsg,
         route,
         requestId: reason?.requestId || null,
+        status: reason?.status ?? null,
       });
       if (isChunkLoadError(reason)) {
         handleChunkRecovery();

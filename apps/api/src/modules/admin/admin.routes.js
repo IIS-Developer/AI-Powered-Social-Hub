@@ -1177,4 +1177,168 @@ router.get('/error-logs', async (req, res, next) => {
   }
 });
 
+/**
+ * @openapi
+ * /admin/error-logs:
+ *   get:
+ *     tags: [Super Admin]
+ *     summary: List website-wide error logs with filters and summary counts
+ *     security: [{ bearerAuth: [] }]
+ *     responses:
+ *       200: { description: Error logs retrieved }
+ */
+router.get('/error-logs', async (req, res, next) => {
+  try {
+    const page = Math.max(1, Number(req.query.page || 1));
+    const limit = Math.min(100, Math.max(1, Number(req.query.limit || 25)));
+    const offset = (page - 1) * limit;
+
+    const conditions = [];
+    const params = [];
+
+    if (req.query.errorType) {
+      params.push(String(req.query.errorType).trim());
+      conditions.push(`error_type = $${params.length}`);
+    }
+    if (req.query.severity) {
+      params.push(String(req.query.severity).trim());
+      conditions.push(`severity = $${params.length}`);
+    }
+    if (req.query.actorRole) {
+      params.push(String(req.query.actorRole).trim());
+      conditions.push(`actor_role = $${params.length}`);
+    }
+    if (req.query.clientId) {
+      params.push(Number(req.query.clientId));
+      conditions.push(`client_id = $${params.length}`);
+    }
+    if (req.query.dateFrom) {
+      params.push(String(req.query.dateFrom));
+      conditions.push(`created_at >= $${params.length}::timestamptz`);
+    }
+    if (req.query.dateTo) {
+      params.push(String(req.query.dateTo));
+      conditions.push(`created_at <= $${params.length}::timestamptz`);
+    }
+    const q = String(req.query.q || '').trim();
+    if (q) {
+      params.push(`%${q}%`);
+      const idx = params.length;
+      conditions.push(
+        `(error_id ILIKE $${idx} OR error_name ILIKE $${idx} OR message ILIKE $${idx} OR COALESCE(source_path, '') ILIKE $${idx} OR COALESCE(actor_email, '') ILIKE $${idx} OR COALESCE(client_name, '') ILIKE $${idx})`
+      );
+    }
+
+    const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
+    const listParams = [...params, limit, offset];
+
+    const [rowsRes, countRes, summaryRes] = await Promise.all([
+      query(
+        `SELECT id, error_id, error_name, error_type, severity, message, stack_trace,
+                source_path, http_status, actor_role, actor_id, actor_name, actor_email,
+                client_id, client_name, metadata, created_at
+         FROM error_logs
+         ${whereClause}
+         ORDER BY created_at DESC, id DESC
+         LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
+        listParams
+      ),
+      query(`SELECT COUNT(*)::int AS total FROM error_logs ${whereClause}`, params),
+      query(
+        `SELECT
+           COUNT(*)::int AS total,
+           COUNT(*) FILTER (WHERE error_type = 'frontend')::int AS frontend_count,
+           COUNT(*) FILTER (WHERE error_type = 'backend')::int AS backend_count,
+           COUNT(*) FILTER (WHERE error_type = 'worker')::int AS worker_count,
+           COUNT(*) FILTER (WHERE error_type = 'whatsapp')::int AS whatsapp_count,
+           COUNT(*) FILTER (WHERE error_type = 'database')::int AS database_count,
+           COUNT(*) FILTER (WHERE severity = 'critical')::int AS critical_count,
+           COUNT(*) FILTER (WHERE severity = 'error')::int AS error_count,
+           COUNT(*) FILTER (WHERE severity = 'warning')::int AS warning_count
+         FROM error_logs`
+      ),
+    ]);
+
+    const total = Number(countRes.rows[0]?.total || 0);
+    return sendSuccess(res, {
+      message: 'Error logs retrieved.',
+      data: rowsRes.rows,
+      meta: {
+        page,
+        limit,
+        total,
+        totalPages: Math.max(1, Math.ceil(total / limit)),
+        summary: summaryRes.rows[0] || {},
+      },
+    });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+/**
+ * @openapi
+ * /admin/error-logs/prune:
+ *   delete:
+ *     tags: [Super Admin]
+ *     summary: Prune error logs older than N days (default 90)
+ *     security: [{ bearerAuth: [] }]
+ *     responses:
+ *       200: { description: Pruned old error logs }
+ */
+router.delete('/error-logs/prune', async (req, res, next) => {
+  try {
+    const days = Math.min(3650, Math.max(1, Number(req.query.days ?? req.body?.days ?? 90)));
+    const del = await query(
+      `DELETE FROM error_logs WHERE created_at < NOW() - ($1::int * INTERVAL '1 day')`,
+      [days]
+    );
+    await recordAuditLog({
+      actorType: req.auth.actorType,
+      actorId: req.auth.userId,
+      action: 'ERROR_LOGS_PRUNED',
+      entityType: 'error_logs',
+      metadata: { days, deletedCount: del.rowCount || 0 },
+      req,
+    });
+    return sendSuccess(res, {
+      message: `Pruned ${del.rowCount || 0} error logs older than ${days} days.`,
+      data: { days, deletedCount: del.rowCount || 0 },
+    });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+/**
+ * @openapi
+ * /admin/error-logs/{errorId}:
+ *   get:
+ *     tags: [Super Admin]
+ *     summary: Get single error log details by error_id
+ *     security: [{ bearerAuth: [] }]
+ *     responses:
+ *       200: { description: Error log detail }
+ */
+router.get('/error-logs/:errorId', async (req, res, next) => {
+  try {
+    const errorId = String(req.params.errorId || '').trim();
+    const resRow = await query(
+      `SELECT id, error_id, error_name, error_type, severity, message, stack_trace,
+              source_path, http_status, actor_role, actor_id, actor_name, actor_email,
+              client_id, client_name, metadata, created_at
+       FROM error_logs
+       WHERE error_id = $1
+       LIMIT 1`,
+      [errorId]
+    );
+    if (resRow.rowCount === 0) {
+      throw new AppError('Error log not found.', { statusCode: 404, code: 'ERROR_LOG_NOT_FOUND' });
+    }
+    return sendSuccess(res, { message: 'Error log detail retrieved.', data: resRow.rows[0] });
+  } catch (err) {
+    return next(err);
+  }
+});
+
 export default router;

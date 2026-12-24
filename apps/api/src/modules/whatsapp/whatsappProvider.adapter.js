@@ -15,6 +15,7 @@ import { query } from '../../config/db.js';
 import { env } from '../../config/env.js';
 import { emitToClient } from '../../config/socket.js';
 import { recordAuditLog } from '../../services/audit.service.js';
+import { recordErrorLog } from '../../services/errorLog.service.js';
 import { phonesMatch } from '../../utils/phone.js';
 
 const silentLogger = pino({ level: 'silent' });
@@ -155,6 +156,7 @@ export async function startWhatsappRedisRpcListener() {
           else if (action === 'getRuntimeStatus') data = whatsappProvider.getRuntimeStatus(payload.accountId);
           else if (action === 'sendText') data = await whatsappProvider.sendText(payload);
           else if (action === 'sendDocument') data = await whatsappProvider.sendDocument(payload);
+          else if (action === 'checkNumbersOnWhatsapp') data = await whatsappProvider.checkNumbersOnWhatsapp(payload);
           response = { reqId, ok: true, data };
         } catch (err) {
           response = { reqId, ok: false, error: err?.message || 'Worker RPC error' };
@@ -851,6 +853,20 @@ export const whatsappProvider = {
             return;
           }
 
+          if (err) {
+            recordErrorLog({
+              errorName: err?.name || 'WhatsAppSocketClose',
+              errorType: 'whatsapp',
+              severity: statusCode === DisconnectReason.loggedOut ? 'warning' : 'error',
+              message: runtime.lastError || err?.message || 'WhatsApp socket closed unexpectedly',
+              stackTrace: err?.stack || null,
+              sourcePath: `whatsapp:${accId}`,
+              httpStatus: statusCode || null,
+              clientId: cId || null,
+              metadata: { accountId: accId, statusCode: statusCode || null, label },
+            }).catch(() => {});
+          }
+
           if (statusCode === DisconnectReason.loggedOut) {
             runtime.status = 'disconnected';
             activeSockets.delete(accId);
@@ -1260,5 +1276,67 @@ export const whatsappProvider = {
       errorCode: WHATSAPP_ERROR_CODES.NOT_CONNECTED,
       error: 'WhatsApp session is offline. Click Reconnect to scan QR or pair.',
     };
+  },
+
+  /**
+   * Batch-check whether normalized phone numbers are registered on WhatsApp.
+   * Uses Baileys sock.onWhatsApp in batches of 25 with 350ms delay between batches.
+   * Never throws on offline/timeout; returns { ok, results: Record<string, boolean>, reason }.
+   */
+  async checkNumbersOnWhatsapp({ account, numbers = [] } = {}) {
+    const unique = Array.from(new Set((Array.isArray(numbers) ? numbers : []).filter(Boolean))).slice(0, 500);
+    if (unique.length === 0) {
+      return { ok: true, results: {}, reason: null };
+    }
+
+    if (isRemoteWorkerSocketMode()) {
+      try {
+        return await callWorkerRpc('checkNumbersOnWhatsapp', { account, numbers: unique }, 25_000);
+      } catch (err) {
+        return {
+          ok: false,
+          results: {},
+          reason: err?.message || 'WhatsApp worker bridge unavailable',
+        };
+      }
+    }
+
+    const runtime = account?.id ? activeSockets.get(Number(account.id)) : null;
+    if (!runtime?.sock || runtime.status !== 'connected' || typeof runtime.sock.onWhatsApp !== 'function') {
+      return {
+        ok: false,
+        results: {},
+        reason: 'WhatsApp sender is offline; numbers marked unchecked.',
+      };
+    }
+
+    const results = {};
+    const BATCH_SIZE = 25;
+    for (let i = 0; i < unique.length; i += BATCH_SIZE) {
+      const batch = unique.slice(i, i + BATCH_SIZE);
+      try {
+        const jids = batch.map((num) => `${String(num).replace(/\D/g, '')}@s.whatsapp.net`);
+        const resp = await runtime.sock.onWhatsApp(...jids);
+        const onSet = new Set();
+        if (Array.isArray(resp)) {
+          for (const entry of resp) {
+            if (entry?.exists && entry?.jid) {
+              const digits = String(entry.jid).split('@')[0].replace(/\D/g, '');
+              if (digits) onSet.add(digits);
+            }
+          }
+        }
+        for (const num of batch) {
+          const digits = String(num).replace(/\D/g, '');
+          results[num] = onSet.has(digits);
+        }
+      } catch {
+        // Leave batch unchecked on transient error
+      }
+      if (i + BATCH_SIZE < unique.length) {
+        await new Promise((r) => setTimeout(r, 350));
+      }
+    }
+    return { ok: true, results, reason: null };
   },
 };

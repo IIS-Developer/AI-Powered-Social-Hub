@@ -14,7 +14,8 @@ import { sendSuccess } from '../../utils/apiResponse.js';
 import { detectMobileColumn, detectSpreadsheetHeaderRow, extractCellText, loadSpreadsheetWorksheet } from '../../utils/spreadsheet.js';
 import { digitsOnly } from '../../utils/phone.js';
 import { parseListQuery, buildOrderBy, paginatedData, wantsPagination } from '../../utils/pagination.js';
-import { normalizeWhatsappDigits } from '../whatsapp/whatsappProvider.adapter.js';
+import { normalizeWhatsappDigits, whatsappProvider } from '../whatsapp/whatsappProvider.adapter.js';
+import { assertStaffWhatsappAccountAccess } from '../whatsapp/senderScope.js';
 
 const router = Router();
 const uploadExcel = multer({
@@ -66,7 +67,8 @@ async function parseAndValidateExcel(buffer, clientId, filename = '', { headerRo
       [clientId]
     ),
     query(
-      `SELECT mobile_number FROM contacts WHERE client_id = $1 AND deleted_at IS NULL`,
+      `SELECT id, full_name, mobile_number, whatsapp_status, whatsapp_checked_at
+       FROM contacts WHERE client_id = $1 AND deleted_at IS NULL`,
       [clientId]
     ),
   ]);
@@ -86,9 +88,11 @@ async function parseAndValidateExcel(buffer, clientId, filename = '', { headerRo
     headers[colNumber] = { raw, norm };
   });
 
-  const existingMobiles = new Set(
-    existingRes.rows.map((r) => normalizeWhatsappDigits(r.mobile_number, '91')).filter(Boolean)
-  );
+  const existingMap = new Map();
+  for (const r of existingRes.rows) {
+    const norm = normalizeWhatsappDigits(r.mobile_number, '91');
+    if (norm) existingMap.set(norm, r);
+  }
   const seenInFile = new Set();
   const dynamicFields = fieldsRes.rows.filter((f) => f.allow_excel_import);
 
@@ -172,22 +176,36 @@ async function parseAndValidateExcel(buffer, clientId, filename = '', { headerRo
     }
 
     const reasons = [];
-    if (!fullName) reasons.push('Missing full name');
+    let hasFormatError = false;
+    if (!fullName) {
+      reasons.push('Missing full name');
+      hasFormatError = true;
+    }
     if (!/^[0-9]{10,15}$/.test(mobile)) {
       reasons.push('Mobile must be 10-15 digits');
+      hasFormatError = true;
     } else if (isLikelyDummyPhone(mobile)) {
       reasons.push('Invalid phone: repeating digits (e.g. 9999999999 or 8787878787) are rejected');
+      hasFormatError = true;
     }
-    if (mobile && seenInFile.has(mobile)) reasons.push('Duplicate mobile in Excel sheet');
-    if (mobile && existingMobiles.has(mobile)) reasons.push('Mobile already exists for this client');
+    const isDuplicateInFile = Boolean(mobile && seenInFile.has(mobile));
+    if (isDuplicateInFile) reasons.push('Duplicate mobile in Excel sheet');
+    const existingRow = mobile ? existingMap.get(mobile) || null : null;
+    if (existingRow) reasons.push('Mobile already exists for this client');
 
     dynamicFields.forEach((f) => {
       if (f.is_required && !customData[f.field_key]) {
         reasons.push(`Missing required field: ${f.label}`);
+        hasFormatError = true;
       }
     });
 
     if (mobile) seenInFile.add(mobile);
+
+    let syncStatus = 'new';
+    if (hasFormatError) syncStatus = 'invalid';
+    else if (isDuplicateInFile) syncStatus = 'duplicate_in_file';
+    else if (existingRow) syncStatus = 'already_added';
 
     const dataRowNumber = rowIdx;
     const valid = reasons.length === 0;
@@ -200,6 +218,12 @@ async function parseAndValidateExcel(buffer, clientId, filename = '', { headerRo
       consentGiven,
       isOptedOut,
       valid,
+      syncStatus,
+      existingContactId: existingRow ? Number(existingRow.id) : null,
+      existingName: existingRow ? existingRow.full_name : null,
+      cachedWhatsappStatus: existingRow?.whatsapp_status || 'unknown',
+      cachedWhatsappCheckedAt: existingRow?.whatsapp_checked_at || null,
+      whatsappStatus: 'unchecked',
       reasons,
     };
     previewRows.push(item);
@@ -258,6 +282,11 @@ router.get(
         params.push(`%${search}%`);
         whereSql += ` AND (c.full_name ILIKE $${params.length} OR c.mobile_number ILIKE $${params.length})`;
       }
+      const waStatusFilter = String(req.query.whatsappStatus || '').trim();
+      if (waStatusFilter && ['unknown', 'on_whatsapp', 'not_on_whatsapp'].includes(waStatusFilter)) {
+        params.push(waStatusFilter);
+        whereSql += ` AND c.whatsapp_status = $${params.length}`;
+      }
 
       // Server-side pagination/sort (opt-in via page|limit|paginated=1 or q)
       const lp = parseListQuery(req, {
@@ -279,7 +308,8 @@ router.get(
         );
         const orderBy = buildOrderBy(lp.sortExpr, lp.sortOrder, 'c.id DESC');
         const rowsRes = await query(
-          `SELECT c.id, c.mobile_number, c.full_name, c.email, c.custom_data, c.consent_given, c.is_opted_out, c.created_at
+          `SELECT c.id, c.mobile_number, c.full_name, c.email, c.custom_data, c.consent_given, c.is_opted_out,
+                  c.whatsapp_status, c.whatsapp_checked_at, c.created_at
            FROM contacts c
            ${joinSql}
            WHERE ${whereSql}${orderBy} LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
@@ -292,7 +322,8 @@ router.get(
       }
 
       const contactsRes = await query(
-        `SELECT c.id, c.mobile_number, c.full_name, c.email, c.custom_data, c.consent_given, c.is_opted_out, c.created_at
+        `SELECT c.id, c.mobile_number, c.full_name, c.email, c.custom_data, c.consent_given, c.is_opted_out,
+                c.whatsapp_status, c.whatsapp_checked_at, c.created_at
          FROM contacts c
          ${joinSql}
          WHERE ${whereSql}
@@ -687,6 +718,102 @@ router.patch(
  *       200:
  *         description: Validation preview
  */
+async function enrichWithWhatsappChecks(req, validation, { checkWhatsapp = true, whatsappAccountId = null } = {}) {
+  const FOURTEEN_DAYS_MS = 14 * 24 * 60 * 60 * 1000;
+  const now = Date.now();
+  const rows = validation.previewRows || [];
+  let whatsappCheckPerformed = false;
+  let whatsappCheckNote = null;
+
+  const toCheck = [];
+  for (const r of rows) {
+    if (r.syncStatus === 'invalid' || !r.mobileNumber) {
+      r.whatsappStatus = 'unchecked';
+      continue;
+    }
+    const cachedAt = r.cachedWhatsappCheckedAt ? new Date(r.cachedWhatsappCheckedAt).getTime() : 0;
+    if (
+      r.cachedWhatsappStatus &&
+      r.cachedWhatsappStatus !== 'unknown' &&
+      cachedAt > 0 &&
+      now - cachedAt < FOURTEEN_DAYS_MS
+    ) {
+      r.whatsappStatus = r.cachedWhatsappStatus;
+    } else {
+      toCheck.push(r.mobileNumber);
+    }
+  }
+
+  const uniqueToCheck = Array.from(new Set(toCheck)).slice(0, 500);
+  if (checkWhatsapp && uniqueToCheck.length > 0) {
+    let targetAccount = null;
+    if (whatsappAccountId) {
+      await assertStaffWhatsappAccountAccess(req, Number(whatsappAccountId));
+      const accRes = await query(
+        `SELECT * FROM whatsapp_accounts WHERE id = $1 AND client_id = $2 AND is_active = TRUE LIMIT 1`,
+        [Number(whatsappAccountId), req.tenantId]
+      );
+      targetAccount = accRes.rows[0] || null;
+    } else {
+      const accRes = await query(
+        `SELECT * FROM whatsapp_accounts WHERE client_id = $1 AND is_active = TRUE AND status = 'connected' ORDER BY id ASC LIMIT 1`,
+        [req.tenantId]
+      );
+      targetAccount = accRes.rows[0] || null;
+    }
+
+    if (!targetAccount) {
+      whatsappCheckNote = 'No connected WhatsApp sender available; numbers marked unchecked.';
+    } else {
+      const checkRes = await whatsappProvider.checkNumbersOnWhatsapp({
+        account: targetAccount,
+        numbers: uniqueToCheck,
+      });
+      if (checkRes?.ok && checkRes.results) {
+        whatsappCheckPerformed = true;
+        const checkedMap = checkRes.results;
+        const updates = [];
+        for (const r of rows) {
+          if (r.syncStatus === 'invalid' || !r.mobileNumber) continue;
+          if (Object.prototype.hasOwnProperty.call(checkedMap, r.mobileNumber)) {
+            r.whatsappStatus = checkedMap[r.mobileNumber] ? 'on_whatsapp' : 'not_on_whatsapp';
+            if (r.existingContactId) {
+              updates.push({ id: r.existingContactId, status: r.whatsappStatus });
+            }
+          }
+        }
+        if (updates.length > 0) {
+          await query(
+            `UPDATE contacts AS c
+             SET whatsapp_status = x.status, whatsapp_checked_at = NOW()
+             FROM jsonb_to_recordset($1::jsonb) AS x(id bigint, status text)
+             WHERE c.id = x.id AND c.client_id = $2`,
+            [JSON.stringify(updates), req.tenantId]
+          ).catch(() => {});
+        }
+      } else {
+        whatsappCheckNote = checkRes?.reason || 'WhatsApp sender is offline; numbers marked unchecked.';
+      }
+    }
+  }
+
+  const summary = {
+    total: rows.length,
+    newCount: rows.filter((r) => r.syncStatus === 'new').length,
+    newOnWhatsappCount: rows.filter((r) => r.syncStatus === 'new' && r.whatsappStatus === 'on_whatsapp').length,
+    alreadyAddedCount: rows.filter((r) => r.syncStatus === 'already_added').length,
+    duplicateInFileCount: rows.filter((r) => r.syncStatus === 'duplicate_in_file').length,
+    notOnWhatsappCount: rows.filter((r) => r.whatsappStatus === 'not_on_whatsapp').length,
+    onWhatsappCount: rows.filter((r) => r.whatsappStatus === 'on_whatsapp').length,
+    uncheckedCount: rows.filter((r) => r.whatsappStatus === 'unchecked').length,
+    invalidCount: rows.filter((r) => r.syncStatus === 'invalid').length,
+    whatsappCheckPerformed,
+    whatsappCheckNote,
+  };
+
+  return { ...validation, summary };
+}
+
 router.post(
   '/import/validate',
   authenticate,
@@ -704,14 +831,16 @@ router.post(
       if (rawHeaderRow !== undefined && rawHeaderRow !== null && rawHeaderRow !== '') {
         headerRowOverride = z.coerce.number().int().min(1).max(100).parse(rawHeaderRow);
       }
-      const result = await parseAndValidateExcel(req.file.buffer, req.tenantId, req.file.originalname, {
+      const checkWhatsapp = String(req.body?.checkWhatsapp ?? req.query?.checkWhatsapp ?? 'true') !== 'false';
+      const whatsappAccountId = req.body?.whatsappAccountId || req.query?.whatsappAccountId || null;
+
+      const parsed = await parseAndValidateExcel(req.file.buffer, req.tenantId, req.file.originalname, {
         headerRowOverride,
       });
+      const result = await enrichWithWhatsappChecks(req, parsed, { checkWhatsapp, whatsappAccountId });
       return sendSuccess(res, {
         message: 'Excel file validated.',
-        data: {
-          ...result,
-        },
+        data: result,
       });
     } catch (err) {
       return next(err);
@@ -749,10 +878,24 @@ router.post(
       if (rawHeaderRow !== undefined && rawHeaderRow !== null && rawHeaderRow !== '') {
         headerRowOverride = z.coerce.number().int().min(1).max(100).parse(rawHeaderRow);
       }
-      const validation = await parseAndValidateExcel(req.file.buffer, req.tenantId, req.file.originalname, {
+      const skipAlreadyAdded = String(req.body?.skipAlreadyAdded ?? req.query?.skipAlreadyAdded ?? 'true') !== 'false';
+      const skipNotOnWhatsapp = String(req.body?.skipNotOnWhatsapp ?? req.query?.skipNotOnWhatsapp ?? 'true') !== 'false';
+      const whatsappAccountId = req.body?.whatsappAccountId || req.query?.whatsappAccountId || null;
+
+      const parsed = await parseAndValidateExcel(req.file.buffer, req.tenantId, req.file.originalname, {
         headerRowOverride,
       });
-      const validRows = validation.previewRows.filter((r) => r.valid);
+      const validation = await enrichWithWhatsappChecks(req, parsed, {
+        checkWhatsapp: skipNotOnWhatsapp,
+        whatsappAccountId,
+      });
+
+      const validRows = (validation.previewRows || []).filter((r) => {
+        if (r.syncStatus === 'invalid' || r.syncStatus === 'duplicate_in_file') return false;
+        if (skipAlreadyAdded && r.syncStatus === 'already_added') return false;
+        if (skipNotOnWhatsapp && r.whatsappStatus === 'not_on_whatsapp') return false;
+        return r.valid || (!skipAlreadyAdded && r.syncStatus === 'already_added');
+      });
 
       const jobSummary = await withTransaction(async (tx) => {
         const jobRes = await tx.query(
@@ -771,11 +914,16 @@ router.post(
             custom_data: r.customData || {},
             consent_given: r.consentGiven !== false,
             is_opted_out: Boolean(r.isOptedOut),
+            whatsapp_status:
+              r.whatsappStatus === 'on_whatsapp' || r.whatsappStatus === 'not_on_whatsapp'
+                ? r.whatsappStatus
+                : 'unknown',
           }));
           await tx.query(
-            `INSERT INTO contacts (client_id, mobile_number, full_name, email, custom_data, consent_given, consent_at, is_opted_out, created_by)
-             SELECT $1, x.mobile, x.name, x.email, x.custom_data, x.consent_given, CASE WHEN x.consent_given THEN NOW() ELSE NULL END, x.is_opted_out, $3
-             FROM jsonb_to_recordset($2::jsonb) AS x(mobile text, name text, email text, custom_data jsonb, consent_given boolean, is_opted_out boolean)
+            `INSERT INTO contacts (client_id, mobile_number, full_name, email, custom_data, consent_given, consent_at, is_opted_out, whatsapp_status, whatsapp_checked_at, created_by)
+             SELECT $1, x.mobile, x.name, x.email, x.custom_data, x.consent_given, CASE WHEN x.consent_given THEN NOW() ELSE NULL END, x.is_opted_out,
+                    x.whatsapp_status, CASE WHEN x.whatsapp_status <> 'unknown' THEN NOW() ELSE NULL END, $3
+             FROM jsonb_to_recordset($2::jsonb) AS x(mobile text, name text, email text, custom_data jsonb, consent_given boolean, is_opted_out boolean, whatsapp_status text)
              ON CONFLICT (client_id, mobile_number) DO UPDATE SET
                full_name = EXCLUDED.full_name,
                email = EXCLUDED.email,
@@ -785,8 +933,9 @@ router.post(
                is_active = TRUE,
                deleted_at = NULL,
                is_opted_out = EXCLUDED.is_opted_out,
-               updated_at = NOW()
-             WHERE contacts.deleted_at IS NOT NULL`,
+               whatsapp_status = CASE WHEN EXCLUDED.whatsapp_status <> 'unknown' THEN EXCLUDED.whatsapp_status ELSE contacts.whatsapp_status END,
+               whatsapp_checked_at = CASE WHEN EXCLUDED.whatsapp_status <> 'unknown' THEN NOW() ELSE contacts.whatsapp_checked_at END,
+               updated_at = NOW()`,
             [req.tenantId, JSON.stringify(contactRows), req.auth.userId]
           );
         }

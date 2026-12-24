@@ -2,6 +2,7 @@ import { Queue, Worker } from 'bullmq';
 import Redis from 'ioredis';
 import { env } from '../config/env.js';
 import { AppError } from '../utils/appError.js';
+import { recordErrorLog } from '../services/errorLog.service.js';
 
 export const QUEUE_NAMES = Object.freeze({
   CAMPAIGN_SEND: 'campaign-send',
@@ -111,6 +112,14 @@ export function createBullWorker(name, processor, opts = {}) {
       return;
     }
     console.error(`[BullMQ Worker Error] ${name}:`, msg);
+    recordErrorLog({
+      errorName: err?.name || 'BullMQWorkerError',
+      errorType: 'worker',
+      severity: 'error',
+      message: msg,
+      stackTrace: err?.stack || null,
+      sourcePath: `worker:${name}`,
+    }).catch(() => {});
   });
   return worker;
 }

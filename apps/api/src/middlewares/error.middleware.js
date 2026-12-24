@@ -1,6 +1,7 @@
 import { ZodError } from 'zod';
 import { sendError } from '../utils/apiResponse.js';
 import { AppError } from '../utils/appError.js';
+import { recordErrorLog } from '../services/errorLog.service.js';
 
 function setRetryAfterHeader(res, seconds = 5) {
   if (typeof res?.setHeader !== 'function') return;
@@ -26,6 +27,20 @@ function logServerError(err, req, statusCode) {
       stack: err?.stack || null,
     })
   );
+  recordErrorLog({
+    errorId: req?.requestId || null,
+    errorName: err?.name || 'Error',
+    errorType: err?.code && /^[0-9A-Z]{5}$/.test(String(err.code)) ? 'database' : 'backend',
+    severity: statusCode >= 500 ? 'error' : 'warning',
+    message: err?.message || 'Unexpected server error',
+    stackTrace: err?.stack || null,
+    sourcePath: req?.originalUrl || req?.url || null,
+    httpStatus: statusCode,
+    actorRole: req?.auth?.role || req?.auth?.actorType || null,
+    actorId: req?.auth?.userId || null,
+    clientId: req?.tenantId || req?.auth?.clientId || null,
+    metadata: { method: req?.method || null, code: err?.code || null },
+  }).catch(() => {});
 }
 
 export function notFoundHandler(req, res) {

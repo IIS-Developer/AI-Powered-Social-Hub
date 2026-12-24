@@ -40,7 +40,7 @@ import { hasPermission } from '../../../lib/permissions';
 import { normalizeKey } from '../../../lib/format';
 import { applyFieldErrors, notifyApiError } from '../../../lib/notify';
 
-import { AppTable, PageHeader } from '../../../components/shared';
+import { AppTable, ExportDataButton, PageHeader } from '../../../components/shared';
 const { Title, Text, Paragraph } = Typography;
 
 export default function DynamicFieldsPage() {
@@ -248,6 +248,24 @@ export default function DynamicFieldsPage() {
                 }))}
               />
             )}
+            <ExportDataButton
+              filename="custom-fields"
+              title="Custom Fields"
+              columns={[
+                { key: 'label', header: 'Label' },
+                { key: 'field_key', header: 'Field Key' },
+                { key: 'field_type', header: 'Type' },
+                { key: 'is_required', header: 'Required' },
+                { key: 'status', header: 'Status' },
+              ]}
+              rows={fields.map((f) => ({
+                label: f.label,
+                field_key: f.field_key,
+                field_type: f.field_type,
+                is_required: f.is_required ? 'Yes' : 'No',
+                status: f.is_active ? 'Active' : 'Inactive',
+              }))}
+            />
             <Button icon={<DownloadOutlined />} onClick={handleDownloadSampleExcel} disabled={!user || (isSuperAdmin && !selectedClientId)}>
               Sample Excel (.xlsx)
             </Button>

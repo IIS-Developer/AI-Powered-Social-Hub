@@ -8,6 +8,7 @@ import messageTemplatesRoutes from '../modules/campaigns/messageTemplates.routes
 import contactGroupsRoutes from '../modules/contacts/contactGroups.routes.js';
 import contactsRoutes from '../modules/contacts/contacts.routes.js';
 import dynamicFieldsRoutes from '../modules/dynamic-fields/dynamicFields.routes.js';
+import exportsRoutes from '../modules/exports/exports.routes.js';
 import healthRoutes from '../modules/health/health.routes.js';
 import { adminLandingRouter, publicLandingRouter } from '../modules/landing-content/landingContent.routes.js';
 import pdfDeliveryRoutes from '../modules/pdf-delivery/pdfDelivery.routes.js';
@@ -42,5 +43,6 @@ router.use('/pdf/templates', pdfTemplatesRoutes);
 router.use('/pdf/delivery', pdfDeliveryRoutes);
 router.use('/pdf', pdfGenerationRoutes);
 router.use('/reports', reportsRoutes);
+router.use('/exports', exportsRoutes);
 
 export default router;

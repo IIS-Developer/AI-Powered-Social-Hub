@@ -3,7 +3,8 @@
 import React from 'react';
 import { ReloadOutlined } from '@ant-design/icons';
 import { Button, Space, Typography } from 'antd';
-import { clearGetCache, reportClientError } from '../../services/apiClient';
+import { clearGetCache } from '../../services/apiClient';
+import { reportDedupedClientError } from '../../lib/errorReporter';
 
 const { Text } = Typography;
 
@@ -30,7 +31,7 @@ export default class SectionErrorBoundary extends React.Component {
       name: error?.name || 'Error',
       message: safeMsg,
     });
-    reportClientError({
+    reportDedupedClientError({
       name: error?.name || 'SectionError',
       message: safeMsg,
       requestId: refId,

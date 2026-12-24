@@ -66,7 +66,7 @@ import { notifyApiError, notifySuccess, notifyWarning } from '../../../lib/notif
 import { resolveErrorInfo } from '../../../lib/errorMessages';
 import { PERMISSIONS } from '@social-hub/shared';
 
-import { AppTable, ExcelHeaderNotice, ExcelUploadButton, PageHeader, SectionErrorBoundary, StatusTag } from '../../../components/shared';
+import { AppTable, ExcelHeaderNotice, ExcelUploadButton, ExportDataButton, PageHeader, SectionErrorBoundary, StatusTag } from '../../../components/shared';
 const { Title, Text, Paragraph } = Typography;
 
 const QUICK_EXCEL_TEMPLATES = [
@@ -560,6 +560,24 @@ export default function MessageCampaignsPage() {
       <Space direction="vertical" size={20} style={{ width: '100%' }}>
         <PageHeader icon={<MessageOutlined />} title={<>Message Campaigns</>} subtitle={<>Create bulk WhatsApp campaigns, pick templates, choose recipients, and track delivery.</>}>
           <Space wrap>
+            <ExportDataButton
+              filename="campaigns"
+              title="Message Campaigns"
+              columns={[
+                { key: 'name', header: 'Campaign Name' },
+                { key: 'status', header: 'Status' },
+                { key: 'total_recipients', header: 'Total' },
+                { key: 'sent_count', header: 'Sent' },
+                { key: 'failed_count', header: 'Failed' },
+              ]}
+              rows={campaigns.map((c) => ({
+                name: c.name,
+                status: c.status,
+                total_recipients: c.total_recipients ?? 0,
+                sent_count: c.sent_count ?? 0,
+                failed_count: c.failed_count ?? 0,
+              }))}
+            />
             {user && canCampaignAdd && (
               <Button icon={<SendOutlined />} onClick={() => setCampaignModalOpen(true)}>
                 Send to Contacts

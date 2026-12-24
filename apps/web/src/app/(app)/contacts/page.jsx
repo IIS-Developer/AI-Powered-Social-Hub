@@ -35,6 +35,7 @@ import {
   Table,
   Tabs,
   Tag,
+  Tooltip,
   Typography,
 } from 'antd';
 import AppShell from '../../../components/AppShell';
@@ -49,7 +50,7 @@ import { formatDateTime } from '../../../lib/format';
 import { applyFieldErrors, notifyApiError, notifyError, notifySuccess, notifyWarning } from '../../../lib/notify';
 import { PERMISSIONS } from '@social-hub/shared';
 
-import { AppTable, ExcelHeaderNotice, ExcelUploadButton, PageHeader, useServerTable } from '../../../components/shared';
+import { AppTable, ExcelHeaderNotice, ExcelUploadButton, ExportDataButton, PageHeader, useServerTable } from '../../../components/shared';
 const { Title, Text } = Typography;
 
 function renderDynamicFieldInput(field) {
@@ -87,6 +88,10 @@ export default function ContactsPage() {
   const [search, setSearch] = useState('');
   const [groupFilter, setGroupFilter] = useState(null);
   const [consentFilter, setConsentFilter] = useState('all');
+  const [whatsappStatusFilter, setWhatsappStatusFilter] = useState('all');
+  const [previewFilter, setPreviewFilter] = useState('all');
+  const [skipAlreadyAdded, setSkipAlreadyAdded] = useState(true);
+  const [skipNotOnWhatsapp, setSkipNotOnWhatsapp] = useState(true);
   const [groupSearch, setGroupSearch] = useState('');
   const [groupName, setGroupName] = useState('');
   const [selectedContactIds, setSelectedContactIds] = useState([]);
@@ -114,7 +119,10 @@ export default function ContactsPage() {
 
   // Server-side paginated contacts table (q/page/limit/sortBy -> API envelope)
   const serverTable = useServerTable('/contacts', {
-    extraParams: { groupId: groupFilter },
+    extraParams: {
+      groupId: groupFilter,
+      ...(whatsappStatusFilter !== 'all' ? { whatsappStatus: whatsappStatusFilter } : {}),
+    },
     enabled: Boolean(user) && !(user?.role === 'super_admin' && !activeClientId),
     deps: [activeClientId],
   });
@@ -499,10 +507,14 @@ export default function ContactsPage() {
       importIdemKeyRef.current = newIdempotencyKey();
     }
     try {
-      const data = await uploadSpreadsheetFile('/contacts/import', selectedExcelFile, {
-        headerRow: excelValidation?.headerRow || null,
-        idempotencyKey: importIdemKeyRef.current,
-      });
+      const data = await uploadSpreadsheetFile(
+        `/contacts/import?skipAlreadyAdded=${skipAlreadyAdded}&skipNotOnWhatsapp=${skipNotOnWhatsapp}`,
+        selectedExcelFile,
+        {
+          headerRow: excelValidation?.headerRow || null,
+          idempotencyKey: importIdemKeyRef.current,
+        }
+      );
       importIdemKeyRef.current = null;
       notifySuccess('Import complete', 
         `Imported ${data.importedRows} valid rows (${data.invalidRows} invalid skipped).`
@@ -554,6 +566,28 @@ export default function ContactsPage() {
                 <Button icon={<FileExcelOutlined />} disabled={!user}>Excel Tools ▾</Button>
               </Dropdown>
             )}
+            <ExportDataButton
+              filename="contacts"
+              title="Contacts"
+              columns={[
+                { key: 'full_name', header: 'Name' },
+                { key: 'mobile_number', header: 'Mobile' },
+                { key: 'email', header: 'Email' },
+                { key: 'whatsapp_status', header: 'WhatsApp Status' },
+                { key: 'consent', header: 'Consent' },
+              ]}
+              fetchRows={async () => {
+                const res = await apiRequest('/contacts', { auth: true });
+                const list = res?.data?.items || res?.data || [];
+                return list.map((c) => ({
+                  full_name: c.full_name,
+                  mobile_number: c.mobile_number,
+                  email: c.email || '',
+                  whatsapp_status: c.whatsapp_status || 'unknown',
+                  consent: c.is_opted_out ? 'Opted Out' : c.consent_given ? 'Consented' : 'No Consent',
+                }));
+              }}
+            />
             <Button
               icon={<PlusOutlined />}
               onClick={() => {
@@ -627,6 +661,17 @@ export default function ContactsPage() {
                           { value: 'all', label: 'All Statuses' },
                           { value: 'consented', label: 'Consented' },
                           { value: 'opted_out', label: 'Opted Out' },
+                        ]}
+                      />
+                      <Select
+                        style={{ width: 170 }}
+                        value={whatsappStatusFilter}
+                        onChange={setWhatsappStatusFilter}
+                        options={[
+                          { value: 'all', label: 'All WhatsApp' },
+                          { value: 'on_whatsapp', label: 'On WhatsApp' },
+                          { value: 'not_on_whatsapp', label: 'Not on WhatsApp' },
+                          { value: 'unknown', label: 'Unchecked' },
                         ]}
                       />
                     </Space>
@@ -719,6 +764,15 @@ export default function ContactsPage() {
                             ),
                           },
                           {
+                            title: 'WhatsApp',
+                            dataIndex: 'whatsapp_status',
+                            render: (ws) => {
+                              if (ws === 'on_whatsapp') return <Tag color="green">On WhatsApp</Tag>;
+                              if (ws === 'not_on_whatsapp') return <Tag color="red">Not on WhatsApp</Tag>;
+                              return <Tag color="default">Unchecked</Tag>;
+                            },
+                          },
+                          {
                             title: 'Action',
                             render: (_, rec) => (
                               <Space>
@@ -790,27 +844,109 @@ export default function ContactsPage() {
                         <Alert
                           type={excelValidation.invalidRows > 0 ? 'warning' : 'success'}
                           showIcon
-                          message={`Total: ${excelValidation.totalRows} · Valid: ${excelValidation.validRows} · Invalid: ${excelValidation.invalidRows}`}
+                          message={`Total: ${excelValidation.summary?.total ?? excelValidation.totalRows} · New: ${excelValidation.summary?.newCount ?? excelValidation.validRows} · Already Added: ${excelValidation.summary?.alreadyAddedCount ?? 0} · Not on WhatsApp: ${excelValidation.summary?.notOnWhatsappCount ?? 0} · Invalid: ${excelValidation.summary?.invalidCount ?? excelValidation.invalidRows}`}
                         />
+                        {excelValidation.summary?.whatsappCheckNote && (
+                          <Alert type="info" showIcon message={excelValidation.summary.whatsappCheckNote} />
+                        )}
+                        <Space wrap align="center" style={{ justifyContent: 'space-between', width: '100%' }}>
+                          <Space wrap size={6}>
+                            {[
+                              { key: 'all', label: `All (${excelValidation.previewRows?.length || 0})` },
+                              { key: 'new_ready', label: `New & Ready (${excelValidation.summary?.newCount ?? 0})` },
+                              { key: 'already_added', label: `Already Added (${excelValidation.summary?.alreadyAddedCount ?? 0})` },
+                              { key: 'not_on_whatsapp', label: `Not on WhatsApp (${excelValidation.summary?.notOnWhatsappCount ?? 0})` },
+                              { key: 'duplicate_in_file', label: `Duplicate in File (${excelValidation.summary?.duplicateInFileCount ?? 0})` },
+                              { key: 'invalid', label: `Invalid (${excelValidation.summary?.invalidCount ?? 0})` },
+                            ].map((pill) => (
+                              <Button
+                                key={pill.key}
+                                size="small"
+                                type={previewFilter === pill.key ? 'primary' : 'default'}
+                                onClick={() => setPreviewFilter(pill.key)}
+                              >
+                                {pill.label}
+                              </Button>
+                            ))}
+                          </Space>
+                          <Space wrap size={12}>
+                            <Checkbox checked={skipAlreadyAdded} onChange={(e) => setSkipAlreadyAdded(e.target.checked)}>
+                              Skip already added numbers
+                            </Checkbox>
+                            <Checkbox checked={skipNotOnWhatsapp} onChange={(e) => setSkipNotOnWhatsapp(e.target.checked)}>
+                              Skip numbers not on WhatsApp
+                            </Checkbox>
+                            <ExportDataButton
+                              size="small"
+                              filename={`import-preview-${previewFilter}`}
+                              title="Smart Excel Import Preview"
+                              columns={[
+                                { key: 'rowNumber', header: 'Row' },
+                                { key: 'fullName', header: 'Name' },
+                                { key: 'mobileNumber', header: 'Mobile' },
+                                { key: 'syncStatus', header: 'Sync Status' },
+                                { key: 'whatsappStatus', header: 'WhatsApp Status' },
+                                { key: 'reasonsText', header: 'Reasons' },
+                              ]}
+                              rows={(excelValidation.previewRows || [])
+                                .filter((r) => {
+                                  if (previewFilter === 'new_ready') return r.syncStatus === 'new' && r.whatsappStatus !== 'not_on_whatsapp';
+                                  if (previewFilter === 'already_added') return r.syncStatus === 'already_added';
+                                  if (previewFilter === 'not_on_whatsapp') return r.whatsappStatus === 'not_on_whatsapp';
+                                  if (previewFilter === 'duplicate_in_file') return r.syncStatus === 'duplicate_in_file';
+                                  if (previewFilter === 'invalid') return r.syncStatus === 'invalid';
+                                  return true;
+                                })
+                                .map((r) => ({
+                                  rowNumber: r.rowNumber,
+                                  fullName: r.fullName,
+                                  mobileNumber: r.mobileNumber,
+                                  syncStatus: r.syncStatus,
+                                  whatsappStatus: r.whatsappStatus,
+                                  reasonsText: (r.reasons || []).join('; ') || 'Ready',
+                                }))}
+                            />
+                          </Space>
+                        </Space>
                           <AppTable
                             tableId="contacts-excel-preview"
                             size="small"
                             rowKey="rowNumber"
-                            pagination={false}
-                            dataSource={excelValidation.previewRows}
+                            pagination={{ pageSize: 25, showSizeChanger: true }}
+                            dataSource={(excelValidation.previewRows || []).filter((r) => {
+                              if (previewFilter === 'new_ready') return r.syncStatus === 'new' && r.whatsappStatus !== 'not_on_whatsapp';
+                              if (previewFilter === 'already_added') return r.syncStatus === 'already_added';
+                              if (previewFilter === 'not_on_whatsapp') return r.whatsappStatus === 'not_on_whatsapp';
+                              if (previewFilter === 'duplicate_in_file') return r.syncStatus === 'duplicate_in_file';
+                              if (previewFilter === 'invalid') return r.syncStatus === 'invalid';
+                              return true;
+                            })}
                             columns={[
                               { title: 'Row', dataIndex: 'rowNumber', width: 70 },
                               { title: 'Name', dataIndex: 'fullName' },
                               { title: 'Mobile', dataIndex: 'mobileNumber' },
                               {
-                                title: 'Status',
-                                dataIndex: 'valid',
-                                render: (ok) =>
-                                  ok ? (
-                                    <Tag icon={<CheckCircleOutlined />} color="green">Valid</Tag>
-                                  ) : (
-                                    <Tag icon={<CloseCircleOutlined />} color="red">Invalid</Tag>
-                                  ),
+                                title: 'Sync Status',
+                                dataIndex: 'syncStatus',
+                                render: (st) => {
+                                  if (st === 'new') return <Tag icon={<CheckCircleOutlined />} color="green">New</Tag>;
+                                  if (st === 'already_added') return <Tag color="blue">Already Added</Tag>;
+                                  if (st === 'duplicate_in_file') return <Tag color="orange">Duplicate in File</Tag>;
+                                  return <Tag icon={<CloseCircleOutlined />} color="red">Invalid</Tag>;
+                                },
+                              },
+                              {
+                                title: 'WhatsApp Status',
+                                dataIndex: 'whatsappStatus',
+                                render: (ws) => {
+                                  if (ws === 'on_whatsapp') return <Tag color="green">On WhatsApp</Tag>;
+                                  if (ws === 'not_on_whatsapp') return <Tag color="red">Not on WhatsApp</Tag>;
+                                  return (
+                                    <Tooltip title="WhatsApp sender was offline or skipped">
+                                      <Tag color="default">Unchecked</Tag>
+                                    </Tooltip>
+                                  );
+                                },
                               },
                               {
                                 title: 'Reasons',

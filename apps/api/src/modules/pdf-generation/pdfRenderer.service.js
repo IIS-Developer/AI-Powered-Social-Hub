@@ -47,7 +47,7 @@ function escapeHtml(str) {
     .replaceAll("'", '&#39;');
 }
 
-async function findBrowserBinary() {
+export async function findBrowserBinary() {
   const candidates = [
     process.env.CHROMIUM_PATH,
     process.env.PUPPETEER_EXECUTABLE_PATH,

@@ -35,7 +35,7 @@ import { hasPermission, CLIENT_ROLE_OPTIONS, ROLE_LABELS } from '../../../lib/pe
 import { applyFieldErrors, notifyApiError, notifySuccess } from '../../../lib/notify';
 import { PERMISSIONS, STAFF_PERMISSION_MATRIX } from '@social-hub/shared';
 
-import { AppTable, PageHeader } from '../../../components/shared';
+import { AppTable, ExportDataButton, PageHeader } from '../../../components/shared';
 const { Title, Text } = Typography;
 
 const CRUD_ACTIONS = ['view', 'add', 'edit', 'delete'];
@@ -407,6 +407,24 @@ export default function UsersRolesPage() {
                 }))}
               />
             )}
+            <ExportDataButton
+              filename="team-users"
+              title="Team & Staff"
+              columns={[
+                { key: 'full_name', header: 'Full Name' },
+                { key: 'email', header: 'Email' },
+                { key: 'mobile', header: 'Mobile' },
+                { key: 'user_type', header: 'Role' },
+                { key: 'status', header: 'Status' },
+              ]}
+              rows={users.map((u) => ({
+                full_name: u.full_name,
+                email: u.email,
+                mobile: u.mobile || '',
+                user_type: u.user_type,
+                status: u.is_active ? 'Active' : 'Inactive',
+              }))}
+            />
             <Button type="primary" icon={<PlusOutlined />} onClick={() => setModalOpen(true)} disabled={!user || !canAdd}>
               Add User
             </Button>

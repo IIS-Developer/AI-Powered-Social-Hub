@@ -39,7 +39,7 @@ import { formatDateTime, formatDisplayPhone, formatSenderNumberDisplay } from '.
 import { notifyApiError, notifySuccess, notifyWarning } from '../../../lib/notify';
 import { PERMISSIONS } from '@social-hub/shared';
 
-import { AppTable, ConfirmDeleteButton, PageHeader, SectionErrorBoundary } from '../../../components/shared';
+import { AppTable, ConfirmDeleteButton, ExportDataButton, PageHeader, SectionErrorBoundary } from '../../../components/shared';
 const { Title, Text, Paragraph } = Typography;
 
 
@@ -659,6 +659,24 @@ export default function WhatsAppPage() {
         <Space direction="vertical" size={20} style={{ width: '100%' }}>
           <PageHeader icon={<MessageOutlined />} title={<>WhatsApp</>} subtitle={<>Link your sender phone and review sent message history.</>}>
             <Space wrap>
+              <ExportDataButton
+                filename="whatsapp-accounts"
+                title="WhatsApp Accounts"
+                columns={[
+                  { key: 'label', header: 'Sender Name' },
+                  { key: 'phone_number', header: 'Sender Number' },
+                  { key: 'status', header: 'Status' },
+                  { key: 'messages_sent_today', header: 'Sent Today' },
+                  { key: 'daily_cap', header: 'Daily Cap' },
+                ]}
+                rows={accounts.map((a) => ({
+                  label: a.label,
+                  phone_number: formatSenderNumberDisplay(a).text,
+                  status: getAccountStatusLabel(a.status, a.live_status),
+                  messages_sent_today: a.messages_sent_today ?? 0,
+                  daily_cap: a.daily_cap ?? 0,
+                }))}
+              />
               {user && canWaAdd && (
                 <Button type="primary" icon={<QrcodeOutlined />} loading={connectingLoading} onClick={() => handleQuickConnect()}>
                   Connect WhatsApp

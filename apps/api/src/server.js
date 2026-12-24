@@ -5,6 +5,7 @@ import { env } from './config/env.js';
 import { closeSocketServer, initSocketServer } from './config/socket.js';
 import { closeAllQueues } from './queues/queueFactory.js';
 import { markSocketOwnerProcess, whatsappProvider } from './modules/whatsapp/whatsappProvider.adapter.js';
+import { recordErrorLog } from './services/errorLog.service.js';
 
 markSocketOwnerProcess();
 
@@ -57,6 +58,13 @@ process.on('unhandledRejection', (reason) => {
       message: reason?.message || String(reason),
     })
   );
+  recordErrorLog({
+    errorName: reason?.name || 'UnhandledRejection',
+    errorType: 'backend',
+    severity: 'critical',
+    message: reason?.message || String(reason),
+    stackTrace: reason?.stack || null,
+  }).catch(() => {});
   shutdown('unhandledRejection', 1);
 });
 
@@ -70,5 +78,12 @@ process.on('uncaughtException', (err) => {
       message: err?.message || String(err),
     })
   );
+  recordErrorLog({
+    errorName: err?.name || 'UncaughtException',
+    errorType: 'backend',
+    severity: 'critical',
+    message: err?.message || 'Uncaught exception',
+    stackTrace: err?.stack || null,
+  }).catch(() => {});
   shutdown('uncaughtException', 1);
 });

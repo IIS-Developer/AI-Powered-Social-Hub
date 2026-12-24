@@ -45,7 +45,8 @@ import { CLIENT_ROLE_OPTIONS, MODULE_LABELS } from '../../../lib/permissions';
 import { applyFieldErrors, notifyApiError, notifySuccess, notifyWarning } from '../../../lib/notify';
 import { resolveErrorInfo } from '../../../lib/errorMessages';
 
-import { AppTable, PageHeader } from '../../../components/shared';
+import { AppTable, ExportDataButton, PageHeader } from '../../../components/shared';
+import AdminErrorLogsTab from '../../../components/super-admin/AdminErrorLogsTab';
 const { Title, Text } = Typography;
 
 const INDUSTRY_OPTIONS = [
@@ -574,6 +575,27 @@ export default function SuperAdminPage() {
                           { label: 'Suspended', value: 'suspended' },
                         ]}
                       />
+                      <ExportDataButton
+                        filename="organizations"
+                        title="Organizations"
+                        subtitle="Super Admin Workspaces Export"
+                        columns={[
+                          { key: 'name', header: 'Shop Name' },
+                          { key: 'client_code', header: 'Slug' },
+                          { key: 'industry_type', header: 'Industry' },
+                          { key: 'status', header: 'Status' },
+                          { key: 'contact_email', header: 'Contact Email' },
+                          { key: 'contact_phone', header: 'Contact Phone' },
+                        ]}
+                        rows={clients.map((c) => ({
+                          name: c.name,
+                          client_code: c.client_code,
+                          industry_type: c.industry_type || 'General',
+                          status: c.is_active ? 'active' : 'suspended',
+                          contact_email: c.contact_email || '',
+                          contact_phone: c.contact_phone || '',
+                        }))}
+                      />
                     </Space>
                       <AppTable
                         tableId="superadmin-clients"
@@ -802,6 +824,11 @@ export default function SuperAdminPage() {
                     />
                   </Space>
                 ),
+              },
+              {
+                key: 'error-logs',
+                label: 'Error Logs',
+                children: <AdminErrorLogsTab />,
               },
             ]}
           />
