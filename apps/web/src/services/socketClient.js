@@ -8,6 +8,7 @@ let connectInFlight = null;
 let connectEpoch = 0;
 let everConnected = false;
 let socketPaused = false;
+let consecutiveErrors = 0;
 const listeners = new Map();
 const statusListeners = new Set();
 
@@ -59,6 +60,7 @@ async function loadIo() {
 function isServerlessSocketUnsupported() {
   if (typeof window === 'undefined') return false;
   if (process.env.NEXT_PUBLIC_DISABLE_SOCKET === 'true') return true;
+  if (process.env.NEXT_PUBLIC_ENABLE_SOCKET === 'true') return false;
   const origin = resolveSocketOrigin();
   return origin.includes('.vercel.app') || window.location.hostname.endsWith('.vercel.app');
 }
@@ -110,6 +112,7 @@ export function connectSocket(clientId = null) {
       socket.on('connect', () => {
         everConnected = true;
         socketPaused = false;
+        consecutiveErrors = 0;
         notifySocketStatus();
         const cid = getActiveClientId();
         if (cid) socket?.emit('join:client', Number(cid));
@@ -123,8 +126,15 @@ export function connectSocket(clientId = null) {
       });
 
       socket.on('connect_error', (err) => {
+        consecutiveErrors += 1;
         const code = err?.data?.code;
-        if (!getAccessToken() || code === 'UNAUTHENTICATED' || code === 'SESSION_REVOKED' || code === 'TOKEN_EXPIRED') {
+        if (
+          !getAccessToken() ||
+          code === 'UNAUTHENTICATED' ||
+          code === 'SESSION_REVOKED' ||
+          code === 'TOKEN_EXPIRED' ||
+          (!everConnected && consecutiveErrors >= 3)
+        ) {
           disconnectSocket();
           return;
         }
