@@ -10,7 +10,8 @@ npm-debug.log*
 *.pdf
 *.xlsx
 *.csv
-apps/web
+apps/web/**
+!apps/web/package.json
 apps/api/tests
 apps/api/storage
 docs
