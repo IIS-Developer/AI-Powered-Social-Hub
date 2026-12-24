@@ -840,9 +840,9 @@ select:focus-visible,
 
 .ant-modal-content {
   background: var(--neu-surface) !important;
-  border-radius: 1.35rem !important;
-  border: 1px solid rgba(255, 255, 255, 0.85);
-  box-shadow: 0 20px 44px rgba(45, 45, 60, 0.18) !important;
+  border-radius: var(--neu-radius-md) !important;
+  border: 1px solid #e2e2e8 !important;
+  box-shadow: none !important;
   max-height: calc(100vh - 40px);
   display: flex;
   flex-direction: column;
@@ -850,7 +850,8 @@ select:focus-visible,
 
 .ant-modal-body {
   overflow-y: auto;
-  overflow-x: hidden;
+  overflow-x: visible;
+  padding: 6px 8px;
   flex: 1 1 auto;
 }
 
@@ -905,9 +906,18 @@ select:focus-visible,
 .ant-modal-content,
 .ant-dropdown-menu,
 .ant-select-dropdown,
-.ant-popover-inner {
+.ant-popover-inner,
+.ant-picker-dropdown .ant-picker-panel-container {
   border-radius: var(--neu-radius-md) !important;
-  box-shadow: var(--neu-shadow-floating) !important;
+  border: 1px solid #e2e2e8 !important;
+  box-shadow: none !important;
+}
+
+.ant-form-item-has-error .ant-input,
+.ant-form-item-has-error .ant-input-affix-wrapper,
+.ant-form-item-has-error .ant-select-selector,
+.ant-form-item-has-error .ant-input-number {
+  border-color: #ef4444 !important;
 }
 
 @keyframes neuFadeUp {

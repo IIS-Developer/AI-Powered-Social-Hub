@@ -2,6 +2,7 @@
 
 import { Button, notification } from 'antd';
 import { resolveErrorInfo } from './errorMessages';
+import { applyFormApiErrors } from './formErrors';
 
 // Registered by NotificationBridge from App.useApp() so every notify.* call
 // shares the themed, configured antd notification instance.
@@ -124,20 +125,9 @@ export function notifyApiError(err, { onConnectWhatsApp, ...options } = {}) {
 }
 
 /**
- * Maps backend VALIDATION_ERROR details ([{ path, message }]) onto an Ant Design Form instance.
+ * Maps backend VALIDATION_ERROR and 409 ALREADY_REGISTERED field errors onto an Ant Design Form instance.
  * Returns true if field errors were applied.
  */
-export function applyFieldErrors(form, err) {
-  if (!form || err?.code !== 'VALIDATION_ERROR' || !Array.isArray(err?.details) || err.details.length === 0) {
-    return false;
-  }
-  const fields = err.details
-    .filter((d) => d?.path)
-    .map((d) => ({
-      name: String(d.path).split('.'),
-      errors: [String(d.message || 'Invalid value')],
-    }));
-  if (fields.length === 0) return false;
-  form.setFields(fields);
-  return true;
+export function applyFieldErrors(form, err, fieldMap = {}) {
+  return applyFormApiErrors(form, err, fieldMap);
 }

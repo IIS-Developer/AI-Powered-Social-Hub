@@ -115,6 +115,17 @@ router.post(
   async (req, res, next) => {
     try {
       const payload = createGroupSchema.parse(req.body);
+      const dupGroup = await query(
+        `SELECT id FROM contact_groups WHERE client_id = $1 AND LOWER(name) = LOWER($2) AND deleted_at IS NULL LIMIT 1`,
+        [req.tenantId, payload.name.trim()]
+      );
+      if (dupGroup.rowCount > 0) {
+        throw new AppError('A contact group with this name already exists.', {
+          statusCode: 409,
+          code: 'ALREADY_REGISTERED',
+          field: 'name',
+        });
+      }
       const created = await withTransaction(async (tx) => {
         const ins = await tx.query(
           `INSERT INTO contact_groups (client_id, name, description, created_by)
@@ -228,6 +239,17 @@ router.put(
     try {
       const groupId = Number(req.params.id);
       const payload = updateGroupSchema.parse(req.body);
+      const dupGroup = await query(
+        `SELECT id FROM contact_groups WHERE client_id = $1 AND LOWER(name) = LOWER($2) AND id <> $3 AND deleted_at IS NULL LIMIT 1`,
+        [req.tenantId, payload.name.trim(), groupId]
+      );
+      if (dupGroup.rowCount > 0) {
+        throw new AppError('A contact group with this name already exists.', {
+          statusCode: 409,
+          code: 'ALREADY_REGISTERED',
+          field: 'name',
+        });
+      }
       const updated = await query(
         `UPDATE contact_groups
          SET name = $1,

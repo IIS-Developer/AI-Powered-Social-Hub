@@ -192,6 +192,18 @@ router.post(
 
       const pwHash = await hashPassword(payload.password);
 
+      const dupUser = await query(
+        `SELECT id FROM client_users WHERE client_id = $1 AND LOWER(email) = LOWER($2) AND deleted_at IS NULL LIMIT 1`,
+        [req.tenantId, payload.email.trim()]
+      );
+      if (dupUser.rowCount > 0) {
+        throw new AppError('A team member with this email is already registered.', {
+          statusCode: 409,
+          code: 'ALREADY_REGISTERED',
+          field: 'email',
+        });
+      }
+
       const created = await withTransaction(async (tx) => {
         let targetRoleId = payload.roleId;
         let effectiveUserType = payload.userType;

@@ -162,6 +162,19 @@ router.post(
       const payload = templateSchema.parse(normalizeTemplatePayload(req.body));
       const placeholders = extractPlaceholders(payload.body);
       const isPremade = Boolean(req.isPlatformScope);
+      const dupTpl = await query(
+        `SELECT id FROM message_templates
+         WHERE deleted_at IS NULL AND is_premade = $1 AND ($1 = TRUE OR client_id = $2) AND LOWER(name) = LOWER($3)
+         LIMIT 1`,
+        [isPremade, isPremade ? null : req.tenantId, payload.name.trim()]
+      );
+      if (dupTpl.rowCount > 0) {
+        throw new AppError('A template with this name already exists.', {
+          statusCode: 409,
+          code: 'ALREADY_REGISTERED',
+          field: 'name',
+        });
+      }
       const ins = await query(
         `INSERT INTO message_templates (client_id, name, body, placeholders, is_active, is_premade, source_template_id, created_by)
          VALUES ($1, $2, $3, $4::jsonb, $5, $6, $7, $8)
@@ -256,6 +269,21 @@ router.put(
       const placeholders = payload.body ? extractPlaceholders(payload.body) : null;
       const isPremadeScope = Boolean(req.isPlatformScope);
       const tplId = Number(req.params.id);
+      if (payload.name) {
+        const dupTpl = await query(
+          `SELECT id FROM message_templates
+           WHERE deleted_at IS NULL AND is_premade = $1 AND ($1 = TRUE OR client_id = $2) AND LOWER(name) = LOWER($3) AND id <> $4
+           LIMIT 1`,
+          [isPremadeScope, isPremadeScope ? null : req.tenantId, payload.name.trim(), tplId]
+        );
+        if (dupTpl.rowCount > 0) {
+          throw new AppError('A template with this name already exists.', {
+            statusCode: 409,
+            code: 'ALREADY_REGISTERED',
+            field: 'name',
+          });
+        }
+      }
       if (req.body?.expectedUpdatedAt !== undefined && req.body?.expectedUpdatedAt !== null && req.body?.expectedUpdatedAt !== '') {
         const curTpl = isPremadeScope
           ? await query(

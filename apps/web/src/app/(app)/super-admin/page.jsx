@@ -42,7 +42,7 @@ import AppShell from '../../../components/AppShell';
 import { useAuth } from '../../../context/AuthContext';
 import { apiRequest } from '../../../services/apiClient';
 import { CLIENT_ROLE_OPTIONS, MODULE_LABELS } from '../../../lib/permissions';
-import { notifyApiError, notifySuccess, notifyWarning } from '../../../lib/notify';
+import { applyFieldErrors, notifyApiError, notifySuccess, notifyWarning } from '../../../lib/notify';
 import { resolveErrorInfo } from '../../../lib/errorMessages';
 
 import { AppTable, PageHeader } from '../../../components/shared';
@@ -279,6 +279,7 @@ export default function SuperAdminPage() {
       setWelcomeKit(res.data || null);
       await loadClients();
     } catch (err) {
+      applyFieldErrors(clientForm, err, { slug: 'code', clientCode: 'code' });
       setModalError(resolveErrorInfo(err).message);
     } finally {
       setSubmitting(false);
@@ -309,6 +310,7 @@ export default function SuperAdminPage() {
       notifySuccess('Client updated', 'Client details updated.');
       await loadClients();
     } catch (err) {
+      applyFieldErrors(editForm, err);
       setModalError(resolveErrorInfo(err).message);
     } finally {
       setSubmitting(false);
@@ -372,6 +374,7 @@ export default function SuperAdminPage() {
       notifySuccess('Admin assigned', `Assigned Client Admin to ${assignAdminClient.name}.`);
       await loadClients();
     } catch (err) {
+      applyFieldErrors(assignForm, err);
       setModalError(resolveErrorInfo(err).message);
     } finally {
       setSubmitting(false);
@@ -392,6 +395,7 @@ export default function SuperAdminPage() {
       notifySuccess('Limits updated', `Updated limits for ${limitsModalClient.name}.`);
       await loadClients();
     } catch (err) {
+      applyFieldErrors(limitsForm, err);
       setModalError(resolveErrorInfo(err).message);
     } finally {
       setSubmitting(false);

@@ -139,7 +139,7 @@ export default function DynamicFieldsPage() {
       setModalOpen(false);
       await loadFields();
     } catch (err) {
-      if (!applyFieldErrors(form, err)) {
+      if (!applyFieldErrors(form, err, { fieldKey: 'field_key' })) {
         notifyApiError(err);
       }
     }
@@ -155,7 +155,9 @@ export default function DynamicFieldsPage() {
       });
       await loadFields();
     } catch (err) {
-      notifyApiError(err);
+      if (!applyFieldErrors(editForm, err, { fieldKey: 'field_key' })) {
+        notifyApiError(err);
+      }
     }
   };
 
@@ -201,7 +203,9 @@ export default function DynamicFieldsPage() {
       setEditingField(null);
       await loadFields();
     } catch (err) {
-      notifyApiError(err);
+      if (!applyFieldErrors(editForm, err, { fieldKey: 'field_key' })) {
+        notifyApiError(err);
+      }
     }
   };
 
@@ -215,7 +219,9 @@ export default function DynamicFieldsPage() {
       a.click();
       URL.revokeObjectURL(url);
     } catch (err) {
-      notifyApiError(err);
+      if (!applyFieldErrors(editForm, err, { fieldKey: 'field_key' })) {
+        notifyApiError(err);
+      }
     }
   };
 

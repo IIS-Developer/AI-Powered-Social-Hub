@@ -508,6 +508,19 @@ router.put(
         if (curRes.rowCount === 0) throw new AppError('Contact not found.', { statusCode: 404, code: 'CONTACT_NOT_FOUND' });
         const cur = curRes.rows[0];
         assertExpectedUpdatedAt(cur.updated_at, req.body?.expectedUpdatedAt);
+        if (payload.mobileNumber) {
+          const dupMobile = await tx.query(
+            `SELECT id FROM contacts WHERE client_id = $1 AND mobile_number = $2 AND id <> $3 AND deleted_at IS NULL LIMIT 1`,
+            [req.tenantId, payload.mobileNumber, contactId]
+          );
+          if (dupMobile.rowCount > 0) {
+            throw new AppError('This mobile number is already registered in contacts.', {
+              statusCode: 409,
+              code: 'ALREADY_REGISTERED',
+              field: 'mobileNumber',
+            });
+          }
+        }
         const nextCustom = payload.customData ? { ...(cur.custom_data || {}), ...payload.customData } : cur.custom_data;
 
         const up = await tx.query(

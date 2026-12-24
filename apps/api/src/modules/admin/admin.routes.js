@@ -345,6 +345,17 @@ router.post('/clients/:id/assign-admin', async (req, res, next) => {
       .parse(req.body);
 
     const pwHash = await hashPassword(body.password);
+    const dupAdmin = await query(
+      `SELECT id FROM client_users WHERE client_id = $1 AND LOWER(email) = LOWER($2) AND deleted_at IS NULL LIMIT 1`,
+      [clientId, body.email.trim()]
+    );
+    if (dupAdmin.rowCount > 0) {
+      throw new AppError('A team member with this email is already registered.', {
+        statusCode: 409,
+        code: 'ALREADY_REGISTERED',
+        field: 'email',
+      });
+    }
     const assigned = await withTransaction(async (tx) => {
       const userIns = await tx.query(
         `INSERT INTO client_users (client_id, full_name, email, password_hash, user_type, is_active)
@@ -466,6 +477,34 @@ router.post('/clients', async (req, res, next) => {
       adminFullName: req.body?.adminFullName || req.body?.adminName,
     };
     const payload = createClientSchema.parse(rawBody);
+    const [dupSlug, dupName, dupEmail] = await Promise.all([
+      query(`SELECT id FROM clients WHERE LOWER(client_code) = LOWER($1) AND deleted_at IS NULL LIMIT 1`, [payload.clientCode.trim()]),
+      query(`SELECT id FROM clients WHERE LOWER(name) = LOWER($1) AND deleted_at IS NULL LIMIT 1`, [payload.name.trim()]),
+      payload.adminEmail
+        ? query(`SELECT id FROM client_users WHERE LOWER(email) = LOWER($1) AND deleted_at IS NULL LIMIT 1`, [payload.adminEmail.trim()])
+        : Promise.resolve({ rowCount: 0 }),
+    ]);
+    if (dupSlug.rowCount > 0) {
+      throw new AppError('A shop with this URL slug is already registered.', {
+        statusCode: 409,
+        code: 'ALREADY_REGISTERED',
+        field: 'slug',
+      });
+    }
+    if (dupName.rowCount > 0) {
+      throw new AppError('A shop with this name is already registered.', {
+        statusCode: 409,
+        code: 'ALREADY_REGISTERED',
+        field: 'name',
+      });
+    }
+    if (dupEmail.rowCount > 0) {
+      throw new AppError('A client with this email is already registered.', {
+        statusCode: 409,
+        code: 'ALREADY_REGISTERED',
+        field: 'adminEmail',
+      });
+    }
     const enabledSet = Array.isArray(payload.enabledModules) && payload.enabledModules.length > 0
       ? new Set(payload.enabledModules)
       : null;
@@ -651,6 +690,19 @@ router.put('/clients/:id', async (req, res, next) => {
   try {
     const clientId = Number(req.params.id);
     const payload = updateClientSchema.parse(req.body);
+    if (payload.name) {
+      const dupName = await query(
+        `SELECT id FROM clients WHERE LOWER(name) = LOWER($1) AND id <> $2 AND deleted_at IS NULL LIMIT 1`,
+        [payload.name.trim(), clientId]
+      );
+      if (dupName.rowCount > 0) {
+        throw new AppError('A shop with this name is already registered.', {
+          statusCode: 409,
+          code: 'ALREADY_REGISTERED',
+          field: 'name',
+        });
+      }
+    }
     const updated = await query(
       `UPDATE clients
        SET name = COALESCE($1, name),

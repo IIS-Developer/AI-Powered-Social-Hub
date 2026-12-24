@@ -6,8 +6,11 @@ npm-debug.log*
 .env
 .env.local
 .env.*.local
+.env.demo-local
 apps/api/.env
+apps/api/.env.demo-local
 apps/web/.env
+apps/web/.env.demo-local
 
 # Build outputs
 apps/web/.next/

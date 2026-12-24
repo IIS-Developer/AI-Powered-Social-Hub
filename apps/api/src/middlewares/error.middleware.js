@@ -54,6 +54,7 @@ export function errorHandler(err, req, res, _next) {
       statusCode: err.statusCode,
       code: err.code,
       message: err.message,
+      field: err.field || err.details?.field || null,
       details: err.details,
     });
   }
@@ -64,6 +65,7 @@ export function errorHandler(err, req, res, _next) {
       code: 'VALIDATION_ERROR',
       message: 'Request validation failed.',
       details: err.errors.map((issue) => ({
+        field: issue.path.join('.'),
         path: issue.path.join('.'),
         message: issue.message,
       })),
@@ -106,6 +108,24 @@ export function errorHandler(err, req, res, _next) {
   // PostgreSQL error codes (never leak SQL, table, column, or constraint names)
   if (err && typeof err.code === 'string') {
     if (err.code === '23505') {
+      const constraintMap = {
+        clients_client_code_key: { field: 'slug', message: 'A shop with this URL slug is already registered.' },
+        client_users_client_id_email_key: { field: 'email', message: 'A team member with this email is already registered.' },
+        system_admins_email_key: { field: 'email', message: 'An admin with this email is already registered.' },
+        contacts_client_id_mobile_number_key: { field: 'mobileNumber', message: 'This mobile number is already registered in contacts.' },
+        contact_groups_client_id_name_key: { field: 'name', message: 'A contact group with this name already exists.' },
+        custom_fields_client_id_field_key_key: { field: 'fieldKey', message: 'A custom field with this key already exists.' },
+        app_releases_version_key: { field: 'version', message: 'A release with this version already exists.' },
+      };
+      const mapped = err.constraint ? constraintMap[err.constraint] : null;
+      if (mapped) {
+        return sendError(res, {
+          statusCode: 409,
+          code: 'ALREADY_REGISTERED',
+          field: mapped.field,
+          message: mapped.message,
+        });
+      }
       return sendError(res, {
         statusCode: 409,
         code: 'DUPLICATE_RECORD',

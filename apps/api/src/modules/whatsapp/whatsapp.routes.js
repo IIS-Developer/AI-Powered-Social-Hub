@@ -234,6 +234,17 @@ router.post(
               details: [{ accountId: cand.id, phoneNumber: linkedAs, label: cand.label }],
             });
           }
+          if (
+            payload.label &&
+            String(cand.label || '').trim().toLowerCase() === payload.label.trim().toLowerCase() &&
+            (cand.phone_number !== null || fullPhone !== '')
+          ) {
+            throw new AppError('A WhatsApp account with this name already exists.', {
+              statusCode: 409,
+              code: 'ALREADY_REGISTERED',
+              field: 'label',
+            });
+          }
         }
       }
 
@@ -514,6 +525,21 @@ router.patch(
       const accId = Number(req.params.id);
       await assertStaffAssigned(req, accId);
       const body = updateAccountSchema.parse(req.body || {});
+      if (body.label !== undefined) {
+        const dupAcc = await query(
+          `SELECT id FROM whatsapp_accounts
+           WHERE client_id IS NOT DISTINCT FROM $1 AND is_active = TRUE AND LOWER(label) = LOWER($2) AND id <> $3
+           LIMIT 1`,
+          [req.tenantId, body.label.trim(), accId]
+        );
+        if (dupAcc.rowCount > 0) {
+          throw new AppError('A WhatsApp account with this name already exists.', {
+            statusCode: 409,
+            code: 'ALREADY_REGISTERED',
+            field: 'label',
+          });
+        }
+      }
       const sets = [];
       const params = [accId, req.tenantId];
       if (body.label !== undefined) {

@@ -202,6 +202,10 @@ const ERROR_CODE_MAP = {
   },
 
   // Concurrency, Duplicates & Idempotency
+  ALREADY_REGISTERED: {
+    title: 'Already registered',
+    message: 'This value is already registered. Please use a different one.',
+  },
   DUPLICATE_RECORD: {
     title: 'Already exists',
     message: 'A record with the same identifier already exists.',

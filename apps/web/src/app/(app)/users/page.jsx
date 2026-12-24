@@ -631,7 +631,9 @@ export default function UsersRolesPage() {
             notifySuccess('User updated', res?.message || `${values.fullName || editingUser.full_name} updated.`);
             await loadData();
           } catch (err) {
-            notifyApiError(err);
+            if (!applyFieldErrors(editUserForm, err)) {
+              notifyApiError(err);
+            }
           }
         }}>
           <Form.Item label="Full Name" name="fullName" rules={[{ required: true }]}>
