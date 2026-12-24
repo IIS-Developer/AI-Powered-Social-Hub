@@ -2,6 +2,7 @@
 
 import '@ant-design/v5-patch-for-react-19';
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { useRouter } from 'next/navigation';
 import {
   apiRequest,
   clearTokens,
@@ -14,9 +15,32 @@ import {
   setSessionExpiredHandler,
   setTokens,
 } from '../services/apiClient';
+import { getCurrentShopSlug } from '../lib/domain';
+import { notifyWarning } from '../lib/notify';
 import { socketClient } from '../services/socketClient';
 
 const AuthContext = createContext(null);
+
+function detectClientDeviceName() {
+  if (typeof navigator === 'undefined') return 'Web Browser';
+  const ua = String(navigator.userAgent || '');
+  let os = 'Web Browser';
+  if (/iPhone|iPad|iPod|iOS/i.test(ua)) os = 'iOS';
+  else if (/Android/i.test(ua)) os = 'Android';
+  else if (/Windows/i.test(ua)) os = 'Windows';
+  else if (/Macintosh|Mac OS/i.test(ua)) os = 'macOS';
+  else if (/Linux/i.test(ua)) os = 'Linux';
+
+  let browser = '';
+  if (/Edg\//i.test(ua)) browser = 'Edge';
+  else if (/OPR\/|Opera/i.test(ua)) browser = 'Opera';
+  else if (/SamsungBrowser/i.test(ua)) browser = 'Samsung Internet';
+  else if (/Chrome\/|CriOS/i.test(ua)) browser = 'Chrome';
+  else if (/Firefox\/|FxiOS/i.test(ua)) browser = 'Firefox';
+  else if (/Safari/i.test(ua) && !/Chrome|Chromium/i.test(ua)) browser = 'Safari';
+
+  return browser && os !== 'Web Browser' ? `${browser} on ${os}` : os;
+}
 
 // ---------------------------------------------------------------------------
 // Auth-sync channel helpers
@@ -72,6 +96,7 @@ function isConflict(incoming, current) {
 // ---------------------------------------------------------------------------
 
 export function AuthProvider({ children }) {
+  const router = useRouter();
   const [user, setUser] = useState(null);
   const [limits, setLimits] = useState(null);
   const [clientsList, setClientsList] = useState([]);
@@ -131,6 +156,30 @@ export function AuthProvider({ children }) {
     setAuthReady(true);
   }, []);
 
+  const handleSessionReplaced = useCallback(() => {
+    const currentUser = userRef.current;
+    const pathname = typeof window !== 'undefined' ? window.location.pathname : '';
+    const isSuperAdmin =
+      currentUser?.role === 'super_admin' ||
+      pathname.startsWith('/admin') ||
+      pathname.startsWith('/super-admin');
+    const pathShopSlug = pathname.match(/^\/shop\/([^/]+)/)?.[1] || null;
+    const shopSlug = getCurrentShopSlug() || pathShopSlug || currentUser?.clientCode || null;
+    const loginPath = isSuperAdmin
+      ? '/admin/login'
+      : shopSlug
+        ? `/shop/${shopSlug}`
+        : '/login';
+
+    clearLocalSession();
+    const msg = 'Signed out — this account was logged in on another device.';
+    setConflictWarning(msg);
+    notifyWarning('Signed out', msg);
+    if (pathname !== loginPath) {
+      router.replace(loginPath);
+    }
+  }, [clearLocalSession, router]);
+
   const restoreSession = useCallback(async () => {
     if (inflightRestoreRef.current) {
       return inflightRestoreRef.current;
@@ -160,10 +209,15 @@ export function AuthProvider({ children }) {
         socketClient.connect(meUser?.role === 'super_admin' ? null : meUser?.clientId);
         return meUser;
       } catch (err) {
+        if (err?.code === 'SESSION_REPLACED') {
+          handleSessionReplaced();
+          return null;
+        }
         const isAuthFailure =
           err?.status === 401 ||
           err?.code === 'UNAUTHENTICATED' ||
           err?.code === 'SESSION_REVOKED' ||
+          err?.code === 'SESSION_REPLACED' ||
           err?.code === 'INVALID_REFRESH_TOKEN';
         if (isAuthFailure) {
           clearLocalSession();
@@ -176,7 +230,7 @@ export function AuthProvider({ children }) {
     })();
     inflightRestoreRef.current = exec;
     return exec;
-  }, [refreshClientsForSuperAdmin, selectClientContext, clearLocalSession]);
+  }, [refreshClientsForSuperAdmin, selectClientContext, clearLocalSession, handleSessionReplaced]);
 
   // -------------------------------------------------------------------------
   // handleIncomingAuthEvent — called by both BroadcastChannel and storage
@@ -229,7 +283,11 @@ export function AuthProvider({ children }) {
   // Mount effect: session restore + event listeners
   // -------------------------------------------------------------------------
   useEffect(() => {
-    setSessionExpiredHandler(() => {
+    setSessionExpiredHandler((code) => {
+      if (code === 'SESSION_REPLACED') {
+        handleSessionReplaced();
+        return;
+      }
       clearLocalSession();
     });
 
@@ -317,7 +375,7 @@ export function AuthProvider({ children }) {
       window.removeEventListener('storage', handleStorageEvent);
       document.removeEventListener('visibilitychange', handleVisibilityChange);
     };
-  }, [restoreSession, clearLocalSession, handleIncomingAuthEvent]);
+  }, [restoreSession, clearLocalSession, handleIncomingAuthEvent, handleSessionReplaced]);
 
   // -------------------------------------------------------------------------
   // Helpers
@@ -352,8 +410,7 @@ export function AuthProvider({ children }) {
             email: email?.trim(),
             password,
             clientCode: clientCode?.trim() || undefined,
-            deviceName:
-              typeof navigator !== 'undefined' ? navigator.platform || 'Web Browser' : 'Web Browser',
+            deviceName: detectClientDeviceName(),
             deviceFingerprint: getOrCreateDeviceFingerprint(),
             replaceOldest: Boolean(replaceOldest),
             portal: portal || undefined,

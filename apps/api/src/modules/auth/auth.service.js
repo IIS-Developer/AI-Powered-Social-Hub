@@ -2,10 +2,12 @@ import crypto from 'node:crypto';
 import { ACTOR_TYPES, USER_ROLES } from '@social-hub/shared';
 import { query, withTransaction } from '../../config/db.js';
 import { recordAuditLog } from '../../services/audit.service.js';
+import { invalidateAuthContextUser } from '../../services/authContextCache.js';
 import { loadUserPermissions } from '../../services/permissions.service.js';
 import { AppError } from '../../utils/appError.js';
 import { hashToken, signAccessToken, signRefreshToken, verifyRefreshToken } from '../../utils/jwt.js';
 import { verifyPassword } from '../../utils/password.js';
+import { parseDeviceNameFromUserAgent } from '../../utils/userAgent.js';
 
 function refreshExpiryDate() {
   return new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
@@ -105,16 +107,16 @@ export async function loginUser({ email, password, clientCode, deviceName, devic
         throw new AppError('Invalid email or password.', { statusCode: 401, code: 'INVALID_CREDENTIALS' });
       }
 
-      const { sessionId, accessToken, refreshToken } = await withTransaction(async (tx) => {
+      const resolvedDeviceName = parseDeviceNameFromUserAgent(req?.get?.('user-agent'), deviceName);
+      const { sessionId, accessToken, refreshToken, revokedCount } = await withTransaction(async (tx) => {
         const fingerprint = cleanFingerprint || crypto.randomUUID();
-        if (cleanFingerprint) {
-          await tx.query(
-            `UPDATE user_devices
-             SET is_active = FALSE, revoked_at = NOW(), refresh_token_hash = NULL
-             WHERE actor_type = $1 AND actor_id = $2 AND device_fingerprint = $3 AND is_active = TRUE AND revoked_at IS NULL`,
-            [ACTOR_TYPES.SUPER_ADMIN, admin.id, cleanFingerprint]
-          );
-        }
+        // Strict 1-active-device-per-account limit: revoke all existing active sessions for this super_admin.
+        const revokedRes = await tx.query(
+          `UPDATE user_devices
+           SET is_active = FALSE, revoked_at = NOW(), refresh_token_hash = NULL
+           WHERE actor_type = $1 AND actor_id = $2 AND is_active = TRUE AND revoked_at IS NULL`,
+          [ACTOR_TYPES.SUPER_ADMIN, admin.id]
+        );
         const deviceInsert = await tx.query(
           `INSERT INTO user_devices (client_id, actor_type, actor_id, device_fingerprint, device_name, user_agent, ip_address, refresh_expires_at)
            VALUES (NULL, $1, $2, $3, $4, $5, $6, $7)
@@ -123,7 +125,7 @@ export async function loginUser({ email, password, clientCode, deviceName, devic
             ACTOR_TYPES.SUPER_ADMIN,
             admin.id,
             fingerprint,
-            deviceName || 'Web Browser',
+            resolvedDeviceName,
             req?.get?.('user-agent') || null,
             getClientIp(req),
             refreshExpiryDate(),
@@ -146,8 +148,21 @@ export async function loginUser({ email, password, clientCode, deviceName, devic
         await tx.query(`UPDATE user_devices SET refresh_token_hash = $1 WHERE id = $2`, [hashToken(refresh), sid]);
         await tx.query(`UPDATE system_admins SET last_login_at = NOW() WHERE id = $1`, [admin.id]);
 
-        return { sessionId: sid, accessToken: access, refreshToken: refresh };
+        return { sessionId: sid, accessToken: access, refreshToken: refresh, revokedCount: revokedRes.rowCount || 0 };
       });
+
+      invalidateAuthContextUser(admin.id, ACTOR_TYPES.SUPER_ADMIN);
+      if (revokedCount > 0) {
+        await recordAuditLog({
+          actorType: ACTOR_TYPES.SUPER_ADMIN,
+          actorId: admin.id,
+          action: 'DEVICE_SESSION_REPLACED',
+          entityType: 'system_admin',
+          entityId: admin.id,
+          metadata: { revokedCount, sessionId },
+          req,
+        });
+      }
 
       await logLoginAttempt({ actorType: ACTOR_TYPES.SUPER_ADMIN, actorId: admin.id, email: normalizedEmail, status: 'success', req });
       await recordAuditLog({ actorType: ACTOR_TYPES.SUPER_ADMIN, actorId: admin.id, action: 'LOGIN_SUCCESS', entityType: 'system_admin', entityId: admin.id, metadata: { sessionId }, req });
@@ -247,64 +262,16 @@ export async function loginUser({ email, password, clientCode, deviceName, devic
     );
   }
 
-  // Revoke any orphaned active session from the exact same browser/device fingerprint
-  if (cleanFingerprint) {
-    await query(
+  const resolvedDeviceName = parseDeviceNameFromUserAgent(req?.get?.('user-agent'), deviceName);
+  const { sessionId, accessToken, refreshToken, revokedCount } = await withTransaction(async (tx) => {
+    const fingerprint = cleanFingerprint || crypto.randomUUID();
+    // Strict 1-active-device-per-account limit: revoke all existing active sessions for this client_user.
+    const revokedRes = await tx.query(
       `UPDATE user_devices
        SET is_active = FALSE, revoked_at = NOW(), refresh_token_hash = NULL
-       WHERE client_id = $1 AND actor_type = $2 AND actor_id = $3 AND device_fingerprint = $4 AND is_active = TRUE AND revoked_at IS NULL`,
-      [user.client_id, ACTOR_TYPES.CLIENT_USER, user.id, cleanFingerprint]
-    );
-  }
-
-  // Enforce Super Admin per-user device limit
-  const [limitRes, activeDevicesRes] = await Promise.all([
-    query(`SELECT max_devices_per_user FROM client_limits WHERE client_id = $1`, [user.client_id]),
-    query(
-      `SELECT COUNT(*)::int AS active_count
-       FROM user_devices
-       WHERE client_id = $1 AND actor_type = $2 AND actor_id = $3 AND is_active = TRUE AND revoked_at IS NULL AND refresh_expires_at > NOW()`,
+       WHERE client_id = $1 AND actor_type = $2 AND actor_id = $3 AND is_active = TRUE AND revoked_at IS NULL`,
       [user.client_id, ACTOR_TYPES.CLIENT_USER, user.id]
-    ),
-  ]);
-
-  const maxDevices = limitRes.rows[0]?.max_devices_per_user ?? 3;
-  const activeCount = activeDevicesRes.rows[0]?.active_count ?? 0;
-
-  if (activeCount >= maxDevices) {
-    if (replaceOldest) {
-      await query(
-        `UPDATE user_devices
-         SET is_active = FALSE, revoked_at = NOW(), refresh_token_hash = NULL
-         WHERE id IN (
-           SELECT id FROM user_devices
-           WHERE client_id = $1 AND actor_type = $2 AND actor_id = $3 AND is_active = TRUE AND revoked_at IS NULL AND refresh_expires_at > NOW()
-           ORDER BY last_seen_at ASC, id ASC
-           LIMIT $4
-         )`,
-        [user.client_id, ACTOR_TYPES.CLIENT_USER, user.id, activeCount - maxDevices + 1]
-      );
-      await recordAuditLog({
-        clientId: user.client_id,
-        actorType: ACTOR_TYPES.CLIENT_USER,
-        actorId: user.id,
-        action: 'DEVICE_SESSION_REPLACED',
-        entityType: 'client_user',
-        entityId: user.id,
-        metadata: { maxDevices },
-        req,
-      });
-    } else {
-      await logLoginAttempt({ clientId: user.client_id, actorType: ACTOR_TYPES.CLIENT_USER, actorId: user.id, email: normalizedEmail, status: 'blocked', failureReason: `Device limit exceeded (${activeCount}/${maxDevices})`, req });
-      throw new AppError(`Active device limit reached (${activeCount}/${maxDevices}). End another session to continue.`, {
-        statusCode: 403,
-        code: 'DEVICE_LIMIT_EXCEEDED',
-      });
-    }
-  }
-
-  const { sessionId, accessToken, refreshToken } = await withTransaction(async (tx) => {
-    const fingerprint = cleanFingerprint || crypto.randomUUID();
+    );
     const deviceInsert = await tx.query(
       `INSERT INTO user_devices (client_id, actor_type, actor_id, device_fingerprint, device_name, user_agent, ip_address, refresh_expires_at)
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
@@ -314,7 +281,7 @@ export async function loginUser({ email, password, clientCode, deviceName, devic
         ACTOR_TYPES.CLIENT_USER,
         user.id,
         fingerprint,
-        deviceName || 'Web Browser',
+        resolvedDeviceName,
         req?.get?.('user-agent') || null,
         getClientIp(req),
         refreshExpiryDate(),
@@ -339,8 +306,22 @@ export async function loginUser({ email, password, clientCode, deviceName, devic
     await tx.query(`UPDATE user_devices SET refresh_token_hash = $1 WHERE id = $2`, [hashToken(refresh), sid]);
     await tx.query(`UPDATE client_users SET last_login_at = NOW() WHERE id = $1`, [user.id]);
 
-    return { sessionId: sid, accessToken: access, refreshToken: refresh };
+    return { sessionId: sid, accessToken: access, refreshToken: refresh, revokedCount: revokedRes.rowCount || 0 };
   });
+
+  invalidateAuthContextUser(user.id, ACTOR_TYPES.CLIENT_USER);
+  if (revokedCount > 0) {
+    await recordAuditLog({
+      clientId: user.client_id,
+      actorType: ACTOR_TYPES.CLIENT_USER,
+      actorId: user.id,
+      action: 'DEVICE_SESSION_REPLACED',
+      entityType: 'client_user',
+      entityId: user.id,
+      metadata: { revokedCount, sessionId },
+      req,
+    });
+  }
 
   const [permResult, modRes] = await Promise.all([
     loadUserPermissions(user.client_id, user.id, user.user_type),
@@ -428,7 +409,15 @@ export async function refreshSessionTokens(rawRefreshToken, req, callingSlug = n
 
   const work = (async () => {
     const sessionRes = await query(
-      `SELECT id, client_id, actor_type, actor_id, refresh_token_hash, refresh_expires_at, is_active, revoked_at
+      `SELECT id, client_id, actor_type, actor_id, refresh_token_hash, refresh_expires_at, is_active, revoked_at,
+              EXISTS (
+                SELECT 1 FROM user_devices newer
+                WHERE newer.actor_type = $2
+                  AND newer.actor_id = $3
+                  AND newer.id > $1
+                  AND newer.is_active = TRUE
+                  AND newer.revoked_at IS NULL
+              ) AS replaced_by_newer
        FROM user_devices
        WHERE id = $1 AND actor_type = $2 AND actor_id = $3`,
       [sessionId, actorType, sub]
@@ -436,6 +425,12 @@ export async function refreshSessionTokens(rawRefreshToken, req, callingSlug = n
     const session = sessionRes.rows[0];
 
     if (!session || !session.is_active || session.revoked_at || session.refresh_token_hash !== incomingHash) {
+      if (session?.replaced_by_newer) {
+        throw new AppError('You were signed out because this account was logged in on another device.', {
+          statusCode: 401,
+          code: 'SESSION_REPLACED',
+        });
+      }
       throw new AppError('Refresh session is no longer valid.', { statusCode: 401, code: 'SESSION_REVOKED' });
     }
 

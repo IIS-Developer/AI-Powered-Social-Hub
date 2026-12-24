@@ -243,6 +243,7 @@ export async function refreshSessionTokens() {
 
 let refreshPromise = null;
 let sessionExpiredHandler = null;
+let lastRefreshFailureCode = null;
 
 export function setSessionExpiredHandler(handler) {
   sessionExpiredHandler = typeof handler === 'function' ? handler : null;
@@ -251,6 +252,7 @@ export function setSessionExpiredHandler(handler) {
 async function tryRefreshToken() {
   if (refreshPromise) return refreshPromise;
 
+  lastRefreshFailureCode = null;
   refreshPromise = (async () => {
     try {
       const portal = getAuthPortal();
@@ -276,6 +278,8 @@ async function tryRefreshToken() {
       }
 
       if (res.status === 401) {
+        const errJson = await res.clone().json().catch(() => null);
+        lastRefreshFailureCode = errJson?.error?.code || null;
         clearTokens();
         return false;
       }
@@ -398,11 +402,21 @@ async function fetchWithRefresh(url, initFactory, auth, { timeoutMs = 15_000, si
   let res = await fetchWithTimeout(url, initFactory(), timeoutMs, signal);
 
   if (res.status === 401 && auth) {
+    const errJson = await res.clone().json().catch(() => null);
+    const errCode = errJson?.error?.code || null;
+    if (errCode === 'SESSION_REPLACED') {
+      clearTokens();
+      if (sessionExpiredHandler) {
+        sessionExpiredHandler('SESSION_REPLACED', errJson?.error?.message || null);
+      }
+      return res;
+    }
+
     const refreshed = await tryRefreshToken();
     if (refreshed) {
       res = await fetchWithTimeout(url, initFactory(), timeoutMs, signal);
     } else if (sessionExpiredHandler) {
-      sessionExpiredHandler();
+      sessionExpiredHandler(lastRefreshFailureCode || errCode, errJson?.error?.message || null);
     }
   }
   return res;

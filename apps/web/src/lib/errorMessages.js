@@ -46,6 +46,12 @@ const ERROR_CODE_MAP = {
     actionType: 'LOGIN',
     recoveryLabel: 'Sign In',
   },
+  SESSION_REPLACED: {
+    title: 'Signed out',
+    message: 'Signed out — this account was logged in on another device.',
+    actionType: 'LOGIN',
+    recoveryLabel: 'Sign In',
+  },
   SESSION_NOT_FOUND: {
     title: 'Session not found',
     message: 'This device session could not be found.',

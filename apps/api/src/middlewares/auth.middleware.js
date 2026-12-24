@@ -58,7 +58,15 @@ export async function authenticate(req, _res, next) {
     // JWT claims — run them in parallel to save a round-trip per request.
     const [sessionResult, entityRes] = await Promise.all([
       query(
-        `SELECT id, is_active, revoked_at
+        `SELECT id, is_active, revoked_at,
+                EXISTS (
+                  SELECT 1 FROM user_devices newer
+                  WHERE newer.actor_type = $2
+                    AND newer.actor_id = $3
+                    AND newer.id > $1
+                    AND newer.is_active = TRUE
+                    AND newer.revoked_at IS NULL
+                ) AS replaced_by_newer
          FROM user_devices
          WHERE id = $1 AND actor_type = $2 AND actor_id = $3`,
         [sessionId, actorType, sub]
@@ -81,6 +89,12 @@ export async function authenticate(req, _res, next) {
     ]);
     const session = sessionResult.rows[0];
     if (!session || !session.is_active || session.revoked_at) {
+      if (session?.replaced_by_newer) {
+        throw new AppError('You were signed out because this account was logged in on another device.', {
+          statusCode: 401,
+          code: 'SESSION_REPLACED',
+        });
+      }
       throw new AppError('Session has ended. Please log in again.', {
         statusCode: 401,
         code: 'SESSION_REVOKED',
