@@ -40,7 +40,8 @@ import {
 import AppShell from '../../../components/AppShell';
 import ModuleDisabledState, { useIsModuleEnabled } from '../../../components/ModuleDisabledState';
 import { useAuth } from '../../../context/AuthContext';
-import { apiDownloadBlob, apiRequest, apiUpload, getCachedResponse, newIdempotencyKey } from '../../../services/apiClient';
+import { apiDownloadBlob, apiRequest, getCachedResponse, newIdempotencyKey } from '../../../services/apiClient';
+import { downloadSpreadsheetSample, uploadSpreadsheetFile } from '../../../lib/excel';
 import { useBeforeUnload } from '../../../hooks/useBeforeUnload';
 import { useRetryAfterCountdown } from '../../../hooks/useRetryAfterCountdown';
 import { hasPermission } from '../../../lib/permissions';
@@ -48,7 +49,7 @@ import { formatDateTime } from '../../../lib/format';
 import { applyFieldErrors, notifyApiError, notifyError, notifySuccess, notifyWarning } from '../../../lib/notify';
 import { PERMISSIONS } from '@social-hub/shared';
 
-import { AppTable, ExcelHeaderNotice, PageHeader, useServerTable } from '../../../components/shared';
+import { AppTable, ExcelHeaderNotice, ExcelUploadButton, PageHeader, useServerTable } from '../../../components/shared';
 const { Title, Text } = Typography;
 
 function renderDynamicFieldInput(field) {
@@ -444,13 +445,9 @@ export default function ContactsPage() {
 
   const handleDownloadSampleExcel = async () => {
     try {
-      const blob = await apiDownloadBlob('/config/excel-template/contacts', { auth: true });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = 'contacts-sample-template.xlsx';
-      a.click();
-      URL.revokeObjectURL(url);
+      await downloadSpreadsheetSample('/config/excel-template/contacts', {
+        filename: 'contacts-sample-template.xlsx',
+      });
     } catch (err) {
       notifyApiError(err);
     }
@@ -461,27 +458,17 @@ export default function ContactsPage() {
     setSelectedExcelFile(file);
     importIdemKeyRef.current = newIdempotencyKey();
     setImportingExcel(true);
-    const fd = new FormData();
-    fd.append('file', file);
-    if (headerRowOverride) {
-      fd.append('headerRow', String(headerRowOverride));
-    }
     try {
-      const res = await apiUpload('/contacts/import/validate', fd, { auth: true });
-      setExcelValidation(res.data);
+      const data = await uploadSpreadsheetFile('/contacts/import/validate', file, {
+        headerRow: headerRowOverride,
+      });
+      setExcelValidation(data);
     } catch (err) {
       triggerFromError(err);
       notifyApiError(err);
     } finally {
       setImportingExcel(false);
     }
-  };
-
-  const handleExcelFileSelected = async (e) => {
-    const file = e.target.files?.[0];
-    e.target.value = '';
-    if (!file) return;
-    await validateExcelFile(file, null);
   };
 
   const handleConfirmImport = async () => {
@@ -491,19 +478,14 @@ export default function ContactsPage() {
     if (!importIdemKeyRef.current) {
       importIdemKeyRef.current = newIdempotencyKey();
     }
-    const fd = new FormData();
-    fd.append('file', selectedExcelFile);
-    if (excelValidation?.headerRow) {
-      fd.append('headerRow', String(excelValidation.headerRow));
-    }
     try {
-      const res = await apiUpload('/contacts/import', fd, {
-        auth: true,
+      const data = await uploadSpreadsheetFile('/contacts/import', selectedExcelFile, {
+        headerRow: excelValidation?.headerRow || null,
         idempotencyKey: importIdemKeyRef.current,
       });
       importIdemKeyRef.current = null;
       notifySuccess('Import complete', 
-        `Imported ${res.data.importedRows} valid rows (${res.data.invalidRows} invalid skipped).`
+        `Imported ${data.importedRows} valid rows (${data.invalidRows} invalid skipped).`
       );
       setExcelValidation(null);
       setSelectedExcelFile(null);
@@ -748,17 +730,12 @@ export default function ContactsPage() {
                 children: (
                   <Space direction="vertical" size={14} style={{ width: '100%' }}>
                     <Space wrap>
-                      <label className={`button button--compact${canImport ? '' : ' disabled'}`} style={{ cursor: canImport ? 'pointer' : 'not-allowed', opacity: canImport ? 1 : 0.5 }}>
-                        <UploadOutlined />
-                        <span>Choose .xlsx or .csv File</span>
-                        <input
-                          type="file"
-                          accept=".xlsx,.csv"
-                          style={{ display: 'none' }}
-                          onChange={handleExcelFileSelected}
-                          disabled={!user || !canImport}
-                        />
-                      </label>
+                      <ExcelUploadButton
+                        icon={<UploadOutlined />}
+                        label="Choose .xlsx or .csv File"
+                        disabled={!user || !canImport}
+                        onFileSelected={(file) => validateExcelFile(file, null)}
+                      />
                       {excelValidation && canImport && (
                         <Button
                           type="primary"
