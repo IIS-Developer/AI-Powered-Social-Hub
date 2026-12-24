@@ -35,7 +35,7 @@ import { useAuth } from '../../../context/AuthContext';
 import { apiRequest, getCachedResponse } from '../../../services/apiClient';
 import { socketClient } from '../../../services/socketClient';
 import { hasPermission } from '../../../lib/permissions';
-import { formatDisplayPhone, formatDateTime } from '../../../lib/format';
+import { formatDateTime, formatDisplayPhone, formatSenderNumberDisplay } from '../../../lib/format';
 import { notifyApiError, notifySuccess, notifyWarning } from '../../../lib/notify';
 import { PERMISSIONS } from '@social-hub/shared';
 
@@ -442,7 +442,10 @@ export default function WhatsAppPage() {
           {
             title: 'Sender Number',
             dataIndex: 'phone_number',
-            render: (p) => formatDisplayPhone(p) || <Text type="secondary">Awaiting link</Text>,
+            render: (_, rec) => {
+              const info = formatSenderNumberDisplay(rec);
+              return info.isLinked ? info.text : <Text type="secondary">{info.text}</Text>;
+            },
           },
           {
             title: 'Status',
