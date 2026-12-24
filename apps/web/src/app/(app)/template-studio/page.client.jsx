@@ -55,7 +55,7 @@ import ModuleDisabledState, { useIsModuleEnabled } from '../../../components/Mod
 import WhatsappQrConnectModal from '../../../components/WhatsappQrConnectModal';
 import { useAuth } from '../../../context/AuthContext';
 import { apiDownloadBlob, apiRequest, apiUpload, newIdempotencyKey } from '../../../services/apiClient';
-import { uploadAndParseExcel } from '../../../lib/excel';
+import { downloadSpreadsheetSample, uploadAndParseExcel } from '../../../lib/excel';
 import { useBeforeUnload } from '../../../hooks/useBeforeUnload';
 import { useRetryAfterCountdown } from '../../../hooks/useRetryAfterCountdown';
 import { socketClient } from '../../../services/socketClient';
@@ -703,17 +703,11 @@ export default function TemplateStudioPage() {
           ...dynamicFields.map((f) => f.field_key),
         ])
       );
-      const blob = await apiDownloadBlob('/pdf/excel/sample', {
+      await downloadSpreadsheetSample('/pdf/excel/sample', {
         method: 'POST',
-        auth: true,
         body: { fieldKeys },
+        filename: 'template-recipients-sample.xlsx',
       });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = 'template-recipients-sample.xlsx';
-      a.click();
-      URL.revokeObjectURL(url);
     } catch (err) {
       if (err?.code === 'FILE_NOT_AVAILABLE') {
         notifyApiError(err, {
