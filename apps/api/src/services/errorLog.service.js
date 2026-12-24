@@ -12,6 +12,7 @@ export function sanitizeErrorString(raw, maxLen = 2000) {
   let s = String(raw);
   s = s.replace(/\?[^\s"'`<>)}\]]+/g, '');
   s = s.replace(/Bearer\s+[A-Za-z0-9\-._~+/]+=*/gi, 'Bearer [REDACTED]');
+  s = s.replace(/\b(password|secret|token|api_?key)\s*[:=]\s*[^\s,;]+/gi, '$1=[REDACTED]');
   s = s.replace(/eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}/g, '[REDACTED_TOKEN]');
   return s.trim().slice(0, maxLen);
 }

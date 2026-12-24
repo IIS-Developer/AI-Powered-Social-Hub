@@ -471,7 +471,8 @@ export default function MessageCampaignsPage() {
 
     let scheduledIso = null;
     if (scheduleMode === 'later') {
-      if (!scheduledAtValue || scheduledAtValue.valueOf() < Date.now() + 30_000) {
+      const minScheduleMs = new Date().getTime() + 30_000;
+      if (!scheduledAtValue || scheduledAtValue.valueOf() < minScheduleMs) {
         notifyWarning('Invalid schedule time', 'Please pick a future date and time at least 1 minute ahead.');
         return;
       }
@@ -1414,6 +1415,7 @@ export default function MessageCampaignsPage() {
                                 {mediaAttachment && (
                                   <div style={{ marginBottom: 8 }}>
                                     {mediaAttachment.mediaType === 'image' && (
+                                      // eslint-disable-next-line @next/next/no-img-element
                                       <img
                                         src={mediaAttachment.mediaUrl}
                                         alt={mediaAttachment.mediaFilename || 'Attachment'}

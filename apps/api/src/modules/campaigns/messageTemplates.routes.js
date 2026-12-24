@@ -10,6 +10,20 @@ import { AppError } from '../../utils/appError.js';
 import { assertExpectedUpdatedAt } from '../../utils/concurrency.js';
 import { sendSuccess } from '../../utils/apiResponse.js';
 import { parseListQuery, buildOrderBy, paginatedData, wantsPagination } from '../../utils/pagination.js';
+import { createRateLimiter } from '../../middlewares/rateLimit.middleware.js';
+import { translateTemplateText, SUPPORTED_TEMPLATE_LANGUAGES } from '../../services/translation.service.js';
+
+const translateLimiter = createRateLimiter({
+  windowMs: 60_000,
+  max: 30,
+  message: 'Too many translation requests. Please wait a minute and try again.',
+});
+
+const translateSchema = z.object({
+  text: z.string().trim().min(1, 'Template message cannot be empty.').max(4000),
+  sourceLang: z.enum(SUPPORTED_TEMPLATE_LANGUAGES).default('en'),
+  targetLang: z.enum(SUPPORTED_TEMPLATE_LANGUAGES),
+});
 
 const router = Router();
 
@@ -31,6 +45,8 @@ const templateSchema = z.object({
   body: z.string().trim().min(2, 'Template message cannot be empty.').max(4000),
   isActive: z.boolean().optional(),
   sourceTemplateId: z.number().int().positive().optional(),
+  language: z.enum(SUPPORTED_TEMPLATE_LANGUAGES).optional(),
+  translations: z.record(z.enum(SUPPORTED_TEMPLATE_LANGUAGES), z.string().max(4000)).optional(),
 });
 
 function normalizeTemplatePayload(raw = {}) {
@@ -43,11 +59,17 @@ function normalizeTemplatePayload(raw = {}) {
 function formatTemplateRow(row) {
   if (!row) return row;
   const text = String(row.body || '');
+  const lang = row.language || 'en';
+  const translations =
+    row.translations && typeof row.translations === 'object' && Object.keys(row.translations).length > 0
+      ? row.translations
+      : { [lang]: text };
   return {
     ...row,
     body: text,
     message: text,
-    language: row.language || 'en',
+    language: lang,
+    translations,
   };
 }
 
@@ -58,7 +80,7 @@ function extractPlaceholders(body) {
 
 // Premade templates are platform-owned (client_id IS NULL, is_premade = TRUE).
 // Custom templates belong to the workspace and may reference a premade source.
-const TEMPLATE_SELECT = `id, name, body, placeholders, is_active, is_premade, source_template_id, client_id, created_at, updated_at`;
+const TEMPLATE_SELECT = `id, name, body, placeholders, translations, is_active, is_premade, source_template_id, client_id, created_at, updated_at`;
 
 /**
  * @openapi
@@ -175,15 +197,19 @@ router.post(
           field: 'name',
         });
       }
+      const initialTranslations = payload.translations && Object.keys(payload.translations).length > 0
+        ? payload.translations
+        : { [payload.language || 'en']: payload.body };
       const ins = await query(
-        `INSERT INTO message_templates (client_id, name, body, placeholders, is_active, is_premade, source_template_id, created_by)
-         VALUES ($1, $2, $3, $4::jsonb, $5, $6, $7, $8)
+        `INSERT INTO message_templates (client_id, name, body, placeholders, translations, is_active, is_premade, source_template_id, created_by)
+         VALUES ($1, $2, $3, $4::jsonb, $5::jsonb, $6, $7, $8, $9)
          RETURNING *`,
         [
           isPremade ? null : req.tenantId,
           payload.name,
           payload.body,
           JSON.stringify(placeholders),
+          JSON.stringify(initialTranslations),
           payload.isActive ?? true,
           isPremade,
           isPremade ? null : (payload.sourceTemplateId ?? null),
@@ -234,11 +260,26 @@ router.post(
         throw new AppError('Template message cannot be empty.', { statusCode: 400, code: 'VALIDATION_ERROR' });
       }
       const placeholders = payload.body ? extractPlaceholders(payload.body) : s.placeholders;
+      const clonedTranslations =
+        payload.translations && Object.keys(payload.translations).length > 0
+          ? payload.translations
+          : s.translations && typeof s.translations === 'object'
+            ? { ...s.translations, [payload.language || 'en']: body }
+            : { [payload.language || 'en']: body };
       const ins = await query(
-        `INSERT INTO message_templates (client_id, name, body, placeholders, is_active, is_premade, source_template_id, created_by)
-         VALUES ($1, $2, $3, $4::jsonb, $5, FALSE, $6, $7)
+        `INSERT INTO message_templates (client_id, name, body, placeholders, translations, is_active, is_premade, source_template_id, created_by)
+         VALUES ($1, $2, $3, $4::jsonb, $5::jsonb, $6, FALSE, $7, $8)
          RETURNING *`,
-        [req.tenantId, name, body, JSON.stringify(placeholders ?? []), payload.isActive ?? true, sourceId, req.auth.userId]
+        [
+          req.tenantId,
+          name,
+          body,
+          JSON.stringify(placeholders ?? []),
+          JSON.stringify(clonedTranslations),
+          payload.isActive ?? true,
+          sourceId,
+          req.auth.userId,
+        ]
       );
       await recordAuditLog({
         clientId: req.tenantId,
@@ -303,20 +344,23 @@ router.put(
         assertExpectedUpdatedAt(curTpl.rows[0].updated_at, req.body.expectedUpdatedAt);
       }
       // Workspace users edit only their own custom templates; Super Admin (platform scope) edits premade templates.
+      const translationsJson = payload.translations ? JSON.stringify(payload.translations) : null;
       const up = isPremadeScope
         ? await query(
             `UPDATE message_templates
              SET name = COALESCE($1, name),
                  body = COALESCE($2, body),
                  placeholders = COALESCE($3::jsonb, placeholders),
-                 is_active = COALESCE($4, is_active),
+                 translations = COALESCE($4::jsonb, translations),
+                 is_active = COALESCE($5, is_active),
                  updated_at = NOW()
-             WHERE id = $5 AND client_id IS NULL AND is_premade = TRUE AND deleted_at IS NULL
+             WHERE id = $6 AND client_id IS NULL AND is_premade = TRUE AND deleted_at IS NULL
              RETURNING *`,
             [
               payload.name ?? null,
               payload.body ?? null,
               placeholders ? JSON.stringify(placeholders) : null,
+              translationsJson,
               payload.isActive ?? null,
               Number(req.params.id),
             ]
@@ -326,14 +370,16 @@ router.put(
              SET name = COALESCE($1, name),
                  body = COALESCE($2, body),
                  placeholders = COALESCE($3::jsonb, placeholders),
-                 is_active = COALESCE($4, is_active),
+                 translations = COALESCE($4::jsonb, translations),
+                 is_active = COALESCE($5, is_active),
                  updated_at = NOW()
-             WHERE id = $5 AND client_id = $6 AND is_premade = FALSE AND deleted_at IS NULL
+             WHERE id = $6 AND client_id = $7 AND is_premade = FALSE AND deleted_at IS NULL
              RETURNING *`,
             [
               payload.name ?? null,
               payload.body ?? null,
               placeholders ? JSON.stringify(placeholders) : null,
+              translationsJson,
               payload.isActive ?? null,
               Number(req.params.id),
               req.tenantId,
@@ -398,6 +444,24 @@ router.delete(
         req,
       });
       return sendSuccess(res, { message: 'Message template deleted.' });
+    } catch (err) {
+      return next(err);
+    }
+  }
+);
+
+router.post(
+  '/translate',
+  authenticate,
+  translateLimiter,
+  async (req, res, next) => {
+    try {
+      const payload = translateSchema.parse(req.body || {});
+      const result = await translateTemplateText(payload);
+      return sendSuccess(res, {
+        message: 'Template translated.',
+        data: result,
+      });
     } catch (err) {
       return next(err);
     }

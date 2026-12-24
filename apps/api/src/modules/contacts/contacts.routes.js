@@ -11,7 +11,7 @@ import { AppError } from '../../utils/appError.js';
 import { assertExpectedUpdatedAt } from '../../utils/concurrency.js';
 import { idempotency } from '../../middlewares/idempotency.middleware.js';
 import { sendSuccess } from '../../utils/apiResponse.js';
-import { detectMobileColumn, detectSpreadsheetHeaderRow, extractCellText, loadSpreadsheetWorksheet } from '../../utils/spreadsheet.js';
+import { detectMobileColumn, detectSpreadsheetHeaderRow, extractCellText, loadSpreadsheetWorksheet, normalizeHeader } from '../../utils/spreadsheet.js';
 import { digitsOnly } from '../../utils/phone.js';
 import { parseListQuery, buildOrderBy, paginatedData, wantsPagination } from '../../utils/pagination.js';
 import { normalizeWhatsappDigits, whatsappProvider } from '../whatsapp/whatsappProvider.adapter.js';
