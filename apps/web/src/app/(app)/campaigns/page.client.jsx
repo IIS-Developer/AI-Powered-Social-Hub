@@ -501,7 +501,7 @@ export default function MessageCampaignsPage() {
     const targetRows = excelMobileCol
       ? baseTargetRows.map((r) => ({
           ...r,
-          phone: r.phone || r[excelMobileCol] || '',
+          mobile_number: r[excelMobileCol] ?? '',
         }))
       : baseTargetRows;
 
@@ -720,7 +720,7 @@ export default function MessageCampaignsPage() {
                       columns={[
                         { title: 'Campaign Name', dataIndex: 'name', render: (n) => <Text strong>{n}</Text> },
                         { title: 'Sent From (Sender)', dataIndex: 'account_label' },
-                        { title: 'Message Sent', dataIndex: 'template_name' },
+                        { title: 'Message Sent', dataIndex: 'template_name', render: (v) => v || 'Excel Message Column' },
                         {
                           title: 'Receivers',
                           render: (_, rec) => (
@@ -739,7 +739,7 @@ export default function MessageCampaignsPage() {
                           title: 'Controls',
                           render: (_, rec) => {
                             const status = rec.status;
-                            const isActiveFlow = status === 'draft' || status === 'scheduled' || status === 'processing' || status === 'paused';
+                            const isActiveFlow = status === 'pending' || status === 'draft' || status === 'scheduled' || status === 'processing' || status === 'paused';
                             const isDoneStatus = status === 'completed' || status === 'cancelled';
                             const moreItems = [
                               {
@@ -817,7 +817,7 @@ export default function MessageCampaignsPage() {
 
                             return (
                               <Space>
-                                {(status === 'draft' || status === 'scheduled') && (
+                                {(status === 'pending' || status === 'draft' || status === 'scheduled') && (
                                   <Button
                                     size="small"
                                     type="primary"
@@ -889,7 +889,8 @@ export default function MessageCampaignsPage() {
                     : 'Recipient Name';
                   const previewPhone = previewRow
                     ? String(
-                        previewRow.mobile_number ||
+                        (excelMobileCol && previewRow[excelMobileCol]) ||
+                          previewRow.mobile_number ||
                           previewRow.mobile ||
                           previewRow.phone ||
                           previewRow.phone_number ||

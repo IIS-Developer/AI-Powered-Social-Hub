@@ -286,7 +286,7 @@ router.get(
         const countRes = await query(
           `SELECT COUNT(*)::int AS total FROM campaigns c
            JOIN whatsapp_accounts wa ON wa.id = c.whatsapp_account_id
-           JOIN message_templates mt ON mt.id = c.message_template_id
+           LEFT JOIN message_templates mt ON mt.id = c.message_template_id
            WHERE ${where}`,
           params
         );
@@ -294,7 +294,7 @@ router.get(
           `SELECT c.*, wa.label AS account_label, mt.name AS template_name
            FROM campaigns c
            JOIN whatsapp_accounts wa ON wa.id = c.whatsapp_account_id
-           JOIN message_templates mt ON mt.id = c.message_template_id
+           LEFT JOIN message_templates mt ON mt.id = c.message_template_id
            WHERE ${where}${orderBy} LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
           [...params, lp.limit, lp.offset]
         );
@@ -308,7 +308,7 @@ router.get(
         `SELECT c.*, wa.label AS account_label, mt.name AS template_name
          FROM campaigns c
          JOIN whatsapp_accounts wa ON wa.id = c.whatsapp_account_id
-         JOIN message_templates mt ON mt.id = c.message_template_id
+         LEFT JOIN message_templates mt ON mt.id = c.message_template_id
          WHERE c.client_id = $1
          ORDER BY c.id DESC`,
         [req.tenantId]
@@ -475,20 +475,21 @@ router.post(
         templateBody = payload.messageText || tplRes.rows[0].body;
       } else if (payload.messageColumn) {
         templateBody = '';
-      } else {
-        const placeholders = Array.from(
-          new Set((templateBody.match(/\{([a-zA-Z0-9_ ]+)\}/g) || []).map((m) => m.slice(1, -1).trim()))
-        );
-        const tplIns = await query(
-          `INSERT INTO message_templates (client_id, name, body, placeholders, is_active, created_by)
-           VALUES ($1, $2, $3, $4::jsonb, TRUE, $5)
-           RETURNING id`,
-          [req.tenantId, `${payload.name} (Excel)`, templateBody, JSON.stringify(placeholders), req.auth.userId]
-        );
-        templateId = Number(tplIns.rows[0].id);
       }
 
       const created = await withTransaction(async (tx) => {
+        if (!templateId && !payload.messageColumn) {
+          const placeholders = Array.from(
+            new Set((templateBody.match(/\{([a-zA-Z0-9_ ]+)\}/g) || []).map((m) => m.slice(1, -1).trim()))
+          );
+          const tplIns = await tx.query(
+            `INSERT INTO message_templates (client_id, name, body, placeholders, is_active, created_by)
+             VALUES ($1, $2, $3, $4::jsonb, TRUE, $5)
+             RETURNING id`,
+            [req.tenantId, `${payload.name} (Excel)`, templateBody, JSON.stringify(placeholders), req.auth.userId]
+          );
+          templateId = Number(tplIns.rows[0].id);
+        }
         const contactsLookup = await tx.query(
           `SELECT id, mobile_number, is_opted_out, deleted_at FROM contacts WHERE client_id = $1`,
           [req.tenantId]
@@ -768,7 +769,17 @@ router.post(
     try {
       const campId = Number(req.params.id);
       const scheduledDate = parseScheduledAt(req.body?.scheduledAt);
-      const { pendingCount } = await validateCampaignBeforeEnqueue({ campId, tenantId: req.tenantId });
+      const { campaign, pendingCount } = await validateCampaignBeforeEnqueue({ campId, tenantId: req.tenantId });
+      await assertStaffWhatsappAccountAccess(req, campaign.whatsapp_account_id);
+      if (['completed', 'cancelled'].includes(String(campaign.status || '').toLowerCase())) {
+        throw new AppError(`Cannot send a campaign that is already ${campaign.status}.`, {
+          statusCode: 409,
+          code: 'INVALID_CAMPAIGN_STATUS',
+        });
+      }
+      if (campaign.bullmq_job_id) {
+        await removeDelayedJob(QUEUE_NAMES.CAMPAIGN_SEND, campaign.bullmq_job_id);
+      }
       const delayMs = scheduledDate ? Math.max(0, scheduledDate.getTime() - Date.now()) : 0;
       const nextStatus = scheduledDate ? 'scheduled' : 'processing';
       const jobPayload = {
@@ -819,6 +830,9 @@ router.post(
 router.post('/:id/pause', authenticate, requireTenant, requireModule(MODULE_KEYS.CAMPAIGNS), requirePermission(PERMISSIONS.CAMPAIGNS_EDIT), async (req, res, next) => {
   try {
     const campId = Number(req.params.id);
+    const curRes = await query(`SELECT whatsapp_account_id FROM campaigns WHERE id = $1 AND client_id = $2`, [campId, req.tenantId]);
+    if (curRes.rowCount === 0) throw new AppError('Campaign not found.', { statusCode: 404, code: 'CAMPAIGN_NOT_FOUND' });
+    await assertStaffWhatsappAccountAccess(req, curRes.rows[0].whatsapp_account_id);
     await query(`UPDATE campaigns SET status = 'paused', updated_at = NOW() WHERE id = $1 AND client_id = $2`, [campId, req.tenantId]);
     await recordAuditLog({
       clientId: req.tenantId,
@@ -838,7 +852,8 @@ router.post('/:id/pause', authenticate, requireTenant, requireModule(MODULE_KEYS
 router.post('/:id/resume', authenticate, requireTenant, requireModule(MODULE_KEYS.CAMPAIGNS), requirePermission(PERMISSIONS.CAMPAIGNS_SEND), async (req, res, next) => {
   try {
     const campId = Number(req.params.id);
-    const { pendingCount } = await validateCampaignBeforeEnqueue({ campId, tenantId: req.tenantId });
+    const { campaign, pendingCount } = await validateCampaignBeforeEnqueue({ campId, tenantId: req.tenantId });
+    await assertStaffWhatsappAccountAccess(req, campaign.whatsapp_account_id);
     await query(
       `UPDATE campaigns SET status = 'processing', updated_at = NOW() WHERE id = $1 AND client_id = $2`,
       [campId, req.tenantId]
@@ -886,6 +901,7 @@ router.post('/:id/retry', authenticate, requireTenant, requireModule(MODULE_KEYS
     );
     if (campRes.rowCount === 0) throw new AppError('Campaign not found.', { statusCode: 404, code: 'CAMPAIGN_NOT_FOUND' });
     const campaign = campRes.rows[0];
+    await assertStaffWhatsappAccountAccess(req, campaign.whatsapp_account_id);
     await query(`UPDATE whatsapp_accounts SET messages_sent_today = 0 WHERE id = $1 AND last_activity_at IS NOT NULL AND last_activity_at::date < CURRENT_DATE`, [campaign.whatsapp_account_id]);
     const failedRes = await query(
       `SELECT COUNT(*)::int AS cnt
@@ -930,7 +946,9 @@ router.post('/:id/retry', authenticate, requireTenant, requireModule(MODULE_KEYS
 router.post('/:id/cancel', authenticate, requireTenant, requireModule(MODULE_KEYS.CAMPAIGNS), requirePermission(PERMISSIONS.CAMPAIGNS_EDIT), async (req, res, next) => {
   try {
     const campId = Number(req.params.id);
-    const curRes = await query(`SELECT bullmq_job_id FROM campaigns WHERE id = $1 AND client_id = $2`, [campId, req.tenantId]);
+    const curRes = await query(`SELECT bullmq_job_id, whatsapp_account_id FROM campaigns WHERE id = $1 AND client_id = $2`, [campId, req.tenantId]);
+    if (curRes.rowCount === 0) throw new AppError('Campaign not found.', { statusCode: 404, code: 'CAMPAIGN_NOT_FOUND' });
+    await assertStaffWhatsappAccountAccess(req, curRes.rows[0].whatsapp_account_id);
     if (curRes.rows[0]?.bullmq_job_id) {
       await removeDelayedJob(QUEUE_NAMES.CAMPAIGN_SEND, curRes.rows[0].bullmq_job_id);
     }
@@ -962,10 +980,11 @@ router.patch('/:id/schedule', authenticate, requireTenant, requireModule(MODULE_
         field: 'scheduledAt',
       });
     }
-    const curRes = await query(`SELECT id, status, bullmq_job_id FROM campaigns WHERE id = $1 AND client_id = $2`, [campId, req.tenantId]);
+    const curRes = await query(`SELECT id, status, bullmq_job_id, whatsapp_account_id FROM campaigns WHERE id = $1 AND client_id = $2`, [campId, req.tenantId]);
     if (curRes.rowCount === 0) {
       throw new AppError('Campaign not found.', { statusCode: 404, code: 'CAMPAIGN_NOT_FOUND' });
     }
+    await assertStaffWhatsappAccountAccess(req, curRes.rows[0].whatsapp_account_id);
     if (curRes.rows[0].bullmq_job_id) {
       await removeDelayedJob(QUEUE_NAMES.CAMPAIGN_SEND, curRes.rows[0].bullmq_job_id);
     }
