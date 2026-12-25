@@ -2,30 +2,33 @@ import { getCurrentShopSlug } from '../lib/domain.js';
 
 function getApiBaseUrl() {
   const envUrl = String(process.env.NEXT_PUBLIC_API_BASE_URL || '').trim().replace(/\/+$/, '');
-  if (envUrl) {
-    if (typeof window !== 'undefined') {
+  if (typeof window !== 'undefined') {
+    const h = window.location.hostname;
+    const isLocalHost = h === 'localhost' || h === '127.0.0.1' || h.endsWith('.localhost');
+    // In production (e.g. Vercel), always route browser API calls through same-origin /api/v1
+    // (proxied via next.config.mjs rewrites) so auth cookies remain first-party and are never
+    // blocked as third-party cookies on hard refresh.
+    if (!isLocalHost) {
+      return '/api/v1';
+    }
+    if (envUrl) {
       try {
         const u = new URL(envUrl);
         if (
-          (window.location.hostname === '127.0.0.1' && u.hostname === 'localhost') ||
-          (window.location.hostname === 'localhost' && u.hostname === '127.0.0.1')
+          (h === '127.0.0.1' && u.hostname === 'localhost') ||
+          (h === 'localhost' && u.hostname === '127.0.0.1')
         ) {
-          u.hostname = window.location.hostname;
+          u.hostname = h;
           return u.toString().replace(/\/$/, '');
         }
       } catch {
         // fallback to envUrl
       }
+      return envUrl;
     }
-    return envUrl;
+    return 'http://localhost:4000/api/v1';
   }
-  if (typeof window !== 'undefined') {
-    const h = window.location.hostname;
-    if (h !== 'localhost' && h !== '127.0.0.1') {
-      return '/api/v1';
-    }
-  }
-  return 'http://localhost:4000/api/v1';
+  return envUrl || 'http://localhost:4000/api/v1';
 }
 
 export const SWAGGER_URL =
