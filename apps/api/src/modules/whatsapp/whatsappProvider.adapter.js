@@ -1371,7 +1371,7 @@ export const whatsappProvider = {
 
     const runtime = account?.id ? activeSockets.get(Number(account.id)) : null;
     if (runtime?.sock && runtime.status === 'connected') {
-      const target = await verifyRecipientOnWhatsapp(runtime.sock, toMobile, inferSenderCountryCode(account));
+      const target = await resolveRecipientJid(runtime, account, toMobile);
       if (!target.ok) {
         return {
           ok: false,
