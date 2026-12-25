@@ -62,7 +62,9 @@ function isServerlessSocketUnsupported() {
   if (process.env.NEXT_PUBLIC_DISABLE_SOCKET === 'true') return true;
   if (process.env.NEXT_PUBLIC_ENABLE_SOCKET === 'true') return false;
   const origin = resolveSocketOrigin();
-  return origin.includes('.vercel.app') || window.location.hostname.endsWith('.vercel.app');
+  // Only disable Socket.IO when the API origin itself is Vercel Serverless.
+  // When the API runs on Render (e.g. *.onrender.com), allow direct Socket.IO from Vercel web.
+  return origin.includes('.vercel.app');
 }
 
 export function connectSocket(clientId = null) {
