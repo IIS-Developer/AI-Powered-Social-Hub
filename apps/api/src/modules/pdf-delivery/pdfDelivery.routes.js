@@ -126,6 +126,17 @@ router.post(
       const delayMs = scheduledDate ? Math.max(0, scheduledDate.getTime() - Date.now()) : 0;
       const nextStatus = scheduledDate ? 'scheduled' : 'processing';
 
+      const prevJobsRes = await query(
+        `SELECT DISTINCT dd.bullmq_job_id
+         FROM document_delivery dd
+         JOIN generated_documents gd ON gd.id = dd.generated_document_id
+         WHERE gd.pdf_generation_job_id = $1 AND dd.client_id = $2 AND dd.bullmq_job_id IS NOT NULL`,
+        [payload.jobId, req.tenantId]
+      );
+      for (const row of prevJobsRes.rows) {
+        await removeDelayedJob(QUEUE_NAMES.PDF_DELIVER, row.bullmq_job_id);
+      }
+
       const jobPayload = {
         tenantId: req.tenantId,
         actorType: req.auth.actorType,
@@ -242,6 +253,17 @@ router.post(
   async (req, res, next) => {
     try {
       const jobId = Number(req.params.jobId);
+      const failedAccountsRes = await query(
+        `SELECT DISTINCT dd.whatsapp_account_id
+         FROM document_delivery dd
+         JOIN generated_documents gd ON gd.id = dd.generated_document_id
+         WHERE gd.pdf_generation_job_id = $1 AND dd.client_id = $2 AND dd.status = 'failed'`,
+        [jobId, req.tenantId]
+      );
+      for (const row of failedAccountsRes.rows) {
+        await assertStaffWhatsappAccountAccess(req, row.whatsapp_account_id);
+      }
+
       const failedRes = await query(
         `SELECT COUNT(*)::int AS cnt
          FROM document_delivery dd
@@ -300,7 +322,7 @@ router.get(
           `SELECT dd.*, ct.full_name AS contact_name, fs.original_filename AS filename
            FROM document_delivery dd
            JOIN generated_documents gd ON gd.id = dd.generated_document_id
-           JOIN contacts ct ON ct.id = dd.contact_id
+           LEFT JOIN contacts ct ON ct.id = dd.contact_id
            LEFT JOIN file_storage fs ON fs.id = gd.file_storage_id
            WHERE gd.pdf_generation_job_id = $1 AND dd.client_id = $2
            ORDER BY dd.id DESC`,

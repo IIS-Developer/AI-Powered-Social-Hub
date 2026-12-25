@@ -11,7 +11,14 @@ import {
   WHATSAPP_SENDER_SCOPE_SQL as WHATSAPP_ACCOUNT_SCOPE_SQL,
   canUsePlatformWhatsapp,
 } from '../whatsapp/senderScope.js';
-import { whatsappProvider } from '../whatsapp/whatsappProvider.adapter.js';
+import { whatsappProvider, WHATSAPP_ERROR_CODES } from '../whatsapp/whatsappProvider.adapter.js';
+
+const PAUSE_ERROR_CODES = new Set([
+  WHATSAPP_ERROR_CODES.NOT_CONNECTED,
+  WHATSAPP_ERROR_CODES.SESSION_LOGGED_OUT,
+  WHATSAPP_ERROR_CODES.NEEDS_RECONNECT,
+  WHATSAPP_ERROR_CODES.DAILY_CAP_REACHED,
+]);
 
 async function loadDeliveryPdfBuffer(fileRow) {
   if (fileRow?.storage_provider === 'cloudinary') {
@@ -120,6 +127,7 @@ export async function processPdfDelivery({
   let sent = 0;
   let skipped = 0;
   let failed = 0;
+  let stoppedReason = null;
   const total = maxCount ? Math.min(targetDocs.length, Number(maxCount)) : targetDocs.length;
   const delayMs = process.env.NODE_ENV === 'test' ? 0 : Number(process.env.PDF_DELIVER_DELAY_MS ?? 150);
   const emitIntervalMs = Number(process.env.PDF_PROGRESS_EMIT_MS ?? 250);
@@ -298,6 +306,10 @@ export async function processPdfDelivery({
         sent += 1;
       } else {
         failed += 1;
+        if (PAUSE_ERROR_CODES.has(sendRes.errorCode)) {
+          stoppedReason = sendRes.error || 'WhatsApp sender disconnected or daily cap reached.';
+          break;
+        }
       }
     } catch (docErr) {
       failed += 1;
@@ -352,7 +364,8 @@ export async function processPdfDelivery({
     failed,
     skipped,
     total,
-    status: 'completed',
+    status: stoppedReason ? 'paused' : 'completed',
+    ...(stoppedReason ? { failureReason: stoppedReason } : {}),
   });
 
   await recordAuditLog({
@@ -391,6 +404,7 @@ export async function processPdfDeliveryRetry({ tenantId, actorType = 'system', 
   }
 
   let retriedSent = 0;
+  let retryStoppedReason = null;
   const sentByAccount = new Map();
   const delayMs = process.env.NODE_ENV === 'test' ? 0 : Number(process.env.PDF_DELIVER_DELAY_MS ?? 150);
   const total = failedRows.rows.length;
@@ -465,6 +479,10 @@ export async function processPdfDeliveryRetry({ tenantId, actorType = 'system', 
         `UPDATE document_delivery SET attempts = attempts + 1, error_message = $1, updated_at = NOW() WHERE id = $2 AND client_id = $3`,
         [resSend.error || 'Retry failed', row.delivery_id, tenantId]
       );
+      if (PAUSE_ERROR_CODES.has(resSend.errorCode)) {
+        retryStoppedReason = resSend.error || 'WhatsApp sender disconnected or daily cap reached.';
+        break;
+      }
     }
 
     if ((i + 1) % 10 === 0 || i === failedRows.rows.length - 1) {
@@ -488,7 +506,8 @@ export async function processPdfDeliveryRetry({ tenantId, actorType = 'system', 
     failed: total - retriedSent,
     skipped: 0,
     total,
-    status: 'completed',
+    status: retryStoppedReason ? 'paused' : 'completed',
+    ...(retryStoppedReason ? { failureReason: retryStoppedReason } : {}),
   });
 
   await recordAuditLog({
