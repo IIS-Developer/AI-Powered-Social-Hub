@@ -74,7 +74,7 @@ function renderDynamicFieldInput(field) {
 }
 
 export default function ContactsPage() {
-  const { user, activeClientId } = useAuth();
+  const { user, activeClientId, authReady } = useAuth();
   const contactsEnabled = useIsModuleEnabled('contacts');
   const canAdd = hasPermission(user, PERMISSIONS.CONTACTS_ADD);
   const canEdit = hasPermission(user, PERMISSIONS.CONTACTS_EDIT);
@@ -606,7 +606,7 @@ export default function ContactsPage() {
           </Space>
         </PageHeader>
 
-        {!user && (
+        {authReady && !user && (
           <Alert
             type="info"
             showIcon

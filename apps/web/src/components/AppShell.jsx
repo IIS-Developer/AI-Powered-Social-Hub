@@ -607,12 +607,14 @@ function AppShellInner({ children }) {
                   Sign Out
                 </Button>
               </>
-            ) : (
+            ) : authReady ? (
               <Link href="/login">
                 <Button type="primary" icon={<LoginOutlined />}>
                   Sign In
                 </Button>
               </Link>
+            ) : (
+              <div style={{ height: 34, width: 96 }} aria-hidden="true" />
             )}
           </Space>
         </Header>

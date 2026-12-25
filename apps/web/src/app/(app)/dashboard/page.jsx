@@ -181,7 +181,7 @@ export default function DashboardPage() {
 
         {apiError && <Alert type="error" showIcon message={apiError} />}
 
-        {!user && (
+        {authReady && !user && (
           <Card className="neu-card" variant="borderless">
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12 }}>
               <div>

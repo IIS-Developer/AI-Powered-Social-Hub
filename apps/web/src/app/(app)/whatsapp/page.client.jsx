@@ -73,7 +73,7 @@ const STATUS_TICK = {
 
 export default function WhatsAppPage() {
   const { modal } = AntdApp.useApp();
-  const { user, activeClientId } = useAuth();
+  const { user, activeClientId, authReady } = useAuth();
   const whatsappEnabled = useIsModuleEnabled('whatsapp');
   const isStaff = user?.role === 'client_staff';
   const canWaAdd = hasPermission(user, PERMISSIONS.WHATSAPP_ADD);
@@ -686,7 +686,7 @@ export default function WhatsAppPage() {
             </Space>
           </PageHeader>
 
-          {!user && (
+          {authReady && !user && (
             <Alert
               type="info"
               showIcon

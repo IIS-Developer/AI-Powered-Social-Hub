@@ -75,7 +75,7 @@ function renderHighlightedBody(text) {
 }
 
 export default function SettingsPage() {
-  const { user, activeClientId } = useAuth();
+  const { user, activeClientId, authReady } = useAuth();
   const isSuperAdmin = user?.role === 'super_admin';
   const canEdit = hasPermission(user, PERMISSIONS.CAMPAIGNS_EDIT) || hasPermission(user, PERMISSIONS.CAMPAIGNS_ADD);
 
@@ -377,7 +377,7 @@ export default function SettingsPage() {
           </div>
         )}
 
-        {!user && <Alert type="info" showIcon message="Sign in to manage settings" />}
+        {authReady && !user && <Alert type="info" showIcon message="Sign in to manage settings" />}
 
         {isSuperAdmin && activeTab === 'landing' ? (
           <LandingPageEditor />

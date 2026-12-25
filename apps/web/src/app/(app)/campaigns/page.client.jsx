@@ -104,7 +104,7 @@ const QUICK_EXCEL_TEMPLATES = [
 
 export default function MessageCampaignsPage() {
   const { modal } = AntdApp.useApp();
-  const { user, activeClientId } = useAuth();
+  const { user, activeClientId, authReady } = useAuth();
   const campaignsEnabled = useIsModuleEnabled('campaigns');
   const canWaAdd = hasPermission(user, PERMISSIONS.WHATSAPP_ADD);
   const canWaEdit = hasPermission(user, PERMISSIONS.WHATSAPP_EDIT);
@@ -644,7 +644,7 @@ export default function MessageCampaignsPage() {
           </Space>
         </PageHeader>
 
-        {!user && (
+        {authReady && !user && (
           <Alert
             type="info"
             showIcon

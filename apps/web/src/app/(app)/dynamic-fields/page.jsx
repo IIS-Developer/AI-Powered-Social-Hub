@@ -44,7 +44,7 @@ import { AppTable, ExportDataButton, PageHeader } from '../../../components/shar
 const { Title, Text, Paragraph } = Typography;
 
 export default function DynamicFieldsPage() {
-  const { user, clientsList } = useAuth();
+  const { user, clientsList, authReady } = useAuth();
   const isSuperAdmin = user?.role === 'super_admin';
   const [selectedClientId, setSelectedClientId] = useState(null);
   const fieldsEnabled = useIsModuleEnabled('dynamic_fields');
@@ -284,7 +284,7 @@ export default function DynamicFieldsPage() {
           </Space>
         </PageHeader>
 
-        {!user && (
+        {authReady && !user && (
           <Alert
             type="info"
             showIcon

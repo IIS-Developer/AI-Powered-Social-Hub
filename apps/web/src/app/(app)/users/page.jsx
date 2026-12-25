@@ -41,7 +41,7 @@ const { Title, Text } = Typography;
 const CRUD_ACTIONS = ['view', 'add', 'edit', 'delete'];
 
 export default function UsersRolesPage() {
-  const { user, activeClientId, clientsList, selectClientContext } = useAuth();
+  const { user, activeClientId, clientsList, selectClientContext, authReady } = useAuth();
   const usersEnabled = useIsModuleEnabled('users');
   const canAdd = hasPermission(user, PERMISSIONS.USERS_ADD);
   const canEdit = hasPermission(user, PERMISSIONS.USERS_EDIT);
@@ -431,7 +431,7 @@ export default function UsersRolesPage() {
           </Space>
         </PageHeader>
 
-        {!user && (
+        {authReady && !user && (
           <Alert
             type="info"
             showIcon

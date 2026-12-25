@@ -247,7 +247,7 @@ function createDefaultQuickMappings(pageCount = 1) {
 }
 
 export default function TemplateStudioPage() {
-  const { user, activeClientId } = useAuth();
+  const { user, activeClientId, authReady } = useAuth();
   const isSuperAdmin = user?.role === 'super_admin';
   const pdfGenEnabled = useIsModuleEnabled('pdf_generation');
   const canTplAdd = hasPermission(user, PERMISSIONS.PDF_TEMPLATES_ADD);
@@ -1964,7 +1964,7 @@ export default function TemplateStudioPage() {
           </Space>
         </PageHeader>
 
-        {!user && (
+        {authReady && !user && (
           <Alert
             type="warning"
             showIcon

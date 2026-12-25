@@ -25,7 +25,7 @@ import AdminErrorLogsTab from '../../../components/super-admin/AdminErrorLogsTab
 const { Title, Text } = Typography;
 
 export default function ReportsPage() {
-  const { user, activeClientId } = useAuth();
+  const { user, activeClientId, authReady } = useAuth();
   const reportsEnabled = useIsModuleEnabled('reports');
   const [data, setData] = useState(null);
   const [deliveryLogs, setDeliveryLogs] = useState([]);
@@ -126,7 +126,7 @@ export default function ReportsPage() {
           />
         </PageHeader>
 
-        {!user && (
+        {authReady && !user && (
           <Alert
             type="info"
             showIcon
