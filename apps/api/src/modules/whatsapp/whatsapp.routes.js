@@ -748,8 +748,9 @@ router.get(
         defaultLimit: 50,
       });
       const limit = lp.limit;
+      const isPlatform = Boolean(req.isPlatformScope);
       const isStaff = req.auth?.role === 'client_staff';
-      const baseParams = isStaff ? [req.tenantId, req.auth.userId] : [req.tenantId];
+      const baseParams = isPlatform ? [] : isStaff ? [req.tenantId, req.auth.userId] : [req.tenantId];
       const staffFilter = isStaff
         ? `AND EXISTS (
              SELECT 1 FROM whatsapp_account_users wau
@@ -758,7 +759,9 @@ router.get(
                AND wau.user_id = $2
            )`
         : '';
-      const where = `m.client_id IS NOT DISTINCT FROM $1 AND m.direction = 'outbound' ${staffFilter}`;
+      const where = isPlatform
+        ? `wa.client_id IS NULL AND m.direction = 'outbound'`
+        : `m.client_id = $1 AND m.direction = 'outbound' ${staffFilter}`;
       const orderBy = buildOrderBy(lp.sortExpr, lp.sortOrder, 'm.created_at DESC');
 
       const paginated = wantsPagination(req) || !!lp.q;
