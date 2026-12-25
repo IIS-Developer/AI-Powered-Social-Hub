@@ -2727,9 +2727,10 @@ export default function TemplateStudioPage() {
                       }}
                       columns={[
                         { title: 'Row', dataIndex: '_rowNumber', width: 60 },
-                        ...excelData.columns.slice(0, 3).map((col) => ({
+                        ...excelData.columns.map((col) => ({
                           title: col,
                           dataIndex: col,
+                          width: 130,
                           ellipsis: true,
                         })),
                       ]}

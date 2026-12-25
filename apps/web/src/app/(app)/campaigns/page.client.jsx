@@ -1362,7 +1362,7 @@ export default function MessageCampaignsPage() {
                         </Space>
                       </Col>
 
-                      <Col xs={24} lg={13} style={{ minWidth: 0 }}>
+                      <Col xs={24} lg={13} style={{ minWidth: 0, position: 'sticky', top: 16, alignSelf: 'flex-start' }}>
                         <Space direction="vertical" size={16} style={{ width: '100%' }}>
                           <Text strong style={{ fontSize: 15 }}>
                             Live Preview — exactly what each recipient will receive
@@ -1517,6 +1517,7 @@ export default function MessageCampaignsPage() {
                               tableId="campaigns-excel-rows"
                               size="small"
                               rowKey="_rowNumber"
+                              scroll={{ x: 'max-content' }}
                               pagination={{ pageSize: 8, showSizeChanger: true, pageSizeOptions: ['8', '20', '50', '100'] }}
                               rowSelection={{
                                 selectedRowKeys: selectedExcelRowNums,
@@ -1536,10 +1537,11 @@ export default function MessageCampaignsPage() {
                               }}
                               dataSource={filteredRows}
                               columns={[
-                                { title: 'Row', dataIndex: '_rowNumber', width: 64 },
-                                ...(excelSheet?.columns?.slice(0, 3) || []).map((c) => ({
+                                { title: 'Row', dataIndex: '_rowNumber', width: 64, fixed: 'left' },
+                                ...(excelSheet?.columns || []).map((c) => ({
                                   title: c,
                                   dataIndex: c,
+                                  width: 140,
                                   ellipsis: true,
                                 })),
                               ]}
