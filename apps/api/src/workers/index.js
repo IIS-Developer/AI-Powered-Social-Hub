@@ -52,17 +52,25 @@ import {
 } from '../modules/whatsapp/whatsappProvider.adapter.js';
 
 function startWorkers() {
+  const workerOpts = {
+    concurrency: 2,
+    drainDelay: 30,
+    stalledInterval: 300_000,
+    lockDuration: 60_000,
+    lockRenewTime: 30_000,
+  };
+
   const campaignWorker = createBullWorker(
     QUEUE_NAMES.CAMPAIGN_SEND,
     async (job) => processCampaignSend(job.data),
-    { concurrency: 2 }
+    workerOpts
   );
   attachWorkerListeners(campaignWorker, QUEUE_NAMES.CAMPAIGN_SEND);
 
   const pdfGenWorker = createBullWorker(
     QUEUE_NAMES.PDF_GENERATE,
     async (job) => processBulkPdfGeneration(job.data),
-    { concurrency: 2 }
+    workerOpts
   );
   attachWorkerListeners(pdfGenWorker, QUEUE_NAMES.PDF_GENERATE);
 
@@ -72,7 +80,7 @@ function startWorkers() {
       job.name?.startsWith('pdf-deliver-retry')
         ? processPdfDeliveryRetry(job.data)
         : processPdfDelivery(job.data),
-    { concurrency: 2 }
+    workerOpts
   );
   attachWorkerListeners(pdfDeliverWorker, QUEUE_NAMES.PDF_DELIVER);
 

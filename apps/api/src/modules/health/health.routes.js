@@ -57,22 +57,25 @@ const SCHEMA_AREAS = [
   },
 ];
 
-async function checkRedisStatus() {
-  const client = new Redis(env.redisUrl, {
-    lazyConnect: true,
-    maxRetriesPerRequest: 1,
-    connectTimeout: 800,
-    retryStrategy: () => null,
-  });
-  client.on('error', () => {});
+export async function checkRedisStatus(redisUrl = env.redisUrl) {
+  let client = null;
   try {
+    // Validate URL before constructing Redis so malformed URLs never throw synchronously
+    new URL(String(redisUrl || ''));
+    client = new Redis(redisUrl, {
+      lazyConnect: true,
+      maxRetriesPerRequest: 1,
+      connectTimeout: 800,
+      retryStrategy: () => null,
+    });
+    client.on('error', () => {});
     await client.connect();
     const pong = await client.ping();
     await client.quit();
     return { status: pong === 'PONG' ? 'connected' : 'degraded' };
   } catch {
     try {
-      client.disconnect();
+      client?.disconnect();
     } catch {
       // ignore
     }
