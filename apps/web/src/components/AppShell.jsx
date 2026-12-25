@@ -466,9 +466,9 @@ function AppShellInner({ children }) {
         collapsible
         collapsed={collapsed}
         trigger={null}
-        breakpoint="md"
+        breakpoint="lg"
         onBreakpoint={(broken) => {
-          if (broken) setCollapsed(true);
+          setCollapsed(broken);
         }}
       >
         <div
@@ -590,7 +590,7 @@ function AppShellInner({ children }) {
                   >
                     {(user.fullName || 'U').charAt(0).toUpperCase()}
                   </Avatar>
-                  <div style={{ display: 'flex', flexDirection: 'column', lineHeight: 1.2 }}>
+                  <div className="neu-header-user-meta" style={{ display: 'flex', flexDirection: 'column', lineHeight: 1.2 }}>
                     <Text style={{ color: 'var(--neu-heading)', fontWeight: 600, fontSize: 14 }}>
                       {user.fullName}
                     </Text>

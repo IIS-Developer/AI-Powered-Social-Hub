@@ -200,53 +200,55 @@ export default function DashboardPage() {
         )}
 
         {/* 3 Clear Next-Step Cards */}
-        <Row gutter={[20, 20]}>
-          <Col xs={24} md={8}>
-            <Card className="neu-card" variant="borderless" style={{ height: '100%' }}>
-              <Space align="center" size={12} style={{ marginBottom: 10 }}>
-                <span className="chip chip--sm" aria-hidden="true"><ContactsOutlined /></span>
-                <Text strong style={{ fontSize: 15, color: 'var(--neu-heading)' }}>1. Prepare Contacts</Text>
-              </Space>
-              <Paragraph style={{ fontSize: 13.5, color: 'var(--neu-text)', minHeight: 42 }}>
-                Import your Excel list, block duplicates, and organize recipients into groups.
-              </Paragraph>
-              <Link href="/contacts">
-                <Button>Open Contacts</Button>
-              </Link>
-            </Card>
-          </Col>
+        <div
+          style={{
+            display: 'grid',
+            gridTemplateColumns: 'repeat(auto-fit, minmax(230px, 1fr))',
+            gap: 16,
+          }}
+        >
+          <Card className="neu-card" variant="borderless" style={{ height: '100%', minWidth: 0 }}>
+            <Space align="center" size={10} style={{ marginBottom: 8 }}>
+              <span className="chip chip--sm" aria-hidden="true"><ContactsOutlined /></span>
+              <Text strong style={{ fontSize: 15, color: 'var(--neu-heading)' }}>1. Prepare Contacts</Text>
+            </Space>
+            <Paragraph style={{ fontSize: 13.5, color: 'var(--neu-text)', marginBottom: 12 }}>
+              Import your Excel list, block duplicates, and organize recipients into groups.
+            </Paragraph>
+            <Link href="/contacts">
+              <Button>Open Contacts</Button>
+            </Link>
+          </Card>
 
-          <Col xs={24} md={8}>
-            <Card className="neu-card" variant="borderless" style={{ height: '100%' }}>
-              <Space align="center" size={12} style={{ marginBottom: 10 }}>
-                <span className="chip chip--sm chip--pink" aria-hidden="true"><EditOutlined /></span>
-                <Text strong style={{ fontSize: 15, color: 'var(--neu-heading)' }}>2. Design PDFs</Text>
-              </Space>
-              <Paragraph style={{ fontSize: 13.5, color: 'var(--neu-text)', minHeight: 42 }}>
-                Upload a PDF template, place fields visually, and auto-fill from Excel or groups.
-              </Paragraph>
-              <Link href="/template-studio">
-                <Button type="primary">Open Template Studio</Button>
-              </Link>
-            </Card>
-          </Col>
+          <Card className="neu-card" variant="borderless" style={{ height: '100%', minWidth: 0 }}>
+            <Space align="center" size={10} style={{ marginBottom: 8 }}>
+              <span className="chip chip--sm chip--pink" aria-hidden="true"><EditOutlined /></span>
+              <Text strong style={{ fontSize: 15, color: 'var(--neu-heading)' }}>2. Design PDFs</Text>
+            </Space>
+            <Paragraph style={{ fontSize: 13.5, color: 'var(--neu-text)', marginBottom: 12 }}>
+              Upload a PDF template, place fields visually, and auto-fill from Excel or groups.
+            </Paragraph>
+            <Link href="/template-studio">
+              <Button type="primary" style={{ maxWidth: '100%', whiteSpace: 'normal', height: 'auto', minHeight: 34 }}>
+                Open Template Studio
+              </Button>
+            </Link>
+          </Card>
 
-          <Col xs={24} md={8}>
-            <Card className="neu-card" variant="borderless" style={{ height: '100%' }}>
-              <Space align="center" size={12} style={{ marginBottom: 10 }}>
-                <span className="chip chip--sm" aria-hidden="true"><MessageOutlined /></span>
-                <Text strong style={{ fontSize: 15, color: 'var(--neu-heading)' }}>3. Send on WhatsApp</Text>
-              </Space>
-              <Paragraph style={{ fontSize: 13.5, color: 'var(--neu-text)', minHeight: 42 }}>
-                Link your WhatsApp number via QR or pairing code and send campaigns or PDFs.
-              </Paragraph>
-              <Space wrap>
-                <Link href="/whatsapp"><Button>Campaigns</Button></Link>
-                <Link href="/template-studio"><Button icon={<SendOutlined />}>Send PDFs</Button></Link>
-              </Space>
-            </Card>
-          </Col>
-        </Row>
+          <Card className="neu-card" variant="borderless" style={{ height: '100%', minWidth: 0 }}>
+            <Space align="center" size={10} style={{ marginBottom: 8 }}>
+              <span className="chip chip--sm" aria-hidden="true"><MessageOutlined /></span>
+              <Text strong style={{ fontSize: 15, color: 'var(--neu-heading)' }}>3. Send on WhatsApp</Text>
+            </Space>
+            <Paragraph style={{ fontSize: 13.5, color: 'var(--neu-text)', marginBottom: 12 }}>
+              Link your WhatsApp number via QR or pairing code and send campaigns or PDFs.
+            </Paragraph>
+            <Space wrap size={8}>
+              <Link href="/campaigns"><Button>Campaigns</Button></Link>
+              <Link href="/template-studio"><Button icon={<SendOutlined />}>Send PDFs</Button></Link>
+            </Space>
+          </Card>
+        </div>
 
         {/* Key Numbers Row (Clean 4-column KPI strip) */}
         {user?.role === 'super_admin' && adminDashboard && (
