@@ -435,8 +435,11 @@ async function closeRuntimeSocket(accountId, { logout = false } = {}) {
   }
   if (runtime.sock) {
     try {
-      if (logout) {
-        await runtime.sock.logout('Disconnected by tenant admin').catch(() => {});
+      if (logout && runtime.status === 'connected') {
+        await Promise.race([
+          runtime.sock.logout('Disconnected by tenant admin').catch(() => {}),
+          new Promise((resolve) => setTimeout(resolve, 3000)),
+        ]);
       }
       runtime.sock.end(undefined);
     } catch {
