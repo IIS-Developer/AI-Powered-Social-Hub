@@ -228,7 +228,7 @@ async function parseAndValidateExcel(buffer, clientId, filename = '', { headerRo
     };
     previewRows.push(item);
     if (!valid) {
-      invalidErrors.push({ rowNumber: dataRowNumber, rawRow: rawObj, errorMessages: reasons });
+      invalidErrors.push({ rowNumber: dataRowNumber, syncStatus, rawRow: rawObj, errorMessages: reasons });
     }
   }
 
@@ -755,9 +755,21 @@ async function enrichWithWhatsappChecks(req, validation, { checkWhatsapp = true,
       );
       targetAccount = accRes.rows[0] || null;
     } else {
+      const isStaff = req.auth?.role === 'client_staff';
+      const accParams = isStaff ? [req.tenantId, req.auth.userId] : [req.tenantId];
+      const staffClause = isStaff
+        ? `AND EXISTS (
+             SELECT 1 FROM whatsapp_account_users wau
+             WHERE wau.client_id = whatsapp_accounts.client_id
+               AND wau.whatsapp_account_id = whatsapp_accounts.id
+               AND wau.user_id = $2
+           )`
+        : '';
       const accRes = await query(
-        `SELECT * FROM whatsapp_accounts WHERE client_id = $1 AND is_active = TRUE AND status = 'connected' ORDER BY id ASC LIMIT 1`,
-        [req.tenantId]
+        `SELECT * FROM whatsapp_accounts
+         WHERE client_id = $1 AND is_active = TRUE AND status = 'connected' ${staffClause}
+         ORDER BY id ASC LIMIT 1`,
+        accParams
       );
       targetAccount = accRes.rows[0] || null;
     }
@@ -897,12 +909,19 @@ router.post(
         return r.valid || (!skipAlreadyAdded && r.syncStatus === 'already_added');
       });
 
+      const effectiveErrors = (validation.errors || []).filter(
+        (e) => skipAlreadyAdded || e.syncStatus !== 'already_added'
+      );
+      const effectiveValidCount = skipAlreadyAdded
+        ? validation.validRows
+        : validation.validRows + (validation.summary?.alreadyAddedCount || 0);
+
       const jobSummary = await withTransaction(async (tx) => {
         const jobRes = await tx.query(
           `INSERT INTO import_jobs (client_id, status, total_rows, valid_rows, invalid_rows, imported_rows, created_by, started_at, completed_at)
            VALUES ($1, 'completed', $2, $3, $4, $5, $6, NOW(), NOW())
            RETURNING id`,
-          [req.tenantId, validation.totalRows, validation.validRows, validation.invalidRows, validRows.length, req.auth.userId]
+          [req.tenantId, validation.totalRows, effectiveValidCount, effectiveErrors.length, validRows.length, req.auth.userId]
         );
         const jobId = Number(jobRes.rows[0].id);
 
@@ -940,8 +959,8 @@ router.post(
           );
         }
 
-        if (validation.errors.length > 0) {
-          const errorRows = validation.errors.map((e) => ({
+        if (effectiveErrors.length > 0) {
+          const errorRows = effectiveErrors.map((e) => ({
             row_number: e.rowNumber,
             raw_row: e.rawRow || {},
             error_messages: e.errorMessages || [],
@@ -958,8 +977,8 @@ router.post(
           importJobId: jobId,
           totalRows: validation.totalRows,
           importedRows: validRows.length,
-          invalidRows: validation.invalidRows,
-          errors: validation.errors,
+          invalidRows: effectiveErrors.length,
+          errors: effectiveErrors,
         };
       });
 
