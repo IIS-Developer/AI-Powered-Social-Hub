@@ -55,6 +55,34 @@ function detectClientDeviceName() {
 
 const AUTH_CHANNEL = 'socialhub-auth';
 const AUTH_STORAGE_KEY = 'sh_auth_event';
+const SESSION_HINT_KEY = 'sh_session_hint';
+
+function hasSessionHint() {
+  if (typeof window === 'undefined') return false;
+  try {
+    return window.localStorage.getItem(SESSION_HINT_KEY) === '1';
+  } catch {
+    return true;
+  }
+}
+
+function setSessionHint() {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(SESSION_HINT_KEY, '1');
+  } catch {
+    // ignore
+  }
+}
+
+function clearSessionHint() {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.removeItem(SESSION_HINT_KEY);
+  } catch {
+    // ignore
+  }
+}
 
 function broadcastAuthEvent(type, user) {
   const payload = {
@@ -171,6 +199,7 @@ export function AuthProvider({ children }) {
         ? `/shop/${shopSlug}`
         : '/login';
 
+    clearSessionHint();
     clearLocalSession();
     const msg = 'Signed out — this account was logged in on another device.';
     setConflictWarning(msg);
@@ -187,14 +216,20 @@ export function AuthProvider({ children }) {
     const exec = (async () => {
       try {
         if (!getAccessToken()) {
+          if (!hasSessionHint()) {
+            clearLocalSession();
+            return null;
+          }
           const refreshed = await refreshSessionTokens();
           if (!refreshed) {
+            clearSessionHint();
             clearLocalSession();
             return null;
           }
         }
         const meRes = await apiRequest('/auth/me', { auth: true });
         const meUser = meRes.data?.user || null;
+        if (meUser) setSessionHint();
         if (meUser?.role === 'super_admin') {
           setAuthPortal('admin');
           await refreshClientsForSuperAdmin();
@@ -223,6 +258,7 @@ export function AuthProvider({ children }) {
           err?.code === 'CLIENT_INACTIVE' ||
           err?.code === 'ACCOUNT_INACTIVE';
         if (isAuthFailure) {
+          clearSessionHint();
           clearLocalSession();
         }
         return null;
@@ -420,6 +456,7 @@ export function AuthProvider({ children }) {
           },
         });
         setTokens(res.data.accessToken, res.data.refreshToken);
+        setSessionHint();
         setAuthPortal(res.data.user.role === 'super_admin' ? 'admin' : 'client');
         setUser(res.data.user);
 
@@ -462,6 +499,7 @@ export function AuthProvider({ children }) {
     } catch {
       // Clear local session even if server already expired token
     } finally {
+      clearSessionHint();
       clearLocalSession();
       // Broadcast so other tabs clear immediately.
       broadcastAuthEvent('logout', currentUser);
