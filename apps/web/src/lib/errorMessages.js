@@ -448,6 +448,14 @@ export function resolveErrorInfo(err) {
 
   let message = base.message;
 
+  if (code === 'VALIDATION_ERROR') {
+    if (Array.isArray(err?.details) && err.details[0]?.message) {
+      message = err.details[0].message;
+    } else if (err?.message && err.message !== 'Request validation failed.') {
+      message = err.message;
+    }
+  }
+
   if (code === 'CLIENT_LIMIT_EXCEEDED' && err?.details && typeof err.details === 'object' && !Array.isArray(err.details)) {
     const { limit, used } = err.details;
     if (limit !== undefined && used !== undefined) {

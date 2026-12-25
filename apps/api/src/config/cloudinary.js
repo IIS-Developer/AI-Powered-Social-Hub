@@ -94,10 +94,10 @@ export function getMediaUploadSignature({ folder = 'social-hub/campaigns', publi
   }
   const timestamp = Math.floor(Date.now() / 1000);
   const paramsToSign = { folder, public_id: publicId, timestamp };
-  const signature = cloudinary.utils.api_sign_request(paramsToSign, env.cloudinaryApiSecret);
+  const signature = cloudinary.utils.api_sign_request(paramsToSign, String(process.env.CLOUDINARY_API_SECRET || '').trim());
   return {
-    cloudName: env.cloudinaryCloudName,
-    apiKey: env.cloudinaryApiKey,
+    cloudName: String(process.env.CLOUDINARY_CLOUD_NAME || '').trim(),
+    apiKey: String(process.env.CLOUDINARY_API_KEY || '').trim(),
     timestamp,
     signature,
     folder,
@@ -112,7 +112,7 @@ export function isTrustedCloudinaryUrl(rawUrl) {
     if (u.protocol !== 'https:' || (u.hostname !== 'res.cloudinary.com' && !u.hostname.endsWith('.cloudinary.com'))) {
       return false;
     }
-    const cloudName = String(env.cloudinaryCloudName || process.env.CLOUDINARY_CLOUD_NAME || '').trim();
+    const cloudName = String(process.env.CLOUDINARY_CLOUD_NAME || '').trim();
     if (cloudName && !u.pathname.startsWith(`/${cloudName}/`)) {
       return false;
     }

@@ -12,6 +12,7 @@ import { signAccessToken } from '../src/utils/jwt.js';
 import { invalidateAuthContext } from '../src/services/permissions.service.js';
 import { safeExcelCell, buildExcelBuffer } from '../src/utils/tableExport.js';
 import { maskPlaceholders, restoreAndCheckPlaceholders } from '../src/services/translation.service.js';
+import { isTrustedCloudinaryUrl } from '../src/config/cloudinary.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -81,6 +82,17 @@ test('Batch 2: POST /client-errors redacts secrets and records error_logs', asyn
     return { rows: [], rowCount: 0 };
   });
 
+  const prevCloud = process.env.CLOUDINARY_CLOUD_NAME;
+  process.env.CLOUDINARY_CLOUD_NAME = 'wqqq6cxn';
+  try {
+    assert.equal(isTrustedCloudinaryUrl('https://res.cloudinary.com/wqqq6cxn/image/upload/v1/social-hub/campaigns/test.jpg'), true);
+    assert.equal(isTrustedCloudinaryUrl('https://res.cloudinary.com/othercloud/image/upload/v1/test.jpg'), false);
+    assert.equal(isTrustedCloudinaryUrl('https://evil.example.com/payload.png'), false);
+  } finally {
+    if (prevCloud !== undefined) process.env.CLOUDINARY_CLOUD_NAME = prevCloud;
+    else delete process.env.CLOUDINARY_CLOUD_NAME;
+  }
+
   await withServer(async (baseUrl) => {
     const res = await fetch(`${baseUrl}/client-errors`, {
       method: 'POST',
@@ -119,6 +131,17 @@ test('Batch 2: GET /admin/error-logs enforces super_admin only', async (t) => {
 
   const superToken = signAccessToken({ sub: 1, actorType: ACTOR_TYPES.SUPER_ADMIN, role: 'super_admin', sessionId: 1 });
   const clientToken = signAccessToken({ sub: 10, actorType: ACTOR_TYPES.CLIENT_USER, clientId: 1, role: 'client_admin', sessionId: 1 });
+
+  const prevCloud = process.env.CLOUDINARY_CLOUD_NAME;
+  process.env.CLOUDINARY_CLOUD_NAME = 'wqqq6cxn';
+  try {
+    assert.equal(isTrustedCloudinaryUrl('https://res.cloudinary.com/wqqq6cxn/image/upload/v1/social-hub/campaigns/test.jpg'), true);
+    assert.equal(isTrustedCloudinaryUrl('https://res.cloudinary.com/othercloud/image/upload/v1/test.jpg'), false);
+    assert.equal(isTrustedCloudinaryUrl('https://evil.example.com/payload.png'), false);
+  } finally {
+    if (prevCloud !== undefined) process.env.CLOUDINARY_CLOUD_NAME = prevCloud;
+    else delete process.env.CLOUDINARY_CLOUD_NAME;
+  }
 
   await withServer(async (baseUrl) => {
     const forbidden = await fetch(`${baseUrl}/admin/error-logs`, {
@@ -183,6 +206,17 @@ test('Batch 2: Smart Excel Contact Import classifies duplicates, invalid, and of
 
   const clientToken = signAccessToken({ sub: 10, actorType: ACTOR_TYPES.CLIENT_USER, clientId: 1, role: 'client_admin', sessionId: 1 });
 
+  const prevCloud = process.env.CLOUDINARY_CLOUD_NAME;
+  process.env.CLOUDINARY_CLOUD_NAME = 'wqqq6cxn';
+  try {
+    assert.equal(isTrustedCloudinaryUrl('https://res.cloudinary.com/wqqq6cxn/image/upload/v1/social-hub/campaigns/test.jpg'), true);
+    assert.equal(isTrustedCloudinaryUrl('https://res.cloudinary.com/othercloud/image/upload/v1/test.jpg'), false);
+    assert.equal(isTrustedCloudinaryUrl('https://evil.example.com/payload.png'), false);
+  } finally {
+    if (prevCloud !== undefined) process.env.CLOUDINARY_CLOUD_NAME = prevCloud;
+    else delete process.env.CLOUDINARY_CLOUD_NAME;
+  }
+
   await withServer(async (baseUrl) => {
     const fd = new FormData();
     fd.append('file', new Blob([xlsxBuf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), 'contacts.xlsx');
@@ -221,6 +255,17 @@ test('Batch 3: Campaigns reject past scheduledAt, empty messageColumn cells, and
   ]);
   const xlsxBuf = Buffer.from(await wb.xlsx.writeBuffer());
   const clientToken = signAccessToken({ sub: 10, actorType: ACTOR_TYPES.CLIENT_USER, clientId: 1, role: 'client_admin', sessionId: 1 });
+
+  const prevCloud = process.env.CLOUDINARY_CLOUD_NAME;
+  process.env.CLOUDINARY_CLOUD_NAME = 'wqqq6cxn';
+  try {
+    assert.equal(isTrustedCloudinaryUrl('https://res.cloudinary.com/wqqq6cxn/image/upload/v1/social-hub/campaigns/test.jpg'), true);
+    assert.equal(isTrustedCloudinaryUrl('https://res.cloudinary.com/othercloud/image/upload/v1/test.jpg'), false);
+    assert.equal(isTrustedCloudinaryUrl('https://evil.example.com/payload.png'), false);
+  } finally {
+    if (prevCloud !== undefined) process.env.CLOUDINARY_CLOUD_NAME = prevCloud;
+    else delete process.env.CLOUDINARY_CLOUD_NAME;
+  }
 
   await withServer(async (baseUrl) => {
     // 1. Past scheduledAt rejected
@@ -295,7 +340,18 @@ test('Batch 4: Placeholder masking preserves tokens and /translate returns 503 w
 
   const clientToken = signAccessToken({ sub: 10, actorType: ACTOR_TYPES.CLIENT_USER, clientId: 1, role: 'client_admin', sessionId: 1 });
   try {
-    await withServer(async (baseUrl) => {
+    const prevCloud = process.env.CLOUDINARY_CLOUD_NAME;
+  process.env.CLOUDINARY_CLOUD_NAME = 'wqqq6cxn';
+  try {
+    assert.equal(isTrustedCloudinaryUrl('https://res.cloudinary.com/wqqq6cxn/image/upload/v1/social-hub/campaigns/test.jpg'), true);
+    assert.equal(isTrustedCloudinaryUrl('https://res.cloudinary.com/othercloud/image/upload/v1/test.jpg'), false);
+    assert.equal(isTrustedCloudinaryUrl('https://evil.example.com/payload.png'), false);
+  } finally {
+    if (prevCloud !== undefined) process.env.CLOUDINARY_CLOUD_NAME = prevCloud;
+    else delete process.env.CLOUDINARY_CLOUD_NAME;
+  }
+
+  await withServer(async (baseUrl) => {
       const res = await fetch(`${baseUrl}/message-templates/translate`, {
         method: 'POST',
         headers: {
