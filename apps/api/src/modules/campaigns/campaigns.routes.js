@@ -19,7 +19,7 @@ import {
 import { sendSuccess } from '../../utils/apiResponse.js';
 import { parseListQuery, buildOrderBy, paginatedData, wantsPagination } from '../../utils/pagination.js';
 import { enqueueJob, QUEUE_NAMES, removeDelayedJob } from '../../queues/queueFactory.js';
-import { deleteMediaAsset, isCloudinaryEnabled, isTrustedCloudinaryUrl, uploadMediaBuffer } from '../../config/cloudinary.js';
+import { deleteMediaAsset, getMediaUploadSignature, isCloudinaryEnabled, isTrustedCloudinaryUrl, uploadMediaBuffer } from '../../config/cloudinary.js';
 import { idempotency } from '../../middlewares/idempotency.middleware.js';
 import { processCampaignSend, validateCampaignBeforeEnqueue } from './campaignSend.processor.js';
 
@@ -989,6 +989,60 @@ router.patch('/:id/schedule', authenticate, requireTenant, requireModule(MODULE_
     return next(err);
   }
 });
+
+router.post(
+  '/media/signature',
+  authenticate,
+  requireTenant,
+  requireModule(MODULE_KEYS.CAMPAIGNS),
+  requirePermission(PERMISSIONS.CAMPAIGNS_ADD),
+  async (req, res, next) => {
+    try {
+      const mime = String(req.body?.mime || '').toLowerCase();
+      const size = Number(req.body?.size || 0);
+      let mediaType = null;
+      for (const [type, cfg] of Object.entries(MEDIA_MIMES)) {
+        if (cfg.mimes.has(mime)) {
+          mediaType = type;
+          break;
+        }
+      }
+      if (!mediaType) {
+        throw new AppError('Unsupported media type. Allowed: JPEG/PNG/WebP images, MP4/WebM/MOV video, MP3/M4A/OGG/WAV audio.', {
+          statusCode: 400,
+          code: 'VALIDATION_ERROR',
+          field: 'media',
+        });
+      }
+      const cfg = MEDIA_MIMES[mediaType];
+      if (!Number.isFinite(size) || size <= 0 || size > cfg.maxBytes) {
+        throw new AppError(`File too large. Max allowed size for ${mediaType} is ${Math.round(cfg.maxBytes / (1024 * 1024))} MB.`, {
+          statusCode: 400,
+          code: 'VALIDATION_ERROR',
+          field: 'media',
+        });
+      }
+      if (!isCloudinaryEnabled()) {
+        throw new AppError('Cloudinary media storage is not configured on the API server.', {
+          statusCode: 503,
+          code: 'MEDIA_STORAGE_UNAVAILABLE',
+        });
+      }
+      const sig = getMediaUploadSignature({
+        folder: 'social-hub/campaigns',
+        publicId: `camp-${req.tenantId}-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`,
+        resourceType: cfg.resourceType,
+      });
+      return sendSuccess(res, {
+        statusCode: 200,
+        message: 'Upload signature generated.',
+        data: { ...sig, mediaType },
+      });
+    } catch (err) {
+      return next(err);
+    }
+  }
+);
 
 router.post(
   '/media',

@@ -1231,13 +1231,47 @@ export default function MessageCampaignsPage() {
                                 }
                                 setUploadingMedia(true);
                                 try {
-                                  const fd = new FormData();
-                                  fd.append('media', file);
-                                  const upRes = await apiUpload('/campaigns/media', fd);
-                                  setMediaAttachment({
-                                    ...(upRes.data || {}),
-                                    mediaDurationSec: upRes.data?.mediaDurationSec ?? (durationSec !== null ? Number(durationSec.toFixed(1)) : null),
-                                  });
+                                  let uploadedData = null;
+                                  if (file.size > 4 * 1024 * 1024) {
+                                    // Bypass Vercel 4.5 MB serverless body limit via signed direct Cloudinary upload
+                                    const sigRes = await apiRequest('/campaigns/media/signature', {
+                                      method: 'POST',
+                                      auth: true,
+                                      body: { mime: file.type, size: file.size },
+                                    });
+                                    const sig = sigRes?.data || {};
+                                    const cloudFd = new FormData();
+                                    cloudFd.append('file', file);
+                                    cloudFd.append('api_key', sig.apiKey);
+                                    cloudFd.append('timestamp', String(sig.timestamp));
+                                    cloudFd.append('signature', sig.signature);
+                                    cloudFd.append('folder', sig.folder);
+                                    cloudFd.append('public_id', sig.publicId);
+                                    const cloudResp = await fetch(
+                                      `https://api.cloudinary.com/v1_1/${encodeURIComponent(sig.cloudName)}/${encodeURIComponent(sig.resourceType)}/upload`,
+                                      { method: 'POST', body: cloudFd }
+                                    );
+                                    const cloudJson = await cloudResp.json();
+                                    if (!cloudResp.ok || !cloudJson?.secure_url) {
+                                      throw new Error(cloudJson?.error?.message || 'Direct media upload failed.');
+                                    }
+                                    uploadedData = {
+                                      mediaType: sig.mediaType,
+                                      mediaUrl: cloudJson.secure_url,
+                                      mediaMime: file.type,
+                                      mediaFilename: file.name,
+                                      mediaDurationSec: cloudJson.duration ?? (durationSec !== null ? Number(durationSec.toFixed(1)) : null),
+                                    };
+                                  } else {
+                                    const fd = new FormData();
+                                    fd.append('media', file);
+                                    const upRes = await apiUpload('/campaigns/media', fd);
+                                    uploadedData = {
+                                      ...(upRes.data || {}),
+                                      mediaDurationSec: upRes.data?.mediaDurationSec ?? (durationSec !== null ? Number(durationSec.toFixed(1)) : null),
+                                    };
+                                  }
+                                  setMediaAttachment(uploadedData);
                                   notifySuccess('Media attached', file.name);
                                 } catch (err) {
                                   notifyApiError(err);
