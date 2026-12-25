@@ -167,8 +167,8 @@ export function getQueue(name) {
       defaultJobOptions: {
         attempts: 3,
         backoff: { type: 'exponential', delay: 2000 },
-        removeOnComplete: 100,
-        removeOnFail: 200,
+        removeOnComplete: { age: 3600, count: 25 },
+        removeOnFail: { age: 86400, count: 50 },
       },
     });
     queue.on('error', () => {});
@@ -181,7 +181,7 @@ export function createBullWorker(name, processor, opts = {}) {
   const connection = new Redis(env.redisUrl, getRedisOptions());
   const worker = new Worker(name, processor, {
     connection,
-    concurrency: opts.concurrency || 2,
+    concurrency: opts.concurrency || 1,
     // Reduce idle Redis polling on Upstash/free-tier while keeping fast job pickup.
     drainDelay: opts.drainDelay ?? 30,
     stalledInterval: opts.stalledInterval ?? 300_000,

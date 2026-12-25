@@ -260,8 +260,9 @@ export default function MessageCampaignsPage() {
     const hasProcessing = campaigns.some((c) => c.status === 'processing');
     if (!hasProcessing) return;
     const timer = setInterval(() => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
       loadData();
-    }, 2500);
+    }, 5000);
     return () => clearInterval(timer);
   }, [campaigns, loadData]);
 

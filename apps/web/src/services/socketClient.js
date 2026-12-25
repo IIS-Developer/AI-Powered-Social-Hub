@@ -99,8 +99,9 @@ export function connectSocket(clientId = null) {
         transports: ['websocket', 'polling'],
         autoConnect: true,
         reconnection: true,
-        reconnectionAttempts: 10,
-        reconnectionDelay: 1500,
+        reconnectionAttempts: 5,
+        reconnectionDelay: 5000,
+        reconnectionDelayMax: 30000,
         // Dynamic auth: evaluated on EVERY handshake (including reconnects), so a
         // rotated access token is always used instead of the stale one captured
         // at first connect.

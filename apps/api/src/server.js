@@ -17,7 +17,7 @@ function startEmbeddedBullWorkers() {
   if (process.env.NODE_ENV === 'test') return;
   const shouldEmbed = process.env.EMBED_WORKERS === 'true' || process.env.RENDER === 'true';
   if (!shouldEmbed) return;
-  const opts = { concurrency: 2, drainDelay: 30, stalledInterval: 300_000, lockDuration: 60_000, lockRenewTime: 30_000 };
+  const opts = { concurrency: 1, drainDelay: 30, stalledInterval: 300_000, lockDuration: 60_000, lockRenewTime: 30_000 };
   embeddedWorkers.push(
     createBullWorker(QUEUE_NAMES.CAMPAIGN_SEND, async (job) => processCampaignSend(job.data), opts),
     createBullWorker(QUEUE_NAMES.PDF_GENERATE, async (job) => processBulkPdfGeneration(job.data), opts),

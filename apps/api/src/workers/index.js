@@ -53,7 +53,7 @@ import {
 
 function startWorkers() {
   const workerOpts = {
-    concurrency: 2,
+    concurrency: 1,
     drainDelay: 30,
     stalledInterval: 300_000,
     lockDuration: 60_000,

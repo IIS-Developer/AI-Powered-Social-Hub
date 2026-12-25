@@ -174,7 +174,7 @@ export async function processCampaignSend({ campId, tenantId, actorType = 'syste
       return { campaignId: campId, sentCount: 0, failedCount: 0, status: 'paused' };
     }
 
-    const delayMs = process.env.NODE_ENV === 'test' ? 0 : Number(process.env.CAMPAIGN_SEND_DELAY_MS ?? 120);
+    const delayMs = process.env.NODE_ENV === 'test' ? 0 : Number(process.env.CAMPAIGN_SEND_DELAY_MS ?? 1500);
     const emitIntervalMs = Number(process.env.CAMPAIGN_PROGRESS_EMIT_MS ?? 250);
     let lastEmitAt = 0;
 

@@ -186,8 +186,9 @@ export default function WhatsAppPage() {
   }, [user, qrInfo?.accountId, loadData, modal]);
 
   useEffect(() => {
-    if (!user || !qrInfo?.accountId || qrInfo.status === 'connected') return;
+    if (!user || !qrInfo?.accountId || qrInfo.status === 'connected' || qrInfo.status === 'disconnected') return;
     const timer = setInterval(async () => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
       try {
         const res = await apiRequest(`/whatsapp/${qrInfo.accountId}/qr`, { auth: true, ...platformOpt });
         const d = res.data || {};
@@ -201,7 +202,7 @@ export default function WhatsAppPage() {
       } catch {
         // ignore transient poll failure while connecting
       }
-    }, 2500);
+    }, 5000);
     return () => clearInterval(timer);
   }, [user, qrInfo?.accountId, qrInfo?.status, loadData, platformOpt]);
 

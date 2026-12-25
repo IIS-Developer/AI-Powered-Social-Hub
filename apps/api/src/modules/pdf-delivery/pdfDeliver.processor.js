@@ -238,6 +238,8 @@ export async function processPdfDelivery({
           status: 'failed',
           error: fetchErr?.message || 'Could not load PDF file from storage.',
         };
+      } finally {
+        pdfBuffer = null;
       }
 
       const deliveryStatus = sendRes.ok ? 'sent' : 'failed';
