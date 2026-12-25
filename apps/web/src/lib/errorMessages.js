@@ -426,7 +426,8 @@ const HTTP_STATUS_FALLBACK = {
   503: { title: 'Service unavailable', message: 'The service is temporarily unavailable. Please try again shortly.' },
   504: { title: 'Request timed out', message: 'The server took too long to respond. Please try again.' },
   OFFLINE: { title: "You're offline", message: 'Check your internet connection and try again.' },
-  TIMEOUT: { title: 'Request timed out', message: 'The request took too long. Please try again.' },
+  SERVER_WAKING: { title: 'Server waking up', message: 'Server is waking up, please wait a moment and try again.' },
+  TIMEOUT: { title: 'Request timed out', message: 'Server is waking up or took too long to respond. Please try again.' },
 };
 
 /**

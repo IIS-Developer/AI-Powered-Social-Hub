@@ -1,27 +1,38 @@
 import { getCurrentShopSlug } from '../lib/domain.js';
 
 function getApiBaseUrl() {
-  const configured =
-    process.env.NEXT_PUBLIC_API_BASE_URL || 'http://localhost:4000/api/v1';
-  if (typeof window !== 'undefined') {
-    try {
-      const u = new URL(configured);
-      if (
-        (window.location.hostname === '127.0.0.1' && u.hostname === 'localhost') ||
-        (window.location.hostname === 'localhost' && u.hostname === '127.0.0.1')
-      ) {
-        u.hostname = window.location.hostname;
-        return u.toString().replace(/\/$/, '');
+  const envUrl = String(process.env.NEXT_PUBLIC_API_BASE_URL || '').trim().replace(/\/+$/, '');
+  if (envUrl) {
+    if (typeof window !== 'undefined') {
+      try {
+        const u = new URL(envUrl);
+        if (
+          (window.location.hostname === '127.0.0.1' && u.hostname === 'localhost') ||
+          (window.location.hostname === 'localhost' && u.hostname === '127.0.0.1')
+        ) {
+          u.hostname = window.location.hostname;
+          return u.toString().replace(/\/$/, '');
+        }
+      } catch {
+        // fallback to envUrl
       }
-    } catch {
-      // fallback to configured
+    }
+    return envUrl;
+  }
+  if (typeof window !== 'undefined') {
+    const h = window.location.hostname;
+    if (h !== 'localhost' && h !== '127.0.0.1') {
+      return '/api/v1';
     }
   }
-  return configured;
+  return 'http://localhost:4000/api/v1';
 }
 
 export const SWAGGER_URL =
-  process.env.NEXT_PUBLIC_SWAGGER_URL || 'http://localhost:4000/api-docs';
+  process.env.NEXT_PUBLIC_SWAGGER_URL ||
+  (typeof window !== 'undefined' && window.location.hostname !== 'localhost' && window.location.hostname !== '127.0.0.1'
+    ? '/api-docs'
+    : 'http://localhost:4000/api-docs');
 
 /**
  * Browser sessions persist via HTTP-only cookies managed by Express;
@@ -263,7 +274,7 @@ async function tryRefreshToken() {
       if (portal) body.portal = portal;
 
       const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 15_000);
+      const timer = setTimeout(() => controller.abort(), 65_000);
       let res;
       try {
         res = await fetch(`${getApiBaseUrl()}/auth/refresh`, {
@@ -387,9 +398,15 @@ async function fetchWithTimeout(url, init, timeoutMs, externalSignal) {
     if (externalSignal?.aborted || err?.name === 'AbortError') {
       throw err;
     }
-    throw makeApiError('Unable to reach the server. Please check your connection and try again.', {
-      code: 'OFFLINE',
-      status: 0,
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      throw makeApiError('Check your internet connection and try again.', {
+        code: 'OFFLINE',
+        status: 0,
+      });
+    }
+    throw makeApiError('Server is waking up, please wait a moment and try again.', {
+      code: 'SERVER_WAKING',
+      status: 503,
     });
   } finally {
     clearTimeout(timer);
@@ -399,7 +416,7 @@ async function fetchWithTimeout(url, init, timeoutMs, externalSignal) {
   }
 }
 
-async function fetchWithRefresh(url, initFactory, auth, { timeoutMs = 15_000, signal = null } = {}) {
+async function fetchWithRefresh(url, initFactory, auth, { timeoutMs = 65_000, signal = null } = {}) {
   let res = await fetchWithTimeout(url, initFactory(), timeoutMs, signal);
 
   if (res.status === 401 && auth) {
@@ -461,7 +478,7 @@ const RETRYABLE_STATUSES = new Set([502, 503, 504]);
 
 function isRetryableGetFailure(err) {
   if (!err) return false;
-  if (err.code === 'OFFLINE' || err.code === 'TIMEOUT') return true;
+  if (err.code === 'OFFLINE' || err.code === 'TIMEOUT' || err.code === 'SERVER_WAKING') return true;
   if (typeof err.status === 'number' && RETRYABLE_STATUSES.has(err.status)) return true;
   return false;
 }
@@ -478,7 +495,7 @@ export async function apiRequest(
     auth = false,
     fresh = false,
     clientId = null,
-    timeoutMs = 15_000,
+    timeoutMs = 65_000,
     signal = null,
     idempotencyKey = null,
     cacheTtlMs = null,

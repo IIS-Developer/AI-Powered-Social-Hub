@@ -1106,75 +1106,83 @@ export default function MessageCampaignsPage() {
                                 excelCursorRef.current = { start: e.target.selectionStart, end: e.target.selectionEnd };
                               }}
                               placeholder="Pick a quick template above or write your message using {column} tags..."
-                              style={{ borderRadius: 8 }}
+                              style={{ borderRadius: 8, resize: 'none' }}
                             />
-                            {(malformedTokens.length > 0 || missingExcelTags.length > 0) && (
-                              <div
-                                style={{
-                                  marginTop: 8,
-                                  padding: '8px 12px',
-                                  borderRadius: 8,
-                                  background: '#FEF2F2',
-                                  border: '1px solid #FECACA',
-                                  display: 'flex',
-                                  alignItems: 'flex-start',
-                                  gap: 8,
-                                }}
-                              >
-                                <ExclamationCircleOutlined style={{ color: '#DC2626', marginTop: 3, flexShrink: 0 }} />
-                                <div style={{ fontSize: 12.5, lineHeight: 1.5, color: '#991B1B', minWidth: 0 }}>
-                                  {malformedTokens.length > 0 && (
-                                    <div>
-                                      Malformed / unclosed placeholder{malformedTokens.length > 1 ? 's' : ''}:{' '}
-                                      {malformedTokens.map((t) => (
-                                        <Tag key={t} color="error" style={{ marginInline: 2, fontFamily: 'monospace' }}>
-                                          {t}
-                                        </Tag>
-                                      ))}
-                                      — close or remove braces to send.
-                                    </div>
-                                  )}
-                                  {missingExcelTags.length > 0 && (
-                                    <div style={{ marginTop: malformedTokens.length > 0 ? 4 : 0 }}>
-                                      Missing Excel column{missingExcelTags.length > 1 ? 's' : ''} for{' '}
-                                      {missingExcelTags.map((t) => (
-                                        <Tag key={t} color="error" style={{ marginInline: 2, fontFamily: 'monospace' }}>
-                                          {`{${t}}`}
-                                        </Tag>
-                                      ))}
-                                      — fix or allow sending with blanks.
-                                      {malformedTokens.length === 0 && (
-                                        <div style={{ marginTop: 4 }}>
-                                          <Checkbox
-                                            checked={allowUnresolvedPlaceholders}
-                                            onChange={(e) => setAllowUnresolvedPlaceholders(e.target.checked)}
+                            <div
+                              style={{
+                                marginTop: 8,
+                                minHeight: 54,
+                                padding: '8px 12px',
+                                borderRadius: 8,
+                                background: (malformedTokens.length > 0 || missingExcelTags.length > 0) ? '#FEF2F2' : 'transparent',
+                                border: (malformedTokens.length > 0 || missingExcelTags.length > 0) ? '1px solid #FECACA' : '1px solid transparent',
+                                display: 'flex',
+                                alignItems: 'flex-start',
+                                gap: 8,
+                                transition: 'background-color 150ms ease, border-color 150ms ease',
+                              }}
+                            >
+                              {(malformedTokens.length > 0 || missingExcelTags.length > 0) ? (
+                                <>
+                                  <ExclamationCircleOutlined style={{ color: '#DC2626', marginTop: 3, flexShrink: 0 }} />
+                                  <div style={{ fontSize: 12.5, lineHeight: 1.5, color: '#991B1B', minWidth: 0 }}>
+                                    {malformedTokens.length > 0 && (
+                                      <div>
+                                        Malformed / unclosed placeholder{malformedTokens.length > 1 ? 's' : ''}:{' '}
+                                        {malformedTokens.map((t) => (
+                                          <Tag key={t} color="error" style={{ marginInline: 2, fontFamily: 'monospace' }}>
+                                            {t}
+                                          </Tag>
+                                        ))}
+                                        — close or remove braces to send.
+                                      </div>
+                                    )}
+                                    {missingExcelTags.length > 0 && (
+                                      <div style={{ marginTop: malformedTokens.length > 0 ? 4 : 0 }}>
+                                        Missing Excel column{missingExcelTags.length > 1 ? 's' : ''} for{' '}
+                                        {missingExcelTags.map((t) => (
+                                          <Tag key={t} color="error" style={{ marginInline: 2, fontFamily: 'monospace' }}>
+                                            {`{${t}}`}
+                                          </Tag>
+                                        ))}
+                                        — fix or allow sending with blanks.
+                                        {malformedTokens.length === 0 && (
+                                          <div style={{ marginTop: 4 }}>
+                                            <Checkbox
+                                              checked={allowUnresolvedPlaceholders}
+                                              onChange={(e) => setAllowUnresolvedPlaceholders(e.target.checked)}
+                                            >
+                                              <span style={{ fontSize: 12, color: '#7F1D1D' }}>
+                                                Send anyway with blanks
+                                              </span>
+                                            </Checkbox>
+                                          </div>
+                                        )}
+                                      </div>
+                                    )}
+                                    {excelSheet?.columns?.length > 0 && (
+                                      <div style={{ marginTop: 4, display: 'flex', flexWrap: 'wrap', gap: 4, alignItems: 'center' }}>
+                                        <span style={{ color: '#7F1D1D', fontSize: 11.5 }}>Valid tags:</span>
+                                        {excelSheet.columns.slice(0, 6).map((col) => (
+                                          <Tag
+                                            key={col}
+                                            color="default"
+                                            style={{ cursor: 'pointer', margin: 0, fontSize: 11 }}
+                                            onClick={() => insertExcelTagAtCursor(`{${col}}`)}
                                           >
-                                            <span style={{ fontSize: 12, color: '#7F1D1D' }}>
-                                              Send anyway with blanks
-                                            </span>
-                                          </Checkbox>
-                                        </div>
-                                      )}
-                                    </div>
-                                  )}
-                                  {excelSheet?.columns?.length > 0 && (
-                                    <div style={{ marginTop: 4, display: 'flex', flexWrap: 'wrap', gap: 4, alignItems: 'center' }}>
-                                      <span style={{ color: '#7F1D1D', fontSize: 11.5 }}>Valid tags:</span>
-                                      {excelSheet.columns.slice(0, 6).map((col) => (
-                                        <Tag
-                                          key={col}
-                                          color="default"
-                                          style={{ cursor: 'pointer', margin: 0, fontSize: 11 }}
-                                          onClick={() => insertExcelTagAtCursor(`{${col}}`)}
-                                        >
-                                          {`+${col}`}
-                                        </Tag>
-                                      ))}
-                                    </div>
-                                  )}
-                                </div>
-                              </div>
-                            )}
+                                            {`+${col}`}
+                                          </Tag>
+                                        ))}
+                                      </div>
+                                    )}
+                                  </div>
+                                </>
+                              ) : (
+                                <Text type="secondary" style={{ fontSize: 12 }}>
+                                  Use {'{column}'} tags matching your uploaded sheet headers.
+                                </Text>
+                              )}
+                            </div>
                               </>
                             )}
                           </div>

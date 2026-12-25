@@ -546,7 +546,7 @@ export default function SettingsPage() {
                   id="template-message-body-input"
                   rows={5}
                   maxLength={2000}
-                  style={{ minHeight: 120 }}
+                  style={{ minHeight: 120, resize: 'none' }}
                   placeholder="Write your WhatsApp message here..."
                 />
               </Form.Item>

@@ -59,11 +59,18 @@ export default function NetworkStatusBar() {
       role="status"
       aria-live="polite"
       style={{
-        width: '100%',
-        padding: '8px 16px',
+        position: 'fixed',
+        top: 12,
+        left: '50%',
+        transform: 'translateX(-50%)',
+        zIndex: 1200,
+        maxWidth: 'calc(100vw - 32px)',
+        padding: '8px 18px',
+        borderRadius: 9999,
         background: !isOnline ? '#FEF3C7' : '#FEE2E2',
         color: !isOnline ? '#92400E' : '#991B1B',
-        borderBottom: '1px solid rgba(0, 0, 0, 0.08)',
+        border: '1px solid rgba(0, 0, 0, 0.08)',
+        boxShadow: 'var(--neu-shadow-floating)',
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
