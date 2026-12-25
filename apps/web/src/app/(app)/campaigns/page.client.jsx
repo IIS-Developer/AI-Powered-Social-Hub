@@ -1443,10 +1443,11 @@ export default function MessageCampaignsPage() {
                             >
                               <div
                                 style={{
-                                  maxWidth: '82%',
+                                  width: mediaAttachment ? '100%' : undefined,
+                                  maxWidth: mediaAttachment ? 340 : '82%',
                                   background: '#D9FDD3',
                                   color: '#111B21',
-                                  padding: '10px 14px 8px',
+                                  padding: mediaAttachment ? '8px 8px 8px' : '10px 14px 8px',
                                   borderRadius: '12px 2px 12px 12px',
                                   boxShadow: '0 1px 2px rgba(0,0,0,0.14)',
                                   fontSize: 14.5,
@@ -1462,14 +1463,14 @@ export default function MessageCampaignsPage() {
                                       <img
                                         src={mediaAttachment.mediaUrl}
                                         alt={mediaAttachment.mediaFilename || 'Attachment'}
-                                        style={{ maxWidth: '100%', maxHeight: 180, borderRadius: 8, display: 'block' }}
+                                        style={{ width: '100%', maxHeight: 210, objectFit: 'cover', borderRadius: 8, display: 'block' }}
                                       />
                                     )}
                                     {mediaAttachment.mediaType === 'video' && (
                                       <video
                                         src={mediaAttachment.mediaUrl}
                                         controls
-                                        style={{ maxWidth: '100%', maxHeight: 180, borderRadius: 8, display: 'block' }}
+                                        style={{ width: '100%', maxHeight: 210, borderRadius: 8, display: 'block', background: '#000' }}
                                       />
                                     )}
                                     {mediaAttachment.mediaType === 'audio' && (
@@ -1477,6 +1478,7 @@ export default function MessageCampaignsPage() {
                                     )}
                                   </div>
                                 )}
+                                <div style={{ padding: mediaAttachment ? '0 4px' : 0 }}>
                                 {excelMessageMode === 'column'
                                   ? (excelMessageColumn && previewRow?.[excelMessageColumn]
                                       ? String(previewRow[excelMessageColumn])
@@ -1497,6 +1499,7 @@ export default function MessageCampaignsPage() {
                                 >
                                   <span>Now</span>
                                   <span style={{ color: '#53BDEB', fontWeight: 700 }}>✓✓</span>
+                                </div>
                                 </div>
                               </div>
                             </div>

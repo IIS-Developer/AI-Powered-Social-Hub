@@ -1,7 +1,7 @@
 'use client';
 
 import React from 'react';
-import { Alert, Select, Space, Typography } from 'antd';
+import { Alert, Select, Typography } from 'antd';
 
 const { Text } = Typography;
 
@@ -43,17 +43,17 @@ function ExcelHeaderNotice({
     <Alert
       type="info"
       showIcon
-      style={{ padding: '6px 12px', marginTop: 8, marginBottom: 8 }}
+      style={{ padding: '10px 14px', marginTop: 8, marginBottom: 8 }}
       message={
-        <Space wrap size={[12, 6]} style={{ width: '100%', justifyContent: 'space-between' }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 8, width: '100%' }}>
           <Text style={{ fontSize: 12.5 }}>
             Header found on <strong>row {headerRow}</strong>
             {skippedLabel}
           </Text>
-          <Space wrap size={8}>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'center' }}>
             {onChangeHeaderRow && (
-              <Space size={4}>
-                <Text type="secondary" style={{ fontSize: 12 }}>
+              <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                <Text type="secondary" style={{ fontSize: 12, whiteSpace: 'nowrap' }}>
                   Header row:
                 </Text>
                 <Select
@@ -63,14 +63,14 @@ function ExcelHeaderNotice({
                   loading={loading}
                   disabled={loading}
                   onChange={(val) => onChangeHeaderRow(val)}
-                  style={{ width: 92 }}
+                  style={{ minWidth: 112 }}
                   aria-label="Override header row"
                 />
-              </Space>
+              </div>
             )}
             {onChangeMobileColumn && mobileOptions.length > 0 && (
-              <Space size={4}>
-                <Text type="secondary" style={{ fontSize: 12 }}>
+              <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                <Text type="secondary" style={{ fontSize: 12, whiteSpace: 'nowrap' }}>
                   Mobile column:
                 </Text>
                 <Select
@@ -80,13 +80,13 @@ function ExcelHeaderNotice({
                   value={mobileColumn || undefined}
                   options={mobileOptions}
                   onChange={(val) => onChangeMobileColumn(val || null)}
-                  style={{ minWidth: 120 }}
+                  style={{ minWidth: 140 }}
                   aria-label="Select mobile column"
                 />
-              </Space>
+              </div>
             )}
-          </Space>
-        </Space>
+          </div>
+        </div>
       }
     />
   );
