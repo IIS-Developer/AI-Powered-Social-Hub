@@ -71,6 +71,7 @@ export function createApp() {
     })
   );
   app.use(compression({ threshold: 1024 }));
+  app.use('/internal/whatsapp', express.json({ limit: '25mb' }));
   app.use('/api/v1/client-errors', express.json({ limit: '4kb' }));
   app.use(express.json({ limit: '2mb' }));
   app.use(express.urlencoded({ extended: true }));
@@ -163,6 +164,12 @@ export function createApp() {
       if (action === 'send-document') {
         const pdfBuffer = pdfBase64 ? Buffer.from(pdfBase64, 'base64') : null;
         const result = await whatsappProvider.sendDocument({ account, toMobile, filename, relativePath, pdfBuffer });
+        return res.json(result);
+      }
+      if (action === 'send-media') {
+        const { mediaType, mediaBase64, mediaMime, caption } = req.body || {};
+        const mediaBuffer = mediaBase64 ? Buffer.from(mediaBase64, 'base64') : null;
+        const result = await whatsappProvider.sendMedia({ account, toMobile, mediaType, mediaBuffer, mediaMime, caption });
         return res.json(result);
       }
       return res.status(404).json({ ok: false, error: 'Unknown internal action' });

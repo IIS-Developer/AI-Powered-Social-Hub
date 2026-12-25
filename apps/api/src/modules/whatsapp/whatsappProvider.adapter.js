@@ -1305,7 +1305,7 @@ export const whatsappProvider = {
 
     if (isRemoteWorkerSocketMode()) {
       try {
-        return await callWorkerRpc('checkNumbersOnWhatsapp', { account, numbers: unique }, 25_000);
+        return await callWhatsappWorkerRpc('checkNumbersOnWhatsapp', { account, numbers: unique }, 25_000);
       } catch (err) {
         return {
           ok: false,
@@ -1355,8 +1355,33 @@ export const whatsappProvider = {
   },
 
   async sendMedia({ account, toMobile, mediaType, mediaBuffer, mediaMime, caption = '' }) {
+    if (account?.status === 'needs_reconnect') {
+      return {
+        ok: false,
+        status: 'failed',
+        errorCode: WHATSAPP_ERROR_CODES.NEEDS_RECONNECT,
+        error: 'WhatsApp credentials need to be re-linked. Please reconnect.',
+      };
+    }
+    if (account?.status && account.status !== 'connected') {
+      return {
+        ok: false,
+        status: 'failed',
+        errorCode: WHATSAPP_ERROR_CODES.NOT_CONNECTED,
+        error: 'WhatsApp account is not connected.',
+      };
+    }
+    if (account?.daily_cap && account.messages_sent_today >= account.daily_cap) {
+      return {
+        ok: false,
+        status: 'failed',
+        errorCode: WHATSAPP_ERROR_CODES.DAILY_CAP_REACHED,
+        error: `Daily cap reached (${account.daily_cap}).`,
+      };
+    }
+
     if (isRemoteWorkerSocketMode()) {
-      const rpcRes = await callWorkerRpc(
+      const rpcRes = await callWhatsappWorkerRpc(
         'sendMedia',
         {
           account,
@@ -1379,7 +1404,25 @@ export const whatsappProvider = {
       return rpcRes;
     }
 
-    const runtime = account?.id ? activeSockets.get(Number(account.id)) : null;
+    if (!socketOwnerProcess && env.nodeEnv !== 'test') {
+      const bridged = await proxyToSocketOwner('send-media', {
+        account,
+        toMobile,
+        mediaType,
+        mediaBase64: mediaBuffer ? Buffer.from(mediaBuffer).toString('base64') : null,
+        mediaMime,
+        caption,
+      });
+      if (bridged && typeof bridged.ok === 'boolean') return bridged;
+      return {
+        ok: false,
+        status: 'failed',
+        errorCode: WHATSAPP_ERROR_CODES.NOT_CONNECTED,
+        error: 'WhatsApp API server socket is offline. Please ensure the API server is running and connected.',
+      };
+    }
+
+    const runtime = await ensureLiveSocket(account);
     if (runtime?.sock && runtime.status === 'connected') {
       const target = await resolveRecipientJid(runtime, account, toMobile);
       if (!target.ok) {
