@@ -134,10 +134,18 @@ export default function AuthLoginCard({
             />
           )}
 
-          <Form form={form} layout="vertical" size="large" onFinish={handleFinish} autoComplete="off">
+          <Form
+            form={form}
+            layout="vertical"
+            size="large"
+            validateTrigger={['onBlur', 'onSubmit']}
+            onFinish={handleFinish}
+            autoComplete="off"
+          >
             <Form.Item
               label={emailLabel}
               name={emailName}
+              validateFirst
               rules={[
                 { required: true, whitespace: true, message: emailRequiredMessage },
                 { type: 'email', message: 'Please enter a valid email address' },
@@ -155,6 +163,7 @@ export default function AuthLoginCard({
             <Form.Item
               label="Password"
               name={passwordName}
+              validateFirst
               rules={
                 simplePassword
                   ? [{ required: true, message: 'Please enter your password' }]
