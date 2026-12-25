@@ -53,6 +53,25 @@ const inflightGets = new Map();
 const lastGoodStore = new Map();
 let staleActive = false;
 const staleListeners = new Set();
+let activeSlowCount = 0;
+const slowListeners = new Set();
+
+function notifySlowListeners() {
+  const isSlow = activeSlowCount > 0;
+  for (const cb of slowListeners) {
+    try {
+      cb(isSlow);
+    } catch {
+      // ignore
+    }
+  }
+}
+
+export function subscribeSlowRequest(cb) {
+  if (typeof cb !== 'function') return () => {};
+  slowListeners.add(cb);
+  return () => slowListeners.delete(cb);
+}
 
 function notifyStaleListeners() {
   for (const cb of staleListeners) {
@@ -521,64 +540,81 @@ export async function apiRequest(
   const extraHeaders = idempotencyKey ? { 'Idempotency-Key': String(idempotencyKey) } : null;
 
   const exec = (async () => {
+    let markedSlow = false;
+    const slowTimer =
+      typeof window !== 'undefined'
+        ? setTimeout(() => {
+            markedSlow = true;
+            activeSlowCount += 1;
+            notifySlowListeners();
+          }, 3500)
+        : null;
     let lastErr;
     const maxAttempts = isGet && !signal ? RETRY_DELAYS_MS.length + 1 : 1;
 
-    for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
-      try {
-        const res = await fetchWithRefresh(
-          `${getApiBaseUrl()}${path}`,
-          () => ({
-            method: upperMethod,
-            headers: buildAuthHeaders(auth, true, clientId, extraHeaders),
-            body: body ? JSON.stringify(body) : undefined,
-            cache: 'no-store',
-          }),
-          auth,
-          { timeoutMs, signal }
-        );
-        const json = await safeParseResponse(res);
+    try {
+      for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
+        try {
+          const res = await fetchWithRefresh(
+            `${getApiBaseUrl()}${path}`,
+            () => ({
+              method: upperMethod,
+              headers: buildAuthHeaders(auth, true, clientId, extraHeaders),
+              body: body ? JSON.stringify(body) : undefined,
+              cache: 'no-store',
+            }),
+            auth,
+            { timeoutMs, signal }
+          );
+          const json = await safeParseResponse(res);
 
-        if (isGet && ttlMs > 0) {
-          getCache.set(cacheKey, { ts: Date.now(), data: json });
-        } else if (!isGet) {
-          invalidateApiCache();
+          if (isGet && ttlMs > 0) {
+            getCache.set(cacheKey, { ts: Date.now(), data: json });
+          } else if (!isGet) {
+            invalidateApiCache();
+          }
+
+          if (isGet) {
+            lastGoodStore.set(staleKey, { ts: Date.now(), data: json });
+            if (staleActive) {
+              staleActive = false;
+              notifyStaleListeners();
+            }
+          }
+
+          return json;
+        } catch (err) {
+          lastErr = err;
+          if (err?.name === 'AbortError' && signal?.aborted) {
+            throw err;
+          }
+          if (attempt < maxAttempts - 1 && isRetryableGetFailure(err)) {
+            await sleep(RETRY_DELAYS_MS[attempt]);
+            continue;
+          }
+          break;
         }
+      }
 
-        if (isGet) {
-          lastGoodStore.set(staleKey, { ts: Date.now(), data: json });
-          if (staleActive) {
-            staleActive = false;
+      if (isGet && isRetryableGetFailure(lastErr)) {
+        const staleEntry = lastGoodStore.get(staleKey);
+        if (staleEntry && Date.now() - staleEntry.ts < STALE_TTL_MS) {
+          if (!staleActive) {
+            staleActive = true;
             notifyStaleListeners();
           }
+          return { ...staleEntry.data, stale: true };
         }
+      }
 
-        return json;
-      } catch (err) {
-        lastErr = err;
-        if (err?.name === 'AbortError' && signal?.aborted) {
-          throw err;
-        }
-        if (attempt < maxAttempts - 1 && isRetryableGetFailure(err)) {
-          await sleep(RETRY_DELAYS_MS[attempt]);
-          continue;
-        }
-        break;
+      throw lastErr;
+    } finally {
+      if (slowTimer) clearTimeout(slowTimer);
+      if (markedSlow) {
+        activeSlowCount = Math.max(0, activeSlowCount - 1);
+        notifySlowListeners();
       }
     }
-
-    if (isGet && isRetryableGetFailure(lastErr)) {
-      const staleEntry = lastGoodStore.get(staleKey);
-      if (staleEntry && Date.now() - staleEntry.ts < STALE_TTL_MS) {
-        if (!staleActive) {
-          staleActive = true;
-          notifyStaleListeners();
-        }
-        return { ...staleEntry.data, stale: true };
-      }
-    }
-
-    throw lastErr;
   })();
 
   if (isCacheableGet && !signal) {
