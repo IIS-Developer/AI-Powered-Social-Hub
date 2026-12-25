@@ -186,7 +186,7 @@ export default function WhatsAppPage() {
   }, [user, qrInfo?.accountId, loadData, modal]);
 
   useEffect(() => {
-    if (!user || !qrInfo?.accountId || qrInfo.status === 'connected' || qrInfo.status === 'disconnected') return;
+    if (!user || !qrInfo?.accountId || qrInfo.status === 'connected' || qrInfo.status === 'disconnected' || qrInfo.status === 'qr_expired') return;
     const timer = setInterval(async () => {
       if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
       try {
@@ -767,7 +767,12 @@ export default function WhatsAppPage() {
               {qrInfo.status === 'qr_expired' ? (
                 <div style={{ padding: '20px 0', textAlign: 'center' }}>
                   <Paragraph style={{ marginBottom: 12 }}>QR expired.</Paragraph>
-                  <Button type="primary" onClick={() => handleReconnect(qrInfo.accountId)}>
+                  <Button
+                    type="primary"
+                    onClick={() =>
+                      handleReconnect({ id: qrInfo.accountId, label: qrInfo.label, phone_number: qrInfo.phoneNumber })
+                    }
+                  >
                     Get new QR
                   </Button>
                 </div>

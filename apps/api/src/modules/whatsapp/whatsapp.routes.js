@@ -20,9 +20,11 @@ function resolveWhatsappScope(req, res, next) {
     const requested = req.headers?.['x-client-id'] || req.query?.clientId || req.body?.clientId;
     if (!requested) {
       req.tenantId = null;
+      req.isPlatformScope = true;
       return next();
     }
   }
+  req.isPlatformScope = false;
   return requireTenant(req, res, next);
 }
 
@@ -380,15 +382,17 @@ router.get(
   requirePermission(PERMISSIONS.WHATSAPP_VIEW),
   async (req, res, next) => {
     try {
+      const accId = Number(req.params.id);
+      await assertStaffAssigned(req, accId);
       const accRes = await query(
         `SELECT id, label, phone_number, status, daily_cap, messages_sent_today, last_activity_at
          FROM whatsapp_accounts WHERE id = $1 AND client_id IS NOT DISTINCT FROM $2 AND is_active = TRUE`,
-        [Number(req.params.id), req.tenantId]
+        [accId, req.tenantId]
       );
       if (accRes.rowCount === 0) {
         throw new AppError('WhatsApp account not found.', { statusCode: 404, code: 'WHATSAPP_NOT_FOUND' });
       }
-      const runtime = whatsappProvider.getRuntimeStatus(Number(req.params.id));
+      const runtime = whatsappProvider.getRuntimeStatus(accId);
       return sendSuccess(res, {
         message: 'WhatsApp status.',
         data: { ...accRes.rows[0], runtime },
