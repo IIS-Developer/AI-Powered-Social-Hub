@@ -98,6 +98,17 @@ export function subscribeStaleState(cb) {
 
 export function setAuthPortal(portal) {
   authPortalOverride = portal === 'admin' || portal === 'client' ? portal : null;
+  if (typeof window !== 'undefined') {
+    try {
+      if (authPortalOverride) {
+        window.sessionStorage.setItem('sh_auth_portal', authPortalOverride);
+      } else {
+        window.sessionStorage.removeItem('sh_auth_portal');
+      }
+    } catch {
+      // ignore storage error
+    }
+  }
 }
 
 export function setActiveUserScope(userId) {
@@ -119,6 +130,15 @@ export function getAuthPortal() {
   }
   if (pathname === '/login' || pathname.startsWith('/shop/')) {
     return 'client';
+  }
+  try {
+    const stored = window.sessionStorage.getItem('sh_auth_portal');
+    if (stored === 'admin' || stored === 'client') {
+      authPortalOverride = stored;
+      return stored;
+    }
+  } catch {
+    // ignore storage error
   }
   return null;
 }
@@ -206,11 +226,13 @@ export function clearTokens() {
   sessionTokens = { accessToken: null, refreshToken: null };
   activeClientHeaderId = null;
   activeUserScope = 'anon';
+  authPortalOverride = null;
   invalidateApiCache();
   clearStaleStore();
   if (typeof window !== 'undefined') {
     try {
       window.sessionStorage.removeItem('sh_active_client_id');
+      window.sessionStorage.removeItem('sh_auth_portal');
     } catch {
       // ignore storage error
     }
@@ -314,6 +336,15 @@ async function tryRefreshToken() {
         const errJson = await res.clone().json().catch(() => null);
         lastRefreshFailureCode = errJson?.error?.code || null;
         clearTokens();
+        return false;
+      }
+      if (res.status === 403) {
+        const errJson = await res.clone().json().catch(() => null);
+        const code = errJson?.error?.code || null;
+        if (code === 'ACCOUNT_DEACTIVATED' || code === 'CLIENT_INACTIVE' || code === 'ACCOUNT_INACTIVE') {
+          lastRefreshFailureCode = code;
+          clearTokens();
+        }
         return false;
       }
       if (!res.ok) {

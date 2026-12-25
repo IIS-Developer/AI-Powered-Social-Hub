@@ -218,7 +218,10 @@ export function AuthProvider({ children }) {
           err?.code === 'UNAUTHENTICATED' ||
           err?.code === 'SESSION_REVOKED' ||
           err?.code === 'SESSION_REPLACED' ||
-          err?.code === 'INVALID_REFRESH_TOKEN';
+          err?.code === 'INVALID_REFRESH_TOKEN' ||
+          err?.code === 'ACCOUNT_DEACTIVATED' ||
+          err?.code === 'CLIENT_INACTIVE' ||
+          err?.code === 'ACCOUNT_INACTIVE';
         if (isAuthFailure) {
           clearLocalSession();
         }

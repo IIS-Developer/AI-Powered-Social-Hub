@@ -5,7 +5,6 @@ import { AppError } from '../../utils/appError.js';
 import { sendSuccess } from '../../utils/apiResponse.js';
 import { parseCookies } from '../../utils/jwt.js';
 import * as authService from './auth.service.js';
-import { whatsappProvider } from '../whatsapp/whatsappProvider.adapter.js';
 
 const COOKIE_BASE_OPTIONS = {
   httpOnly: true,
@@ -66,6 +65,7 @@ export async function login(req, res, next) {
 
 export async function refresh(req, res, next) {
   let effectivePortal = null;
+  let selectedCookieScope = null;
   try {
     const body = refreshTokenSchema.parse(req.body || {});
     const cookies = parseCookies(req.headers.cookie);
@@ -92,11 +92,18 @@ export async function refresh(req, res, next) {
     if (!refreshToken) {
       if (effectivePortal === 'admin') {
         refreshToken = cookies[ADMIN_REFRESH_COOKIE];
+        selectedCookieScope = 'admin';
       } else if (effectivePortal === 'client') {
         refreshToken = cookies[CLIENT_REFRESH_COOKIE];
+        selectedCookieScope = 'client';
+      } else if (cookies[CLIENT_REFRESH_COOKIE]) {
+        refreshToken = cookies[CLIENT_REFRESH_COOKIE];
+        selectedCookieScope = 'client';
+      } else if (cookies[ADMIN_REFRESH_COOKIE]) {
+        refreshToken = cookies[ADMIN_REFRESH_COOKIE];
+        selectedCookieScope = 'admin';
       } else {
-        refreshToken =
-          cookies[CLIENT_REFRESH_COOKIE] || cookies[ADMIN_REFRESH_COOKIE] || cookies.sh_refresh_token;
+        refreshToken = cookies.sh_refresh_token;
       }
     }
 
@@ -122,7 +129,7 @@ export async function refresh(req, res, next) {
       err?.code === 'SESSION_EXPIRED' ||
       err?.code === 'ACCOUNT_INACTIVE'
     ) {
-      clearAuthCookies(res, effectivePortal || 'all');
+      clearAuthCookies(res, effectivePortal || selectedCookieScope || 'all');
     }
     return next(err);
   }
@@ -158,10 +165,6 @@ function extractSlugFromOrigin(originStr) {
 export async function logout(req, res, next) {
   const scope = req.auth?.actorType === ACTOR_TYPES.SUPER_ADMIN ? 'admin' : 'client';
   try {
-    const activeCid = req.auth?.clientId || (req.headers['x-client-id'] ? Number(req.headers['x-client-id']) : null);
-    if (activeCid) {
-      await whatsappProvider.disconnectAllForClient(activeCid);
-    }
     await authService.logoutSession(req.auth, req);
     clearAuthCookies(res, scope);
     return sendSuccess(res, { message: 'Logged out successfully.' });
