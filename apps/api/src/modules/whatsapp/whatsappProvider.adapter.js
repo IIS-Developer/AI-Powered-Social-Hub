@@ -860,7 +860,9 @@ export const whatsappProvider = {
             return;
           }
 
-          if (err) {
+          const isNormalRestartRequired =
+            (statusCode === 515 || statusCode === DisconnectReason.restartRequired) && retryCount < 5;
+          if (err && !isNormalRestartRequired) {
             recordErrorLog({
               errorName: err?.name || 'WhatsAppSocketClose',
               errorType: 'whatsapp',
@@ -1082,7 +1084,12 @@ export const whatsappProvider = {
             })
             .catch(() => {});
         } catch {
-          // Account has no saved Baileys keys yet
+          // Account has no saved Baileys keys on this host (e.g. ephemeral container restart) —
+          // mark it disconnected so the UI does not falsely show ACTIVE when no socket exists.
+          await query(
+            `UPDATE whatsapp_accounts SET status = 'disconnected', updated_at = NOW() WHERE id = $1 AND status = 'connected'`,
+            [row.id]
+          ).catch(() => {});
         }
       }
     } catch {
