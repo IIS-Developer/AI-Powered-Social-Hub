@@ -678,10 +678,10 @@ router.post(
              SET status = $3,
                  scheduled_at = $4,
                  bullmq_job_id = $5,
-                 started_at = CASE WHEN $3 = 'processing' THEN COALESCE(started_at, NOW()) ELSE started_at END,
+                 started_at = CASE WHEN $6::boolean THEN COALESCE(started_at, NOW()) ELSE started_at END,
                  updated_at = NOW()
              WHERE id = $1 AND client_id = $2`,
-            [campId, req.tenantId, nextStatus, scheduledDate ? scheduledDate.toISOString() : null, queueInfo.bullJobId || null]
+            [campId, req.tenantId, nextStatus, scheduledDate ? scheduledDate.toISOString() : null, queueInfo.bullJobId || null, nextStatus === 'processing']
           );
         } catch (enqueueErr) {
           await query(
@@ -791,10 +791,10 @@ router.post(
            SET status = $3,
                scheduled_at = $4,
                bullmq_job_id = $5,
-               started_at = CASE WHEN $3 = 'processing' THEN COALESCE(started_at, NOW()) ELSE started_at END,
+               started_at = CASE WHEN $6::boolean THEN COALESCE(started_at, NOW()) ELSE started_at END,
                updated_at = NOW()
            WHERE id = $1 AND client_id = $2`,
-          [campId, req.tenantId, nextStatus, scheduledDate ? scheduledDate.toISOString() : null, queueInfo.bullJobId || null]
+          [campId, req.tenantId, nextStatus, scheduledDate ? scheduledDate.toISOString() : null, queueInfo.bullJobId || null, nextStatus === 'processing']
         );
       } catch (enqueueErr) {
         await query(
