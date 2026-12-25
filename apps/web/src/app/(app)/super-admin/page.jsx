@@ -46,7 +46,6 @@ import { applyFieldErrors, notifyApiError, notifySuccess, notifyWarning } from '
 import { resolveErrorInfo } from '../../../lib/errorMessages';
 
 import { AppTable, ExportDataButton, PageHeader } from '../../../components/shared';
-import AdminErrorLogsTab from '../../../components/super-admin/AdminErrorLogsTab';
 const { Title, Text } = Typography;
 
 const INDUSTRY_OPTIONS = [
@@ -824,11 +823,6 @@ export default function SuperAdminPage() {
                     />
                   </Space>
                 ),
-              },
-              {
-                key: 'error-logs',
-                label: 'Error Logs',
-                children: <AdminErrorLogsTab />,
               },
             ]}
           />

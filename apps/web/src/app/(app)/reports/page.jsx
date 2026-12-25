@@ -21,6 +21,7 @@ import { activeStatusColor } from '../../../lib/statusColors';
 import { notifyApiError } from '../../../lib/notify';
 
 import { AppTable, ExportDataButton, PageHeader, SectionErrorBoundary, StatCard, StatusTag } from '../../../components/shared';
+import AdminErrorLogsTab from '../../../components/super-admin/AdminErrorLogsTab';
 const { Title, Text } = Typography;
 
 export default function ReportsPage() {
@@ -417,6 +418,11 @@ export default function ReportsPage() {
                         </Space>
                       ),
                     },
+                    {
+                      key: 'error-logs',
+                      label: 'Error Logs',
+                      children: <AdminErrorLogsTab />,
+                    },
                   ]
                 : []),
               ...(isSuperAdmin || (data?.failedJobs || []).length >= 0
@@ -466,6 +472,11 @@ export default function ReportsPage() {
                           ]}
                         />
                       ),
+                    },
+                    {
+                      key: 'error-logs',
+                      label: 'Error Logs',
+                      children: <AdminErrorLogsTab />,
                     },
                   ]
                 : []),
@@ -558,6 +569,11 @@ export default function ReportsPage() {
                         </Space>
                         );
                       })(),
+                    },
+                    {
+                      key: 'error-logs',
+                      label: 'Error Logs',
+                      children: <AdminErrorLogsTab />,
                     },
                   ]
                 : []),
