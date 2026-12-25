@@ -772,6 +772,16 @@ textarea.ant-input:not(.ant-input-status-error):focus-visible,
 .ant-input-affix-wrapper > input.ant-input,
 .ant-input-affix-wrapper input.ant-input,
 .ant-input-number .ant-input-number-input,
+.ant-select-selection-search-input,
+.ant-input:not(textarea) {
+  font-family: inherit !important;
+  font-size: 14px !important;
+  line-height: 1.5 !important;
+}
+
+.ant-input-affix-wrapper > input.ant-input,
+.ant-input-affix-wrapper input.ant-input,
+.ant-input-number .ant-input-number-input,
 .ant-select-selection-search-input {
   background: transparent !important;
   border: none !important;
@@ -781,6 +791,15 @@ textarea.ant-input:not(.ant-input-status-error):focus-visible,
   padding: 4px 0 !important;
   min-height: 30px !important;
   color: var(--neu-heading) !important;
+}
+
+input:-webkit-autofill,
+input:-webkit-autofill:hover,
+input:-webkit-autofill:focus {
+  font-family: inherit !important;
+  font-size: 14px !important;
+  -webkit-text-fill-color: var(--neu-heading) !important;
+  transition: background-color 9999s ease-in-out 0s;
 }
 
 .ant-input-affix-wrapper .ant-input-prefix {
@@ -837,10 +856,10 @@ textarea.ant-input:not(.ant-input-status-error):focus-visible,
   font-weight: 500;
 }
 
-/* Modals, Drawers & Popups — flat, shadow-free, calm backdrop */
+/* Modals, Drawers & Popups — neumorphic surface, transparent mask (no backdrop color) */
 .ant-modal-mask,
 .ant-drawer-mask {
-  background-color: rgba(244, 246, 250, 0.72) !important;
+  background-color: transparent !important;
   backdrop-filter: none !important;
   box-shadow: none !important;
 }
@@ -863,10 +882,10 @@ textarea.ant-input:not(.ant-input-status-error):focus-visible,
 .ant-modal-content,
 .ant-drawer-content,
 .ant-drawer-content-wrapper {
-  background: #ffffff !important;
-  border-radius: 16px !important;
-  border: 1px solid #D8DCE6 !important;
-  box-shadow: none !important;
+  background: var(--neu-surface) !important;
+  border-radius: 22px !important;
+  border: 1px solid var(--neu-surface-card-border) !important;
+  box-shadow: var(--neu-shadow-floating) !important;
 }
 
 .ant-modal-content {
@@ -881,8 +900,8 @@ textarea.ant-input:not(.ant-input-status-error):focus-visible,
 
 .ant-modal-body {
   overflow-y: auto;
-  overflow-x: visible;
-  padding: 6px 8px;
+  overflow-x: hidden;
+  padding: 8px 12px;
   flex: 1 1 auto;
 }
 
@@ -940,13 +959,14 @@ textarea.ant-input:not(.ant-input-status-error):focus-visible,
 .ant-select-dropdown,
 .ant-popover-inner,
 .ant-picker-dropdown .ant-picker-panel-container {
+  background: var(--neu-surface) !important;
   border-radius: var(--neu-radius-md) !important;
-  border: 1px solid #D8DCE6 !important;
-  box-shadow: none !important;
+  border: 1px solid var(--neu-surface-card-border) !important;
+  box-shadow: var(--neu-shadow-floating) !important;
 }
 
 .ant-modal-content {
-  border-radius: 16px !important;
+  border-radius: 22px !important;
 }
 
 @keyframes neuFadeUp {
