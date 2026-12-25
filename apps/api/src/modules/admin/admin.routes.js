@@ -630,17 +630,24 @@ router.post('/clients', async (req, res, next) => {
       : /^https?:\/\//i.test(primaryCorsOrigin)
         ? primaryCorsOrigin
         : 'http://localhost:3000';
-    const hasWildcardSubdomain = Boolean(baseDomain && !baseDomain.endsWith('.vercel.app'));
+    const localMatch = fallbackOrigin.match(/^(https?):\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i);
+    const isLocalOrigin = Boolean(localMatch);
+    const hasWildcardSubdomain = Boolean(!isLocalOrigin && baseDomain && !baseDomain.endsWith('.vercel.app'));
     const directShopUrl = `${fallbackOrigin}/shop/${created.client_code}`;
-    const shopUrls = hasWildcardSubdomain
+    const shopUrls = isLocalOrigin
       ? {
-          subdomainUrl: `https://${created.client_code}.${baseDomain}/login`,
-          pathUrl: `https://${baseDomain}/shop/${created.client_code}`,
-        }
-      : {
-          subdomainUrl: directShopUrl,
+          subdomainUrl: `${localMatch[1]}://${created.client_code}.localhost${localMatch[3] || ''}/login`,
           pathUrl: directShopUrl,
-        };
+        }
+      : hasWildcardSubdomain
+        ? {
+            subdomainUrl: `https://${created.client_code}.${baseDomain}/login`,
+            pathUrl: `https://${baseDomain}/shop/${created.client_code}`,
+          }
+        : {
+            subdomainUrl: directShopUrl,
+            pathUrl: directShopUrl,
+          };
 
     await recordAuditLog({
       clientId: Number(created.id),

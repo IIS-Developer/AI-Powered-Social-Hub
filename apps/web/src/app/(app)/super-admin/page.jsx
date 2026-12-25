@@ -911,6 +911,15 @@ export default function SuperAdminPage() {
                     : `/shop/${shopSlugPreview}`}
                 </Text>
               </div>
+              {typeof window !== 'undefined' &&
+                (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1') && (
+                  <div style={{ marginTop: 4 }}>
+                    <Text type="secondary">Local Subdomain URL: </Text>
+                    <Text code>
+                      {`${window.location.protocol}//${shopSlugPreview}.localhost${window.location.port ? `:${window.location.port}` : ''}/login`}
+                    </Text>
+                  </div>
+                )}
             </div>
           )}
 
