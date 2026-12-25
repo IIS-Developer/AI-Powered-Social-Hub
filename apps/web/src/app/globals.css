@@ -223,23 +223,32 @@ code,
   font-size: 0.84rem;
 }
 
-/* Focus outlines — never overlap inside prefix inputs */
+/* Focus outlines — keep buttons/links accessible; form inputs use crisp inset focus borders */
 .button:focus-visible,
 .ant-btn:focus-visible,
 a:focus-visible,
-textarea:focus-visible:not(.ant-input-status-error),
 select:focus-visible,
-[tabindex]:focus-visible,
-.ant-input:focus-visible:not(.ant-input-affix-wrapper .ant-input):not(.ant-input-status-error) {
+[tabindex]:focus-visible {
   outline: 2.5px solid var(--neu-accent) !important;
   outline-offset: 2px !important;
 }
 
+.ant-form-item-control-input,
+.ant-form-item-control-input-content {
+  overflow: visible !important;
+}
+
+.ant-input:not(.ant-input-affix-wrapper .ant-input):not(.ant-input-status-error):focus,
+.ant-input:not(.ant-input-affix-wrapper .ant-input):not(.ant-input-status-error):focus-visible,
+textarea.ant-input:not(.ant-input-status-error):focus,
+textarea.ant-input:not(.ant-input-status-error):focus-visible,
 .ant-input-affix-wrapper:not(.ant-input-affix-wrapper-status-error):focus-within,
 .ant-input-number-focused:not(.ant-input-number-status-error),
-.ant-select-focused:not(.ant-select-status-error) .ant-select-selector {
-  outline: 2.5px solid var(--neu-accent) !important;
-  outline-offset: 2px !important;
+.ant-select-focused:not(.ant-select-status-error) .ant-select-selector,
+.ant-picker-focused:not(.ant-picker-status-error) {
+  border-color: var(--neu-accent, #6C5CE7) !important;
+  box-shadow: inset 0 0 0 1px var(--neu-accent, #6C5CE7) !important;
+  outline: none !important;
   background: #F8F8FB !important;
 }
 
@@ -674,42 +683,47 @@ select:focus-visible,
   transform: none !important;
 }
 
-/* Form Controls: outer wrapper gets debossed pill; inner inputs stay clean */
+/* Form Controls: outer wrapper gets crisp unclipped border; inner inputs stay clean */
 .ant-input:not(.ant-input-affix-wrapper .ant-input),
 .ant-input-affix-wrapper,
 .ant-input-number,
+.ant-picker,
 .ant-select-selector {
   border-radius: 0.9rem !important;
   background: var(--neu-surface-input) !important;
-  border: 1px solid rgba(255, 255, 255, 0.7) !important;
-  box-shadow: var(--neu-shadow-inset-sm) !important;
+  border: 1.5px solid #D4D8E2 !important;
+  box-shadow: none !important;
   color: var(--neu-heading) !important;
   transition: box-shadow var(--neu-duration) var(--neu-ease), background var(--neu-duration) var(--neu-ease), border-color var(--neu-duration) var(--neu-ease);
 }
 
-/* Preserve Ant Design error & warning borders over neumorphic input defaults */
+/* Preserve Ant Design error & warning borders over input defaults */
 .ant-input-status-error:not(.ant-input-affix-wrapper .ant-input),
 .ant-input-affix-wrapper-status-error,
 .ant-input-number-status-error,
+.ant-picker-status-error,
 .ant-select-status-error .ant-select-selector,
 .ant-form-item-has-error .ant-input:not(.ant-input-affix-wrapper .ant-input),
 .ant-form-item-has-error .ant-input-affix-wrapper,
 .ant-form-item-has-error .ant-input-number,
+.ant-form-item-has-error .ant-picker,
 .ant-form-item-has-error .ant-select-selector {
-  border: 1.5px solid #ef4444 !important;
+  border: 1.5px solid #DC2626 !important;
   background: #fffafb !important;
-  box-shadow: 0 0 0 2px rgba(239, 68, 68, 0.12) !important;
+  box-shadow: inset 0 0 0 1px #DC2626 !important;
+  outline: none !important;
 }
 
 .ant-input-status-error:focus-visible:not(.ant-input-affix-wrapper .ant-input),
 .ant-input-affix-wrapper-status-error:focus-within,
 .ant-input-number-status-error.ant-input-number-focused,
+.ant-picker-status-error.ant-picker-focused,
 .ant-select-status-error.ant-select-focused .ant-select-selector,
 .ant-form-item-has-error .ant-input:focus-visible:not(.ant-input-affix-wrapper .ant-input),
 .ant-form-item-has-error .ant-input-affix-wrapper:focus-within {
   outline: none !important;
-  border: 1.5px solid #ef4444 !important;
-  box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.18) !important;
+  border: 1.5px solid #DC2626 !important;
+  box-shadow: inset 0 0 0 1px #DC2626 !important;
 }
 
 .ant-input-status-warning:not(.ant-input-affix-wrapper .ant-input),
@@ -758,6 +772,16 @@ select:focus-visible,
 .ant-input-affix-wrapper > input.ant-input,
 .ant-input-affix-wrapper input.ant-input,
 .ant-input-number .ant-input-number-input,
+.ant-select-selection-search-input,
+.ant-input:not(textarea) {
+  font-family: inherit !important;
+  font-size: 14px !important;
+  line-height: 1.5 !important;
+}
+
+.ant-input-affix-wrapper > input.ant-input,
+.ant-input-affix-wrapper input.ant-input,
+.ant-input-number .ant-input-number-input,
 .ant-select-selection-search-input {
   background: transparent !important;
   border: none !important;
@@ -767,6 +791,15 @@ select:focus-visible,
   padding: 4px 0 !important;
   min-height: 30px !important;
   color: var(--neu-heading) !important;
+}
+
+input:-webkit-autofill,
+input:-webkit-autofill:hover,
+input:-webkit-autofill:focus {
+  font-family: inherit !important;
+  font-size: 14px !important;
+  -webkit-text-fill-color: var(--neu-heading) !important;
+  transition: background-color 9999s ease-in-out 0s;
 }
 
 .ant-input-affix-wrapper .ant-input-prefix {
@@ -823,7 +856,14 @@ select:focus-visible,
   font-weight: 500;
 }
 
-/* Modals & Alerts */
+/* Modals, Drawers & Popups — neumorphic surface, transparent mask (no backdrop color) */
+.ant-modal-mask,
+.ant-drawer-mask {
+  background-color: transparent !important;
+  backdrop-filter: none !important;
+  box-shadow: none !important;
+}
+
 .ant-modal-wrap:not([style*="display: none"]) {
   display: flex;
   align-items: center;
@@ -836,21 +876,32 @@ select:focus-visible,
   padding-bottom: 0 !important;
   margin: 0 auto !important;
   max-width: calc(100vw - 32px) !important;
+  box-shadow: none !important;
+}
+
+.ant-modal-content,
+.ant-drawer-content,
+.ant-drawer-content-wrapper {
+  background: var(--neu-surface) !important;
+  border-radius: 22px !important;
+  border: 1px solid var(--neu-surface-card-border) !important;
+  box-shadow: var(--neu-shadow-floating) !important;
 }
 
 .ant-modal-content {
-  background: var(--neu-surface) !important;
-  border-radius: 1.35rem !important;
-  border: 1px solid rgba(255, 255, 255, 0.85);
-  box-shadow: 0 20px 44px rgba(45, 45, 60, 0.18) !important;
   max-height: calc(100vh - 40px);
   display: flex;
   flex-direction: column;
 }
 
+.ant-drawer-content-wrapper {
+  border-radius: 0 !important;
+}
+
 .ant-modal-body {
   overflow-y: auto;
   overflow-x: hidden;
+  padding: 8px 12px;
   flex: 1 1 auto;
 }
 
@@ -903,11 +954,19 @@ select:focus-visible,
 }
 
 .ant-modal-content,
+.ant-drawer-content,
 .ant-dropdown-menu,
 .ant-select-dropdown,
-.ant-popover-inner {
+.ant-popover-inner,
+.ant-picker-dropdown .ant-picker-panel-container {
+  background: var(--neu-surface) !important;
   border-radius: var(--neu-radius-md) !important;
+  border: 1px solid var(--neu-surface-card-border) !important;
   box-shadow: var(--neu-shadow-floating) !important;
+}
+
+.ant-modal-content {
+  border-radius: 22px !important;
 }
 
 @keyframes neuFadeUp {
@@ -1519,15 +1578,15 @@ select:focus-visible,
 }
 
 .ant-tooltip .ant-tooltip-inner {
-  background: var(--neu-surface) !important;
+  background: #ffffff !important;
   color: var(--neu-heading) !important;
   font-size: 12px;
   font-weight: 600;
   padding: 6px 12px;
   min-height: auto;
   border-radius: 10px;
-  border: 1px solid var(--neu-surface-card-border);
-  box-shadow: var(--neu-shadow-floating) !important;
+  border: 1px solid #D8DCE6;
+  box-shadow: none !important;
 }
 
 .ant-tooltip .ant-tooltip-arrow::before,

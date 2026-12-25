@@ -42,10 +42,11 @@ import AppShell from '../../../components/AppShell';
 import { useAuth } from '../../../context/AuthContext';
 import { apiRequest } from '../../../services/apiClient';
 import { CLIENT_ROLE_OPTIONS, MODULE_LABELS } from '../../../lib/permissions';
-import { notifyApiError, notifySuccess, notifyWarning } from '../../../lib/notify';
+import { applyFieldErrors, notifyApiError, notifySuccess, notifyWarning } from '../../../lib/notify';
 import { resolveErrorInfo } from '../../../lib/errorMessages';
 
-import { AppTable, PageHeader } from '../../../components/shared';
+import { AppTable, ExportDataButton, PageHeader } from '../../../components/shared';
+import AdminErrorLogsTab from '../../../components/super-admin/AdminErrorLogsTab';
 const { Title, Text } = Typography;
 
 const INDUSTRY_OPTIONS = [
@@ -279,6 +280,7 @@ export default function SuperAdminPage() {
       setWelcomeKit(res.data || null);
       await loadClients();
     } catch (err) {
+      applyFieldErrors(clientForm, err, { slug: 'code', clientCode: 'code' });
       setModalError(resolveErrorInfo(err).message);
     } finally {
       setSubmitting(false);
@@ -309,6 +311,7 @@ export default function SuperAdminPage() {
       notifySuccess('Client updated', 'Client details updated.');
       await loadClients();
     } catch (err) {
+      applyFieldErrors(editForm, err);
       setModalError(resolveErrorInfo(err).message);
     } finally {
       setSubmitting(false);
@@ -372,6 +375,7 @@ export default function SuperAdminPage() {
       notifySuccess('Admin assigned', `Assigned Client Admin to ${assignAdminClient.name}.`);
       await loadClients();
     } catch (err) {
+      applyFieldErrors(assignForm, err);
       setModalError(resolveErrorInfo(err).message);
     } finally {
       setSubmitting(false);
@@ -392,6 +396,7 @@ export default function SuperAdminPage() {
       notifySuccess('Limits updated', `Updated limits for ${limitsModalClient.name}.`);
       await loadClients();
     } catch (err) {
+      applyFieldErrors(limitsForm, err);
       setModalError(resolveErrorInfo(err).message);
     } finally {
       setSubmitting(false);
@@ -569,6 +574,27 @@ export default function SuperAdminPage() {
                           { label: 'Active', value: 'active' },
                           { label: 'Suspended', value: 'suspended' },
                         ]}
+                      />
+                      <ExportDataButton
+                        filename="organizations"
+                        title="Organizations"
+                        subtitle="Super Admin Workspaces Export"
+                        columns={[
+                          { key: 'name', header: 'Shop Name' },
+                          { key: 'client_code', header: 'Slug' },
+                          { key: 'industry_type', header: 'Industry' },
+                          { key: 'status', header: 'Status' },
+                          { key: 'contact_email', header: 'Contact Email' },
+                          { key: 'contact_phone', header: 'Contact Phone' },
+                        ]}
+                        rows={clients.map((c) => ({
+                          name: c.name,
+                          client_code: c.client_code,
+                          industry_type: c.industry_type || 'General',
+                          status: c.is_active ? 'active' : 'suspended',
+                          contact_email: c.contact_email || '',
+                          contact_phone: c.contact_phone || '',
+                        }))}
                       />
                     </Space>
                       <AppTable
@@ -799,6 +825,11 @@ export default function SuperAdminPage() {
                   </Space>
                 ),
               },
+              {
+                key: 'error-logs',
+                label: 'Error Logs',
+                children: <AdminErrorLogsTab />,
+              },
             ]}
           />
         </Card>
@@ -880,6 +911,15 @@ export default function SuperAdminPage() {
                     : `/shop/${shopSlugPreview}`}
                 </Text>
               </div>
+              {typeof window !== 'undefined' &&
+                (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1') && (
+                  <div style={{ marginTop: 4 }}>
+                    <Text type="secondary">Local Subdomain URL: </Text>
+                    <Text code>
+                      {`${window.location.protocol}//${shopSlugPreview}.localhost${window.location.port ? `:${window.location.port}` : ''}/login`}
+                    </Text>
+                  </div>
+                )}
             </div>
           )}
 

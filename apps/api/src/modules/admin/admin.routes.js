@@ -345,6 +345,17 @@ router.post('/clients/:id/assign-admin', async (req, res, next) => {
       .parse(req.body);
 
     const pwHash = await hashPassword(body.password);
+    const dupAdmin = await query(
+      `SELECT id FROM client_users WHERE client_id = $1 AND LOWER(email) = LOWER($2) AND deleted_at IS NULL LIMIT 1`,
+      [clientId, body.email.trim()]
+    );
+    if (dupAdmin.rowCount > 0) {
+      throw new AppError('A team member with this email is already registered.', {
+        statusCode: 409,
+        code: 'ALREADY_REGISTERED',
+        field: 'email',
+      });
+    }
     const assigned = await withTransaction(async (tx) => {
       const userIns = await tx.query(
         `INSERT INTO client_users (client_id, full_name, email, password_hash, user_type, is_active)
@@ -466,6 +477,34 @@ router.post('/clients', async (req, res, next) => {
       adminFullName: req.body?.adminFullName || req.body?.adminName,
     };
     const payload = createClientSchema.parse(rawBody);
+    const [dupSlug, dupName, dupEmail] = await Promise.all([
+      query(`SELECT id FROM clients WHERE LOWER(client_code) = LOWER($1) AND deleted_at IS NULL LIMIT 1`, [payload.clientCode.trim()]),
+      query(`SELECT id FROM clients WHERE LOWER(name) = LOWER($1) AND deleted_at IS NULL LIMIT 1`, [payload.name.trim()]),
+      payload.adminEmail
+        ? query(`SELECT id FROM client_users WHERE LOWER(email) = LOWER($1) AND deleted_at IS NULL LIMIT 1`, [payload.adminEmail.trim()])
+        : Promise.resolve({ rowCount: 0 }),
+    ]);
+    if (dupSlug.rowCount > 0) {
+      throw new AppError('A shop with this URL slug is already registered.', {
+        statusCode: 409,
+        code: 'ALREADY_REGISTERED',
+        field: 'slug',
+      });
+    }
+    if (dupName.rowCount > 0) {
+      throw new AppError('A shop with this name is already registered.', {
+        statusCode: 409,
+        code: 'ALREADY_REGISTERED',
+        field: 'name',
+      });
+    }
+    if (dupEmail.rowCount > 0) {
+      throw new AppError('A client with this email is already registered.', {
+        statusCode: 409,
+        code: 'ALREADY_REGISTERED',
+        field: 'adminEmail',
+      });
+    }
     const enabledSet = Array.isArray(payload.enabledModules) && payload.enabledModules.length > 0
       ? new Set(payload.enabledModules)
       : null;
@@ -591,17 +630,24 @@ router.post('/clients', async (req, res, next) => {
       : /^https?:\/\//i.test(primaryCorsOrigin)
         ? primaryCorsOrigin
         : 'http://localhost:3000';
-    const hasWildcardSubdomain = Boolean(baseDomain && !baseDomain.endsWith('.vercel.app'));
+    const localMatch = fallbackOrigin.match(/^(https?):\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i);
+    const isLocalOrigin = Boolean(localMatch);
+    const hasWildcardSubdomain = Boolean(!isLocalOrigin && baseDomain && !baseDomain.endsWith('.vercel.app'));
     const directShopUrl = `${fallbackOrigin}/shop/${created.client_code}`;
-    const shopUrls = hasWildcardSubdomain
+    const shopUrls = isLocalOrigin
       ? {
-          subdomainUrl: `https://${created.client_code}.${baseDomain}/login`,
-          pathUrl: `https://${baseDomain}/shop/${created.client_code}`,
-        }
-      : {
-          subdomainUrl: directShopUrl,
+          subdomainUrl: `${localMatch[1]}://${created.client_code}.localhost${localMatch[3] || ''}/login`,
           pathUrl: directShopUrl,
-        };
+        }
+      : hasWildcardSubdomain
+        ? {
+            subdomainUrl: `https://${created.client_code}.${baseDomain}/login`,
+            pathUrl: `https://${baseDomain}/shop/${created.client_code}`,
+          }
+        : {
+            subdomainUrl: directShopUrl,
+            pathUrl: directShopUrl,
+          };
 
     await recordAuditLog({
       clientId: Number(created.id),
@@ -651,6 +697,19 @@ router.put('/clients/:id', async (req, res, next) => {
   try {
     const clientId = Number(req.params.id);
     const payload = updateClientSchema.parse(req.body);
+    if (payload.name) {
+      const dupName = await query(
+        `SELECT id FROM clients WHERE LOWER(name) = LOWER($1) AND id <> $2 AND deleted_at IS NULL LIMIT 1`,
+        [payload.name.trim(), clientId]
+      );
+      if (dupName.rowCount > 0) {
+        throw new AppError('A shop with this name is already registered.', {
+          statusCode: 409,
+          code: 'ALREADY_REGISTERED',
+          field: 'name',
+        });
+      }
+    }
     const updated = await query(
       `UPDATE clients
        SET name = COALESCE($1, name),
@@ -1085,41 +1144,160 @@ router.get('/audit-logs', async (req, res, next) => {
  * /admin/error-logs:
  *   get:
  *     tags: [Super Admin]
- *     summary: View paginated frontend error logs (in-house Sentry replacement)
+ *     summary: List website-wide error logs with filters and summary counts
  *     security: [{ bearerAuth: [] }]
  *     responses:
- *       200:
- *         description: Paginated client error logs
+ *       200: { description: Error logs retrieved }
  */
 router.get('/error-logs', async (req, res, next) => {
   try {
-    const page = Math.max(Number(req.query.page || 1), 1);
-    const limit = Math.min(Math.max(Number(req.query.limit || 50), 1), 200);
+    const page = Math.max(1, Number(req.query.page || 1));
+    const limit = Math.min(100, Math.max(1, Number(req.query.limit || 25)));
     const offset = (page - 1) * limit;
 
-    const [rowsRes, countRes] = await Promise.all([
+    const conditions = [];
+    const params = [];
+
+    if (req.query.errorType) {
+      params.push(String(req.query.errorType).trim());
+      conditions.push(`error_type = $${params.length}`);
+    }
+    if (req.query.severity) {
+      params.push(String(req.query.severity).trim());
+      conditions.push(`severity = $${params.length}`);
+    }
+    if (req.query.actorRole) {
+      params.push(String(req.query.actorRole).trim());
+      conditions.push(`actor_role = $${params.length}`);
+    }
+    if (req.query.clientId) {
+      params.push(Number(req.query.clientId));
+      conditions.push(`client_id = $${params.length}`);
+    }
+    if (req.query.dateFrom) {
+      params.push(String(req.query.dateFrom));
+      conditions.push(`created_at >= $${params.length}::timestamptz`);
+    }
+    if (req.query.dateTo) {
+      params.push(String(req.query.dateTo));
+      conditions.push(`created_at <= $${params.length}::timestamptz`);
+    }
+    const q = String(req.query.q || '').trim();
+    if (q) {
+      params.push(`%${q}%`);
+      const idx = params.length;
+      conditions.push(
+        `(error_id ILIKE $${idx} OR error_name ILIKE $${idx} OR message ILIKE $${idx} OR COALESCE(source_path, '') ILIKE $${idx} OR COALESCE(actor_email, '') ILIKE $${idx} OR COALESCE(client_name, '') ILIKE $${idx})`
+      );
+    }
+
+    const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
+    const listParams = [...params, limit, offset];
+
+    const [rowsRes, countRes, summaryRes] = await Promise.all([
       query(
-        `SELECT id, client_id, actor_type, actor_id, name, message, route, request_id,
-                component_stack, app_version, fingerprint, occurrence_count, created_at, updated_at
-         FROM client_error_logs
-         ORDER BY updated_at DESC
-         LIMIT $1 OFFSET $2`,
-        [limit, offset]
+        `SELECT id, error_id, error_name, error_type, severity, message, stack_trace,
+                source_path, http_status, actor_role, actor_id, actor_name, actor_email,
+                client_id, client_name, metadata, created_at
+         FROM error_logs
+         ${whereClause}
+         ORDER BY created_at DESC, id DESC
+         LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
+        listParams
       ),
-      query(`SELECT COUNT(*)::int AS total FROM client_error_logs`),
+      query(`SELECT COUNT(*)::int AS total FROM error_logs ${whereClause}`, params),
+      query(
+        `SELECT
+           COUNT(*)::int AS total,
+           COUNT(*) FILTER (WHERE error_type = 'frontend')::int AS frontend_count,
+           COUNT(*) FILTER (WHERE error_type = 'backend')::int AS backend_count,
+           COUNT(*) FILTER (WHERE error_type = 'worker')::int AS worker_count,
+           COUNT(*) FILTER (WHERE error_type = 'whatsapp')::int AS whatsapp_count,
+           COUNT(*) FILTER (WHERE error_type = 'database')::int AS database_count,
+           COUNT(*) FILTER (WHERE severity = 'critical')::int AS critical_count,
+           COUNT(*) FILTER (WHERE severity = 'error')::int AS error_count,
+           COUNT(*) FILTER (WHERE severity = 'warning')::int AS warning_count
+         FROM error_logs`
+      ),
     ]);
 
     const total = Number(countRes.rows[0]?.total || 0);
     return sendSuccess(res, {
-      message: 'Client error logs retrieved.',
+      message: 'Error logs retrieved.',
       data: rowsRes.rows,
       meta: {
         page,
         limit,
         total,
         totalPages: Math.max(1, Math.ceil(total / limit)),
+        summary: summaryRes.rows[0] || {},
       },
     });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+/**
+ * @openapi
+ * /admin/error-logs/prune:
+ *   delete:
+ *     tags: [Super Admin]
+ *     summary: Prune error logs older than N days (default 90)
+ *     security: [{ bearerAuth: [] }]
+ *     responses:
+ *       200: { description: Pruned old error logs }
+ */
+router.delete('/error-logs/prune', async (req, res, next) => {
+  try {
+    const days = Math.min(3650, Math.max(1, Number(req.query.days ?? req.body?.days ?? 90)));
+    const del = await query(
+      `DELETE FROM error_logs WHERE created_at < NOW() - ($1::int * INTERVAL '1 day')`,
+      [days]
+    );
+    await recordAuditLog({
+      actorType: req.auth.actorType,
+      actorId: req.auth.userId,
+      action: 'ERROR_LOGS_PRUNED',
+      entityType: 'error_logs',
+      metadata: { days, deletedCount: del.rowCount || 0 },
+      req,
+    });
+    return sendSuccess(res, {
+      message: `Pruned ${del.rowCount || 0} error logs older than ${days} days.`,
+      data: { days, deletedCount: del.rowCount || 0 },
+    });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+/**
+ * @openapi
+ * /admin/error-logs/{errorId}:
+ *   get:
+ *     tags: [Super Admin]
+ *     summary: Get single error log details by error_id
+ *     security: [{ bearerAuth: [] }]
+ *     responses:
+ *       200: { description: Error log detail }
+ */
+router.get('/error-logs/:errorId', async (req, res, next) => {
+  try {
+    const errorId = String(req.params.errorId || '').trim();
+    const resRow = await query(
+      `SELECT id, error_id, error_name, error_type, severity, message, stack_trace,
+              source_path, http_status, actor_role, actor_id, actor_name, actor_email,
+              client_id, client_name, metadata, created_at
+       FROM error_logs
+       WHERE error_id = $1
+       LIMIT 1`,
+      [errorId]
+    );
+    if (resRow.rowCount === 0) {
+      throw new AppError('Error log not found.', { statusCode: 404, code: 'ERROR_LOG_NOT_FOUND' });
+    }
+    return sendSuccess(res, { message: 'Error log detail retrieved.', data: resRow.rows[0] });
   } catch (err) {
     return next(err);
   }

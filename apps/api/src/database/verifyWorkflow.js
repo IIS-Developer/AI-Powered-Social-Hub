@@ -19,7 +19,7 @@ const EXPECTED_TABLES = [
   'pdf_templates', 'pdf_template_versions', 'pdf_field_mappings', 'pdf_template_assets',
   'pdf_generation_jobs', 'generated_documents', 'document_delivery',
   // 7. Common
-  'file_storage', 'audit_logs', 'notifications', 'background_jobs', 'api_logs', 'client_error_logs',
+  'file_storage', 'audit_logs', 'notifications', 'background_jobs', 'api_logs', 'client_error_logs', 'error_logs',
   // 8. Releases
   'app_releases', 'release_targets', 'user_release_views',
   // Migrations
@@ -45,7 +45,7 @@ async function verifyWorkflow() {
     return;
   }
 
-  const [migRes, idxRes, countsRes] = await Promise.all([
+  const [migRes, idxRes, countsRes, colRes] = await Promise.all([
     pool.query(`SELECT version, applied_at FROM schema_migrations ORDER BY applied_at DESC`),
     pool.query(
       `SELECT COUNT(*)::int AS total
@@ -62,9 +62,24 @@ async function verifyWorkflow() {
         (SELECT COUNT(*)::int FROM contacts) AS contacts,
         (SELECT COUNT(*)::int FROM app_releases) AS releases
     `),
+    pool.query(`
+      SELECT table_name, column_name
+      FROM information_schema.columns
+      WHERE table_schema = 'public'
+        AND (
+          (table_name = 'contacts' AND column_name = 'whatsapp_status')
+          OR (table_name = 'campaigns' AND column_name IN ('scheduled_at', 'media_type'))
+          OR (table_name = 'document_delivery' AND column_name = 'scheduled_at')
+          OR (table_name = 'message_templates' AND column_name = 'translations')
+        )
+    `),
   ]);
 
-  console.log(`[DB Verify] OK: All ${EXPECTED_TABLES.length} expected tables exist.`);
+  if (colRes.rowCount < 5) {
+    throw new Error(`Missing Batch 2-4 upgrade columns (found ${colRes.rowCount}/5). Run db:migrate first.`);
+  }
+
+  console.log(`[DB Verify] OK: All ${EXPECTED_TABLES.length} expected tables and Batch 2-4 columns exist.`);
   console.log(`[DB Verify] Migrations applied: ${migRes.rows.map((r) => r.version).join(', ') || 'none'}`);
   console.log(`[DB Verify] Tenant-first (client_id) indexes: ${idxRes.rows[0].total}`);
   console.log('[DB Verify] Seed row counts:', countsRes.rows[0]);

@@ -33,7 +33,7 @@ import LandingPageEditor from '../../../components/LandingPageEditor';
 import { useAuth } from '../../../context/AuthContext';
 import { apiRequest } from '../../../services/apiClient';
 import { hasPermission } from '../../../lib/permissions';
-import { applyFieldErrors, notifyApiError, notifySuccess } from '../../../lib/notify';
+import { applyFieldErrors, notifyApiError, notifySuccess, notifyWarning } from '../../../lib/notify';
 import { PERMISSIONS } from '@social-hub/shared';
 
 import { ConfirmDeleteButton, PageHeader } from '../../../components/shared';
@@ -91,6 +91,9 @@ export default function SettingsPage() {
 
   const [browseFilter, setBrowseFilter] = useState('all');
   const [activeTab, setActiveTab] = useState('templates');
+  const [translationsMap, setTranslationsMap] = useState({});
+  const [activeLang, setActiveLang] = useState('en');
+  const [translating, setTranslating] = useState(false);
 
   const cursorRef = useRef({ start: null, end: null });
 
@@ -150,15 +153,76 @@ export default function SettingsPage() {
 
   const openEditor = (mode, template = null) => {
     const initialBody = getTemplateText(template);
+    const initialLang = template?.language || 'en';
+    const existingTranslations =
+      template?.translations && typeof template.translations === 'object'
+        ? { ...template.translations }
+        : {};
+    if (initialBody && !existingTranslations[initialLang]) {
+      existingTranslations[initialLang] = initialBody;
+    }
+    setTranslationsMap(existingTranslations);
+    setActiveLang(initialLang);
     setEditing({ mode, template });
     cursorRef.current = { start: initialBody.length, end: initialBody.length };
     form.setFieldsValue({
       name: mode === 'clone' ? `${template.name} (Custom)` : template?.name || '',
-      messageBody: initialBody,
-      language: template?.language || 'en',
+      messageBody: existingTranslations[initialLang] ?? initialBody,
+      language: initialLang,
       isActive: template ? template.is_active !== false : true,
     });
     setEditorOpen(true);
+  };
+
+  const handleLanguageSwitch = async (targetLang) => {
+    const currentText = String(form.getFieldValue('messageBody') || '');
+    const updatedMap = { ...translationsMap, [activeLang]: currentText };
+    setTranslationsMap(updatedMap);
+
+    if (targetLang === activeLang) return;
+
+    if (updatedMap[targetLang] && String(updatedMap[targetLang]).trim()) {
+      setActiveLang(targetLang);
+      form.setFieldsValue({ language: targetLang, messageBody: updatedMap[targetLang] });
+      return;
+    }
+
+    const sourceLang = updatedMap.en && String(updatedMap.en).trim() ? 'en' : activeLang;
+    const sourceText = String(updatedMap[sourceLang] || '').trim();
+    if (!sourceText) {
+      setActiveLang(targetLang);
+      form.setFieldsValue({ language: targetLang, messageBody: '' });
+      return;
+    }
+
+    setTranslating(true);
+    try {
+      const res = await apiRequest('/message-templates/translate', {
+        method: 'POST',
+        auth: true,
+        body: { text: sourceText, sourceLang, targetLang },
+      });
+      const translatedText = res?.data?.translatedText || '';
+      const missing = res?.data?.missingPlaceholders || [];
+      setTranslationsMap({ ...updatedMap, [targetLang]: translatedText });
+      setActiveLang(targetLang);
+      form.setFieldsValue({ language: targetLang, messageBody: translatedText });
+      if (missing.length > 0) {
+        notifyWarning(
+          'Review placeholders',
+          `Translated, but these tags need manual verification: ${missing.join(', ')}`
+        );
+      }
+    } catch (err) {
+      setActiveLang(targetLang);
+      form.setFieldsValue({ language: targetLang, messageBody: '' });
+      notifyWarning(
+        'Auto-translate unavailable',
+        err?.message || 'You can type or paste the translation manually.'
+      );
+    } finally {
+      setTranslating(false);
+    }
   };
 
   const insertPlaceholderAtCursor = (key) => {
@@ -196,9 +260,15 @@ export default function SettingsPage() {
   const handleSave = async (values) => {
     setSaving(true);
     try {
+      const finalTranslations = {
+        ...translationsMap,
+        [activeLang]: values.messageBody,
+      };
       const payload = {
         name: values.name,
         body: values.messageBody,
+        language: activeLang,
+        translations: finalTranslations,
         isActive: values.isActive !== false,
       };
       const clientOpt = isSuperAdmin ? { clientId: false } : {};
@@ -485,9 +555,13 @@ export default function SettingsPage() {
                 <Col span={12}>
                   <Form.Item label="Language" name="language">
                     <Select
+                      loading={translating}
+                      disabled={translating}
+                      onChange={handleLanguageSwitch}
                       options={[
                         { value: 'en', label: 'English' },
                         { value: 'hi', label: 'Hindi' },
+                        { value: 'gu', label: 'Gujarati' },
                       ]}
                     />
                   </Form.Item>

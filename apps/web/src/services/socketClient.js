@@ -62,7 +62,9 @@ function isServerlessSocketUnsupported() {
   if (process.env.NEXT_PUBLIC_DISABLE_SOCKET === 'true') return true;
   if (process.env.NEXT_PUBLIC_ENABLE_SOCKET === 'true') return false;
   const origin = resolveSocketOrigin();
-  return origin.includes('.vercel.app') || window.location.hostname.endsWith('.vercel.app');
+  // Only disable Socket.IO when the API origin itself is Vercel Serverless.
+  // When the API runs on Render (e.g. *.onrender.com), allow direct Socket.IO from Vercel web.
+  return origin.includes('.vercel.app');
 }
 
 export function connectSocket(clientId = null) {
@@ -97,8 +99,9 @@ export function connectSocket(clientId = null) {
         transports: ['websocket', 'polling'],
         autoConnect: true,
         reconnection: true,
-        reconnectionAttempts: 10,
-        reconnectionDelay: 1500,
+        reconnectionAttempts: 5,
+        reconnectionDelay: 5000,
+        reconnectionDelayMax: 30000,
         // Dynamic auth: evaluated on EVERY handshake (including reconnects), so a
         // rotated access token is always used instead of the stale one captured
         // at first connect.

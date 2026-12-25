@@ -57,4 +57,69 @@ export async function deleteRawAsset(publicId) {
   await cloudinary.uploader.destroy(publicId, { resource_type: 'raw' });
 }
 
+export async function uploadMediaBuffer({ buffer, folder = 'social-hub/campaigns', publicId, resourceType = 'image' }) {
+  if (!isConfigured) {
+    throw new Error('Cloudinary is not configured.');
+  }
+  return new Promise((resolve, reject) => {
+    const stream = cloudinary.uploader.upload_stream(
+      {
+        folder,
+        public_id: publicId,
+        resource_type: resourceType,
+        overwrite: true,
+      },
+      (err, result) => {
+        if (err) return reject(err);
+        return resolve({
+          secureUrl: result.secure_url,
+          publicId: result.public_id,
+          bytes: result.bytes,
+          duration: result.duration ?? null,
+        });
+      }
+    );
+    stream.end(buffer);
+  });
+}
+
+export async function deleteMediaAsset(publicId, resourceType = 'video') {
+  if (!isConfigured || !publicId) return;
+  await cloudinary.uploader.destroy(publicId, { resource_type: resourceType }).catch(() => {});
+}
+
+export function getMediaUploadSignature({ folder = 'social-hub/campaigns', publicId, resourceType = 'image' }) {
+  if (!isConfigured) {
+    throw new Error('Cloudinary is not configured.');
+  }
+  const timestamp = Math.floor(Date.now() / 1000);
+  const paramsToSign = { folder, public_id: publicId, timestamp };
+  const signature = cloudinary.utils.api_sign_request(paramsToSign, env.cloudinaryApiSecret);
+  return {
+    cloudName: env.cloudinaryCloudName,
+    apiKey: env.cloudinaryApiKey,
+    timestamp,
+    signature,
+    folder,
+    publicId,
+    resourceType,
+  };
+}
+
+export function isTrustedCloudinaryUrl(rawUrl) {
+  try {
+    const u = new URL(String(rawUrl || ''));
+    if (u.protocol !== 'https:' || (u.hostname !== 'res.cloudinary.com' && !u.hostname.endsWith('.cloudinary.com'))) {
+      return false;
+    }
+    const cloudName = String(env.cloudinaryCloudName || process.env.CLOUDINARY_CLOUD_NAME || '').trim();
+    if (cloudName && !u.pathname.startsWith(`/${cloudName}/`)) {
+      return false;
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export default cloudinary;

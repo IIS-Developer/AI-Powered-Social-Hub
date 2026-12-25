@@ -35,11 +35,11 @@ import { useAuth } from '../../../context/AuthContext';
 import { apiRequest, getCachedResponse } from '../../../services/apiClient';
 import { socketClient } from '../../../services/socketClient';
 import { hasPermission } from '../../../lib/permissions';
-import { formatDisplayPhone, formatDateTime } from '../../../lib/format';
+import { formatDateTime, formatDisplayPhone, formatSenderNumberDisplay } from '../../../lib/format';
 import { notifyApiError, notifySuccess, notifyWarning } from '../../../lib/notify';
 import { PERMISSIONS } from '@social-hub/shared';
 
-import { AppTable, ConfirmDeleteButton, PageHeader, SectionErrorBoundary } from '../../../components/shared';
+import { AppTable, ConfirmDeleteButton, ExportDataButton, PageHeader, SectionErrorBoundary } from '../../../components/shared';
 const { Title, Text, Paragraph } = Typography;
 
 
@@ -186,8 +186,9 @@ export default function WhatsAppPage() {
   }, [user, qrInfo?.accountId, loadData, modal]);
 
   useEffect(() => {
-    if (!user || !qrInfo?.accountId || qrInfo.status === 'connected') return;
+    if (!user || !qrInfo?.accountId || qrInfo.status === 'connected' || qrInfo.status === 'disconnected') return;
     const timer = setInterval(async () => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
       try {
         const res = await apiRequest(`/whatsapp/${qrInfo.accountId}/qr`, { auth: true, ...platformOpt });
         const d = res.data || {};
@@ -201,7 +202,7 @@ export default function WhatsAppPage() {
       } catch {
         // ignore transient poll failure while connecting
       }
-    }, 2500);
+    }, 5000);
     return () => clearInterval(timer);
   }, [user, qrInfo?.accountId, qrInfo?.status, loadData, platformOpt]);
 
@@ -442,7 +443,10 @@ export default function WhatsAppPage() {
           {
             title: 'Sender Number',
             dataIndex: 'phone_number',
-            render: (p) => formatDisplayPhone(p) || <Text type="secondary">Awaiting link</Text>,
+            render: (_, rec) => {
+              const info = formatSenderNumberDisplay(rec);
+              return info.isLinked ? info.text : <Text type="secondary">{info.text}</Text>;
+            },
           },
           {
             title: 'Status',
@@ -656,6 +660,24 @@ export default function WhatsAppPage() {
         <Space direction="vertical" size={20} style={{ width: '100%' }}>
           <PageHeader icon={<MessageOutlined />} title={<>WhatsApp</>} subtitle={<>Link your sender phone and review sent message history.</>}>
             <Space wrap>
+              <ExportDataButton
+                filename="whatsapp-accounts"
+                title="WhatsApp Accounts"
+                columns={[
+                  { key: 'label', header: 'Sender Name' },
+                  { key: 'phone_number', header: 'Sender Number' },
+                  { key: 'status', header: 'Status' },
+                  { key: 'messages_sent_today', header: 'Sent Today' },
+                  { key: 'daily_cap', header: 'Daily Cap' },
+                ]}
+                rows={accounts.map((a) => ({
+                  label: a.label,
+                  phone_number: formatSenderNumberDisplay(a).text,
+                  status: getAccountStatusLabel(a.status, a.live_status),
+                  messages_sent_today: a.messages_sent_today ?? 0,
+                  daily_cap: a.daily_cap ?? 0,
+                }))}
+              />
               {user && canWaAdd && (
                 <Button type="primary" icon={<QrcodeOutlined />} loading={connectingLoading} onClick={() => handleQuickConnect()}>
                   Connect WhatsApp

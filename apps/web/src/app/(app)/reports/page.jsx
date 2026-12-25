@@ -20,7 +20,7 @@ import { formatDateTime } from '../../../lib/format';
 import { activeStatusColor } from '../../../lib/statusColors';
 import { notifyApiError } from '../../../lib/notify';
 
-import { AppTable, PageHeader, SectionErrorBoundary, StatCard, StatusTag } from '../../../components/shared';
+import { AppTable, ExportDataButton, PageHeader, SectionErrorBoundary, StatCard, StatusTag } from '../../../components/shared';
 const { Title, Text } = Typography;
 
 export default function ReportsPage() {
@@ -104,7 +104,26 @@ export default function ReportsPage() {
         <ModuleDisabledState featureName="Reports" />
       ) : (
       <Space direction="vertical" size={20} style={{ width: '100%' }}>
-        <PageHeader icon={<BarChartOutlined />} chipClassName="chip--pink" title={<>Reports &amp; Usage</>} subtitle={<>Track contact imports, campaign results, generated PDFs, and quotas.</>} />
+        <PageHeader icon={<BarChartOutlined />} chipClassName="chip--pink" title={<>Reports &amp; Usage</>} subtitle={<>Track contact imports, campaign results, generated PDFs, and quotas.</>}>
+          <ExportDataButton
+            filename="delivery-reports"
+            title="Delivery Logs Report"
+            columns={[
+              { key: 'delivery_type', header: 'Type' },
+              { key: 'recipient_name', header: 'Recipient' },
+              { key: 'mobile_number', header: 'Mobile' },
+              { key: 'status', header: 'Status' },
+              { key: 'event_at', header: 'Time' },
+            ]}
+            rows={deliveryLogs.map((l) => ({
+              delivery_type: l.delivery_type || '',
+              recipient_name: l.recipient_name || '',
+              mobile_number: l.mobile_number || '',
+              status: l.status || '',
+              event_at: l.event_at || '',
+            }))}
+          />
+        </PageHeader>
 
         {!user && (
           <Alert

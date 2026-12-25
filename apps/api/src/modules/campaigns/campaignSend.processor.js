@@ -3,6 +3,7 @@ import { emitToClient } from '../../config/socket.js';
 import { assertClientLimit } from '../../middlewares/limit.middleware.js';
 import { recordAuditLog } from '../../services/audit.service.js';
 import { AppError } from '../../utils/appError.js';
+import { fetchBufferFromUrl, isTrustedCloudinaryUrl } from '../../config/cloudinary.js';
 import { whatsappProvider, WHATSAPP_ERROR_CODES } from '../whatsapp/whatsappProvider.adapter.js';
 
 const PAUSE_ERROR_CODES = new Set([
@@ -80,6 +81,9 @@ export async function processCampaignSend({ campId, tenantId, actorType = 'syste
     throw new AppError('Campaign not found.', { statusCode: 404, code: 'CAMPAIGN_NOT_FOUND' });
   }
   const campaign = campRes.rows[0];
+  if (campaign.status === 'cancelled') {
+    return { campaignId: campId, sentCount: 0, failedCount: 0, status: 'cancelled' };
+  }
   if (campaign.last_activity_at && new Date(campaign.last_activity_at).toDateString() !== new Date().toDateString()) {
     await query(
       `UPDATE whatsapp_accounts SET messages_sent_today = 0 WHERE id = $1 AND last_activity_at::date < CURRENT_DATE`,
@@ -170,9 +174,17 @@ export async function processCampaignSend({ campId, tenantId, actorType = 'syste
       return { campaignId: campId, sentCount: 0, failedCount: 0, status: 'paused' };
     }
 
-    const delayMs = process.env.NODE_ENV === 'test' ? 0 : Number(process.env.CAMPAIGN_SEND_DELAY_MS ?? 120);
+    const delayMs = process.env.NODE_ENV === 'test' ? 0 : Number(process.env.CAMPAIGN_SEND_DELAY_MS ?? 1500);
     const emitIntervalMs = Number(process.env.CAMPAIGN_PROGRESS_EMIT_MS ?? 250);
     let lastEmitAt = 0;
+
+    let mediaBuffer = null;
+    if (campaign.media_type && campaign.media_type !== 'none' && campaign.media_url) {
+      if (!isTrustedCloudinaryUrl(campaign.media_url)) {
+        throw new AppError('Untrusted media URL.', { statusCode: 400, code: 'UNTRUSTED_MEDIA_URL' });
+      }
+      mediaBuffer = await fetchBufferFromUrl(campaign.media_url);
+    }
 
     await query(
       `UPDATE campaigns SET status = 'processing', started_at = COALESCE(started_at, NOW()), updated_at = NOW() WHERE id = $1 AND client_id = $2`,
@@ -213,11 +225,20 @@ export async function processCampaignSend({ campId, tenantId, actorType = 'syste
           continue;
         }
 
-        const result = await whatsappProvider.sendText({
-          account: accountState,
-          toMobile: r.mobile_number,
-          text: r.rendered_message,
-        });
+        const result = mediaBuffer
+          ? await whatsappProvider.sendMedia({
+              account: accountState,
+              toMobile: r.mobile_number,
+              mediaType: campaign.media_type,
+              mediaBuffer,
+              mediaMime: campaign.media_mime,
+              caption: r.rendered_message,
+            })
+          : await whatsappProvider.sendText({
+              account: accountState,
+              toMobile: r.mobile_number,
+              text: r.rendered_message,
+            });
 
       if (!result.ok && PAUSE_ERROR_CODES.has(result.errorCode)) {
         // Leave unsent recipient as 'pending' (do not mark failed) and pause campaign

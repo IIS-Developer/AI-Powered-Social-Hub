@@ -15,12 +15,16 @@ export function sendSuccess(res, { statusCode = 200, message = 'OK', data = null
 
 export function sendError(
   res,
-  { statusCode = 500, code = 'INTERNAL_ERROR', message = 'Something went wrong', details = null, requestId = null } = {}
+  { statusCode = 500, code = 'INTERNAL_ERROR', message = 'Something went wrong', field = null, details = null, requestId = null } = {}
 ) {
   const errorBody = {
     code,
     message,
   };
+
+  if (field) {
+    errorBody.field = field;
+  }
 
   if (details !== null) {
     errorBody.details = details;

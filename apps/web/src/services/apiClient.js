@@ -346,12 +346,13 @@ function parseRetryAfterSeconds(headerValue) {
   return null;
 }
 
-function makeApiError(message, { code = 'API_ERROR', status = 500, requestId = null, retryAfterSeconds = null, details = null } = {}) {
+function makeApiError(message, { code = 'API_ERROR', status = 500, requestId = null, retryAfterSeconds = null, field = null, details = null } = {}) {
   const err = new Error(message);
   err.code = code;
   err.status = status;
   err.requestId = requestId;
   err.retryAfterSeconds = retryAfterSeconds;
+  err.field = field;
   err.details = details;
   return err;
 }
@@ -447,6 +448,7 @@ async function safeParseResponse(res) {
       status: res.status,
       requestId: json?.requestId || requestId,
       retryAfterSeconds: retryAfterSeconds ?? json?.error?.details?.retryAfterSeconds ?? null,
+      field: json?.error?.field ?? null,
       details: json?.error?.details ?? null,
     });
   }
@@ -631,6 +633,7 @@ export async function apiDownloadBlob(
         status: res.status,
         requestId: parsed?.requestId || requestId,
         retryAfterSeconds,
+        field: parsed?.error?.field ?? null,
         details: parsed?.error?.details ?? null,
       }
     );

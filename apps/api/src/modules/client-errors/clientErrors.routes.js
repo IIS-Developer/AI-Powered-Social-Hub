@@ -5,6 +5,7 @@ import { query } from '../../config/db.js';
 import { createRateLimiter } from '../../middlewares/rateLimit.middleware.js';
 import { sendSuccess } from '../../utils/apiResponse.js';
 import { parseCookies, verifyAccessToken } from '../../utils/jwt.js';
+import { recordErrorLog } from '../../services/errorLog.service.js';
 
 const router = Router();
 
@@ -40,9 +41,10 @@ function tryResolveOptionalAuth(req) {
         : cookies.sh_client_access_token || cookies.sh_admin_access_token || cookies.sh_access_token || null;
     if (!token) return null;
     const decoded = verifyAccessToken(token);
-    return {
+      return {
       userId: Number(decoded.sub) || null,
       actorType: decoded.actorType || null,
+      role: decoded.role || decoded.actorType || null,
       clientId: decoded.clientId ? Number(decoded.clientId) : null,
     };
   } catch {
@@ -101,6 +103,21 @@ router.post(
         [fingerprint]
       );
 
+      const errorId = await recordErrorLog({
+        errorId: cleanReqId,
+        errorName: cleanName,
+        errorType: 'frontend',
+        severity: 'error',
+        message: cleanMessage,
+        stackTrace: cleanStack,
+        sourcePath: cleanRoute,
+        actorRole: optAuth?.role || optAuth?.actorType || 'guest',
+        actorId: optAuth?.userId ?? null,
+        clientId: optAuth?.clientId ?? null,
+        metadata: { appVersion: cleanVersion, deduped: existing.rowCount > 0 },
+        forceInTest: true,
+      });
+
       if (existing.rowCount > 0) {
         const up = await query(
           `UPDATE client_error_logs
@@ -112,7 +129,7 @@ router.post(
         return sendSuccess(res, {
           statusCode: 201,
           message: 'Error report recorded.',
-          data: { id: Number(up.rows[0].id), deduped: true, occurrenceCount: up.rows[0].occurrence_count },
+          data: { id: Number(up.rows[0].id), errorId, deduped: true, occurrenceCount: up.rows[0].occurrence_count },
         });
       }
 
@@ -140,7 +157,7 @@ router.post(
       return sendSuccess(res, {
         statusCode: 201,
         message: 'Error report recorded.',
-        data: { id: Number(ins.rows[0].id), deduped: false },
+        data: { id: Number(ins.rows[0].id), errorId, deduped: false },
       });
     } catch (err) {
       return next(err);

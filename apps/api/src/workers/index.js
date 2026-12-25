@@ -1,6 +1,7 @@
 import { pool } from '../config/db.js';
 import { closeSocketServer } from '../config/socket.js';
 import { closeAllQueues, createBullWorker, QUEUE_NAMES } from '../queues/queueFactory.js';
+import { recordErrorLog } from '../services/errorLog.service.js';
 import { processCampaignSend } from '../modules/campaigns/campaignSend.processor.js';
 import { processBulkPdfGeneration } from '../modules/pdf-generation/pdfGenerate.processor.js';
 import { processPdfDelivery, processPdfDeliveryRetry } from '../modules/pdf-delivery/pdfDeliver.processor.js';
@@ -20,6 +21,18 @@ function logWorkerEvent(level, queueName, job, err = null) {
       errorClass: err?.name || null,
     })
   );
+  if (level === 'error') {
+    recordErrorLog({
+      errorName: err?.name || 'WorkerJobError',
+      errorType: 'worker',
+      severity: 'error',
+      message: err?.message || `Worker job failed in ${queueName}`,
+      stackTrace: err?.stack || null,
+      sourcePath: `worker:${queueName}`,
+      clientId: job?.data?.tenantId || job?.data?.clientId || null,
+      metadata: { queue: queueName, jobId: job?.id ? String(job.id) : null, attemptsMade: job?.attemptsMade ?? 0 },
+    }).catch(() => {});
+  }
 }
 
 function attachWorkerListeners(worker, queueName) {
@@ -39,17 +52,25 @@ import {
 } from '../modules/whatsapp/whatsappProvider.adapter.js';
 
 function startWorkers() {
+  const workerOpts = {
+    concurrency: 1,
+    drainDelay: 30,
+    stalledInterval: 300_000,
+    lockDuration: 60_000,
+    lockRenewTime: 30_000,
+  };
+
   const campaignWorker = createBullWorker(
     QUEUE_NAMES.CAMPAIGN_SEND,
     async (job) => processCampaignSend(job.data),
-    { concurrency: 2 }
+    workerOpts
   );
   attachWorkerListeners(campaignWorker, QUEUE_NAMES.CAMPAIGN_SEND);
 
   const pdfGenWorker = createBullWorker(
     QUEUE_NAMES.PDF_GENERATE,
     async (job) => processBulkPdfGeneration(job.data),
-    { concurrency: 2 }
+    workerOpts
   );
   attachWorkerListeners(pdfGenWorker, QUEUE_NAMES.PDF_GENERATE);
 
@@ -59,7 +80,7 @@ function startWorkers() {
       job.name?.startsWith('pdf-deliver-retry')
         ? processPdfDeliveryRetry(job.data)
         : processPdfDelivery(job.data),
-    { concurrency: 2 }
+    workerOpts
   );
   attachWorkerListeners(pdfDeliverWorker, QUEUE_NAMES.PDF_DELIVER);
 

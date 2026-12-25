@@ -87,7 +87,7 @@ export default function WhatsappQrConnectModal({
   }, [open, startQrConnect]);
 
   useEffect(() => {
-    if (!open || !qrState?.accountId || qrState.status === 'connected') return;
+    if (!open || !qrState?.accountId || qrState.status === 'connected' || qrState.status === 'disconnected') return;
 
     const unsub = socketClient.subscribe('whatsapp:status', (evt) => {
       if (Number(evt?.accountId) === Number(qrState.accountId) && evt?.status === 'connected') {
@@ -96,6 +96,7 @@ export default function WhatsappQrConnectModal({
     });
 
     const timer = setInterval(async () => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
       try {
         const res = await apiRequest(`/whatsapp/${qrState.accountId}/qr`, { auth: true, ...platformOpt });
         const d = res.data || {};
@@ -107,7 +108,7 @@ export default function WhatsappQrConnectModal({
       } catch {
         // ignore transient poll error
       }
-    }, 2500);
+    }, 5000);
 
     return () => {
       unsub();

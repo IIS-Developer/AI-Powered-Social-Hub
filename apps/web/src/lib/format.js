@@ -29,3 +29,25 @@ export function formatDateTime(value) {
   const d = new Date(value);
   return Number.isNaN(d.getTime()) ? '—' : d.toLocaleString();
 }
+
+/**
+ * Resolve Sender Number display for WhatsApp accounts:
+ * - Linked phone number always displays even when OFFLINE/DISCONNECTED.
+ * - Pending link states (QR_READY/QR/CONNECTING/INITIALIZING) display "Awaiting link".
+ * - Otherwise displays "Not linked".
+ */
+export function formatSenderNumberDisplay(record) {
+  const rawPhone = record?.phoneNumber || record?.phone_number || '';
+  const formatted = formatDisplayPhone(rawPhone);
+  if (formatted) return { text: formatted, isLinked: true };
+  const rawStatus = String(record?.live_status || record?.status || '').toUpperCase();
+  if (
+    rawStatus === 'QR_READY' ||
+    rawStatus === 'QR' ||
+    rawStatus === 'CONNECTING' ||
+    rawStatus === 'INITIALIZING'
+  ) {
+    return { text: 'Awaiting link', isLinked: false };
+  }
+  return { text: 'Not linked', isLinked: false };
+}

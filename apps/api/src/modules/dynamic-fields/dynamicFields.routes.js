@@ -140,6 +140,30 @@ router.post(
   async (req, res, next) => {
     try {
       const payload = createFieldSchema.parse(req.body);
+      const [dupKey, dupLabel] = await Promise.all([
+        query(`SELECT id FROM custom_fields WHERE client_id = $1 AND LOWER(field_key) = LOWER($2) LIMIT 1`, [
+          req.tenantId,
+          payload.fieldKey.trim(),
+        ]),
+        query(`SELECT id FROM custom_fields WHERE client_id = $1 AND LOWER(label) = LOWER($2) AND is_active = TRUE LIMIT 1`, [
+          req.tenantId,
+          payload.label.trim(),
+        ]),
+      ]);
+      if (dupKey.rowCount > 0) {
+        throw new AppError('A custom field with this key already exists.', {
+          statusCode: 409,
+          code: 'ALREADY_REGISTERED',
+          field: 'fieldKey',
+        });
+      }
+      if (dupLabel.rowCount > 0) {
+        throw new AppError('A custom field with this label already exists.', {
+          statusCode: 409,
+          code: 'ALREADY_REGISTERED',
+          field: 'label',
+        });
+      }
       const created = await withTransaction(async (tx) => {
         const ins = await tx.query(
           `INSERT INTO custom_fields (
@@ -224,6 +248,19 @@ router.put(
     try {
       const fieldId = Number(req.params.id);
       const payload = updateFieldSchema.parse(req.body);
+      if (payload.label) {
+        const dupLabel = await query(
+          `SELECT id FROM custom_fields WHERE client_id = $1 AND LOWER(label) = LOWER($2) AND id <> $3 AND is_active = TRUE LIMIT 1`,
+          [req.tenantId, payload.label.trim(), fieldId]
+        );
+        if (dupLabel.rowCount > 0) {
+          throw new AppError('A custom field with this label already exists.', {
+            statusCode: 409,
+            code: 'ALREADY_REGISTERED',
+            field: 'label',
+          });
+        }
+      }
       const updated = await withTransaction(async (tx) => {
         const up = await tx.query(
           `UPDATE custom_fields

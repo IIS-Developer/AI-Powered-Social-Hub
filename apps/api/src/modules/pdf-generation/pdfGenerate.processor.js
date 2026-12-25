@@ -187,14 +187,14 @@ export async function processBulkPdfGeneration({
     status: 'processing',
   });
 
-  const BATCH_SIZE = 20;
+  const BATCH_SIZE = 1;
   for (let i = 0; i < effectiveRows.length; i += BATCH_SIZE) {
     const slice = effectiveRows.slice(i, i + BATCH_SIZE);
     for (let j = 0; j < slice.length; j += 1) {
       const rowIndex = i + j + 1;
       const rowData = slice[j];
       try {
-        const { pdfBytes, renderedValues } = await renderPersonalizedPdf({
+        let { pdfBytes, renderedValues } = await renderPersonalizedPdf({
           templateBytes,
           mappings: effectiveMappings,
           rowData,
@@ -273,6 +273,7 @@ export async function processBulkPdfGeneration({
             ]
           );
         });
+        pdfBytes = null;
 
         completedCount += 1;
       } catch (rowErr) {

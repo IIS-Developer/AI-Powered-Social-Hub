@@ -5,6 +5,7 @@ import Link from 'next/link';
 import {
   BarChartOutlined,
   CheckCircleOutlined,
+  ClockCircleOutlined,
   DeleteOutlined,
   DisconnectOutlined,
   EditOutlined,
@@ -14,6 +15,7 @@ import {
   LeftOutlined,
   LinkOutlined,
   MessageOutlined,
+  PaperClipOutlined,
   PauseCircleOutlined,
   PlayCircleOutlined,
   PlusOutlined,
@@ -33,12 +35,14 @@ import {
   Card,
   Checkbox,
   Col,
+  DatePicker,
   Dropdown,
   Form,
   Input,
   InputNumber,
   Modal,
   Popconfirm,
+  Radio,
   Row,
   Segmented,
   Select,
@@ -53,7 +57,7 @@ import {
 import AppShell from '../../../components/AppShell';
 import ModuleDisabledState, { useIsModuleEnabled } from '../../../components/ModuleDisabledState';
 import { useAuth } from '../../../context/AuthContext';
-import { apiRequest, getCachedResponse, newIdempotencyKey } from '../../../services/apiClient';
+import { apiRequest, apiUpload, getCachedResponse, newIdempotencyKey } from '../../../services/apiClient';
 import { findPlaceholderIssues, uploadAndParseExcel } from '../../../lib/excel';
 import { useBeforeUnload } from '../../../hooks/useBeforeUnload';
 import { useRetryAfterCountdown } from '../../../hooks/useRetryAfterCountdown';
@@ -66,7 +70,7 @@ import { notifyApiError, notifySuccess, notifyWarning } from '../../../lib/notif
 import { resolveErrorInfo } from '../../../lib/errorMessages';
 import { PERMISSIONS } from '@social-hub/shared';
 
-import { AppTable, ExcelHeaderNotice, ExcelUploadButton, PageHeader, SectionErrorBoundary, StatusTag } from '../../../components/shared';
+import { AppTable, ExcelHeaderNotice, ExcelUploadButton, ExportDataButton, PageHeader, SectionErrorBoundary, StatusTag } from '../../../components/shared';
 const { Title, Text, Paragraph } = Typography;
 
 const QUICK_EXCEL_TEMPLATES = [
@@ -133,6 +137,15 @@ export default function MessageCampaignsPage() {
   const [excelCampaignName, setExcelCampaignName] = useState('');
   const [excelSenderId, setExcelSenderId] = useState(null);
   const [excelMessage, setExcelMessage] = useState('');
+  const [excelMessageMode, setExcelMessageMode] = useState('template');
+  const [excelMessageColumn, setExcelMessageColumn] = useState(null);
+  const [scheduleMode, setScheduleMode] = useState('now');
+  const [scheduledAtValue, setScheduledAtValue] = useState(null);
+  const [rescheduleTarget, setRescheduleTarget] = useState(null);
+  const [rescheduleAtValue, setRescheduleAtValue] = useState(null);
+  const [mediaAttachment, setMediaAttachment] = useState(null);
+  const [uploadingMedia, setUploadingMedia] = useState(false);
+  const mediaInputRef = useRef(null);
   const [sendingExcel, setSendingExcel] = useState(false);
   const [uploadingExcel, setUploadingExcel] = useState(false);
   const actionLockRef = useRef(false);
@@ -247,8 +260,9 @@ export default function MessageCampaignsPage() {
     const hasProcessing = campaigns.some((c) => c.status === 'processing');
     if (!hasProcessing) return;
     const timer = setInterval(() => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
       loadData();
-    }, 2500);
+    }, 5000);
     return () => clearInterval(timer);
   }, [campaigns, loadData]);
 
@@ -428,30 +442,62 @@ export default function MessageCampaignsPage() {
       });
       return;
     }
-    if (!excelMessage.trim()) {
-      notifyWarning('Check input', 'Please write the message to send.');
-      return;
+    if (excelMessageMode === 'column') {
+      if (!excelMessageColumn) {
+        notifyWarning('Check input', 'Please choose the Excel column containing the full messages.');
+        return;
+      }
+    } else {
+      if (!excelMessage.trim()) {
+        notifyWarning('Check input', 'Please write the message to send.');
+        return;
+      }
+      if (malformedTokens.length > 0) {
+        modal.warning({
+          title: 'Malformed placeholder in your message',
+          content: `Fix unclosed or invalid placeholders: ${malformedTokens.join(', ')}.`,
+          okText: 'Got it',
+        });
+        return;
+      }
+      if (missingExcelTags.length > 0 && !allowUnresolvedPlaceholders) {
+        modal.warning({
+          title: 'Message tags not found in your Excel file',
+          content: `Your message uses {${missingExcelTags.join('}, {')}} but the uploaded file has no matching column. Fix the tags or check "Send anyway with blanks".`,
+          okText: 'Got it',
+        });
+        return;
+      }
     }
-    if (malformedTokens.length > 0) {
-      modal.warning({
-        title: 'Malformed placeholder in your message',
-        content: `Fix unclosed or invalid placeholders: ${malformedTokens.join(', ')}.`,
-        okText: 'Got it',
-      });
-      return;
+
+    let scheduledIso = null;
+    if (scheduleMode === 'later') {
+      const minScheduleMs = new Date().getTime() + 30_000;
+      if (!scheduledAtValue || scheduledAtValue.valueOf() < minScheduleMs) {
+        notifyWarning('Invalid schedule time', 'Please pick a future date and time at least 1 minute ahead.');
+        return;
+      }
+      scheduledIso = scheduledAtValue.toISOString();
     }
-    if (missingExcelTags.length > 0 && !allowUnresolvedPlaceholders) {
-      modal.warning({
-        title: 'Message tags not found in your Excel file',
-        content: `Your message uses {${missingExcelTags.join('}, {')}} but the uploaded file has no matching column. Fix the tags or check "Send anyway with blanks".`,
-        okText: 'Got it',
-      });
-      return;
-    }
+
     const baseTargetRows =
       selectedExcelRowNums.length > 0
         ? excelSheet.rows.filter((r) => selectedExcelRowNums.includes(r._rowNumber))
         : excelSheet.rows;
+
+    if (excelMessageMode === 'column') {
+      const emptyRow = baseTargetRows.find((r) => !String(r[excelMessageColumn] ?? '').trim());
+      if (emptyRow) {
+        notifyWarning('Empty message cell', `Row ${emptyRow._rowNumber} is missing a message in column "${excelMessageColumn}".`);
+        return;
+      }
+      const tooLongRow = baseTargetRows.find((r) => String(r[excelMessageColumn] ?? '').length > 4096);
+      if (tooLongRow) {
+        notifyWarning('Message too long', `Row ${tooLongRow._rowNumber} exceeds WhatsApp's 4,096 character limit.`);
+        return;
+      }
+    }
+
     const targetRows = excelMobileCol
       ? baseTargetRows.map((r) => ({
           ...r,
@@ -467,9 +513,21 @@ export default function MessageCampaignsPage() {
         body: {
           name: excelCampaignName.trim() || 'Excel Broadcast',
           whatsappAccountId: Number(excelSenderId),
-          messageText: excelMessage,
+          ...(excelMessageMode === 'column'
+            ? { messageColumn: excelMessageColumn }
+            : { messageText: excelMessage }),
           rows: targetRows,
-          sendNow: true,
+          sendNow: scheduleMode === 'now',
+          ...(scheduledIso ? { scheduledAt: scheduledIso } : {}),
+          ...(mediaAttachment
+            ? {
+                mediaType: mediaAttachment.mediaType,
+                mediaUrl: mediaAttachment.mediaUrl,
+                mediaMime: mediaAttachment.mediaMime,
+                mediaFilename: mediaAttachment.mediaFilename,
+                mediaDurationSec: mediaAttachment.mediaDurationSec,
+              }
+            : { mediaType: 'none' }),
         },
       });
       const skippedOpted = Number(res.data?.skippedOptedOut || 0);
@@ -560,6 +618,24 @@ export default function MessageCampaignsPage() {
       <Space direction="vertical" size={20} style={{ width: '100%' }}>
         <PageHeader icon={<MessageOutlined />} title={<>Message Campaigns</>} subtitle={<>Create bulk WhatsApp campaigns, pick templates, choose recipients, and track delivery.</>}>
           <Space wrap>
+            <ExportDataButton
+              filename="campaigns"
+              title="Message Campaigns"
+              columns={[
+                { key: 'name', header: 'Campaign Name' },
+                { key: 'status', header: 'Status' },
+                { key: 'total_recipients', header: 'Total' },
+                { key: 'sent_count', header: 'Sent' },
+                { key: 'failed_count', header: 'Failed' },
+              ]}
+              rows={campaigns.map((c) => ({
+                name: c.name,
+                status: c.status,
+                total_recipients: c.total_recipients ?? 0,
+                sent_count: c.sent_count ?? 0,
+                failed_count: c.failed_count ?? 0,
+              }))}
+            />
             {user && canCampaignAdd && (
               <Button icon={<SendOutlined />} onClick={() => setCampaignModalOpen(true)}>
                 Send to Contacts
@@ -712,6 +788,19 @@ export default function MessageCampaignsPage() {
                                             icon: <PlayCircleOutlined />,
                                             label: 'Resume',
                                             onClick: () => handleCampaignAction(rec.id, 'resume'),
+                                          },
+                                        ]
+                                      : []),
+                                    ...(status === 'scheduled' && canCampaignSend
+                                      ? [
+                                          {
+                                            key: 'reschedule',
+                                            icon: <ClockCircleOutlined />,
+                                            label: 'Reschedule',
+                                            onClick: () => {
+                                              setRescheduleTarget(rec);
+                                              setRescheduleAtValue(null);
+                                            },
                                           },
                                         ]
                                       : []),
@@ -925,9 +1014,44 @@ export default function MessageCampaignsPage() {
                           </div>
 
                           <div>
-                            <Text strong style={{ display: 'block', marginBottom: 6 }}>
-                              5. Customize Message &amp; Insert Excel Tags
-                            </Text>
+                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8, gap: 8, flexWrap: 'wrap' }}>
+                              <Text strong>
+                                5. Customize Message
+                              </Text>
+                              <Radio.Group
+                                size="small"
+                                value={excelMessageMode}
+                                onChange={(e) => setExcelMessageMode(e.target.value)}
+                              >
+                                <Radio.Button value="template">Template + Tags</Radio.Button>
+                                <Radio.Button value="column">Message Column (Full Text)</Radio.Button>
+                              </Radio.Group>
+                            </div>
+                            {excelMessageMode === 'column' ? (
+                              <Space direction="vertical" size={8} style={{ width: '100%', marginBottom: 8 }}>
+                                <Select
+                                  style={{ width: '100%' }}
+                                  placeholder="Select Excel column containing full messages..."
+                                  value={excelMessageColumn}
+                                  onChange={setExcelMessageColumn}
+                                  options={(excelSheet?.columns || []).map((c) => ({ label: c, value: c }))}
+                                />
+                                {excelMessageColumn && excelSheet?.rows?.length > 0 && (
+                                  <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 8, padding: 10 }}>
+                                    <Text type="secondary" style={{ fontSize: 11.5, display: 'block', marginBottom: 4 }}>
+                                      First 3 rows preview ({excelMessageColumn}):
+                                    </Text>
+                                    {excelSheet.rows.slice(0, 3).map((r) => (
+                                      <div key={r._rowNumber} style={{ fontSize: 12, marginBottom: 4 }}>
+                                        <Text strong>Row {r._rowNumber}:</Text>{' '}
+                                        {String(r[excelMessageColumn] ?? '').trim() || <Tag color="red">Empty</Tag>}
+                                      </div>
+                                    ))}
+                                  </div>
+                                )}
+                              </Space>
+                            ) : (
+                              <>
                             {excelSheet?.columns?.length > 0 && (
                               <div
                                 style={{
@@ -1051,21 +1175,180 @@ export default function MessageCampaignsPage() {
                                 </div>
                               </div>
                             )}
+                              </>
+                            )}
+                          </div>
+
+                          {/* Media Attachment (Item 5) */}
+                          <div>
+                            <Text strong style={{ display: 'block', marginBottom: 6 }}>
+                              6. Attach Media (Optional — Image, Video &le;30s, Audio &le;30s)
+                            </Text>
+                            <input
+                              ref={mediaInputRef}
+                              type="file"
+                              accept="image/jpeg,image/png,image/webp,video/mp4,video/webm,video/quicktime,audio/mpeg,audio/mp4,audio/ogg,audio/wav,audio/x-m4a"
+                              style={{ display: 'none' }}
+                              onChange={async (e) => {
+                                const file = e.target.files?.[0];
+                                e.target.value = '';
+                                if (!file) return;
+                                const isImg = file.type.startsWith('image/');
+                                const isVid = file.type.startsWith('video/');
+                                const isAud = file.type.startsWith('audio/');
+                                if (!isImg && !isVid && !isAud) {
+                                  notifyWarning('Unsupported file', 'Choose a JPEG/PNG/WebP image, MP4/WebM/MOV video, or MP3/M4A/OGG/WAV audio.');
+                                  return;
+                                }
+                                if (isImg && file.size > 5 * 1024 * 1024) {
+                                  notifyWarning('Image too large', 'Max image size is 5 MB.');
+                                  return;
+                                }
+                                if ((isVid || isAud) && file.size > 16 * 1024 * 1024) {
+                                  notifyWarning('Media too large', 'Max video/audio size is 16 MB.');
+                                  return;
+                                }
+                                let durationSec = null;
+                                if (isVid || isAud) {
+                                  const objUrl = URL.createObjectURL(file);
+                                  try {
+                                    durationSec = await new Promise((resolve, reject) => {
+                                      const el = document.createElement(isVid ? 'video' : 'audio');
+                                      el.preload = 'metadata';
+                                      el.onloadedmetadata = () => resolve(el.duration);
+                                      el.onerror = () => reject(new Error('Could not read media duration'));
+                                      el.src = objUrl;
+                                    });
+                                  } catch {
+                                    URL.revokeObjectURL(objUrl);
+                                    notifyWarning('Invalid media', 'Could not read video/audio metadata.');
+                                    return;
+                                  }
+                                  URL.revokeObjectURL(objUrl);
+                                  if (Number(durationSec) > 30) {
+                                    notifyWarning('Too long', `Duration is ${Math.ceil(durationSec)}s. Audio and video must be 30 seconds or shorter.`);
+                                    return;
+                                  }
+                                }
+                                setUploadingMedia(true);
+                                try {
+                                  let uploadedData = null;
+                                  if (file.size > 4 * 1024 * 1024) {
+                                    // Bypass Vercel 4.5 MB serverless body limit via signed direct Cloudinary upload
+                                    const sigRes = await apiRequest('/campaigns/media/signature', {
+                                      method: 'POST',
+                                      auth: true,
+                                      body: { mime: file.type, size: file.size },
+                                    });
+                                    const sig = sigRes?.data || {};
+                                    const cloudFd = new FormData();
+                                    cloudFd.append('file', file);
+                                    cloudFd.append('api_key', sig.apiKey);
+                                    cloudFd.append('timestamp', String(sig.timestamp));
+                                    cloudFd.append('signature', sig.signature);
+                                    cloudFd.append('folder', sig.folder);
+                                    cloudFd.append('public_id', sig.publicId);
+                                    const cloudResp = await fetch(
+                                      `https://api.cloudinary.com/v1_1/${encodeURIComponent(sig.cloudName)}/${encodeURIComponent(sig.resourceType)}/upload`,
+                                      { method: 'POST', body: cloudFd }
+                                    );
+                                    const cloudJson = await cloudResp.json();
+                                    if (!cloudResp.ok || !cloudJson?.secure_url) {
+                                      throw new Error(cloudJson?.error?.message || 'Direct media upload failed.');
+                                    }
+                                    uploadedData = {
+                                      mediaType: sig.mediaType,
+                                      mediaUrl: cloudJson.secure_url,
+                                      mediaMime: file.type,
+                                      mediaFilename: file.name,
+                                      mediaDurationSec: cloudJson.duration ?? (durationSec !== null ? Number(durationSec.toFixed(1)) : null),
+                                    };
+                                  } else {
+                                    const fd = new FormData();
+                                    fd.append('media', file);
+                                    const upRes = await apiUpload('/campaigns/media', fd);
+                                    uploadedData = {
+                                      ...(upRes.data || {}),
+                                      mediaDurationSec: upRes.data?.mediaDurationSec ?? (durationSec !== null ? Number(durationSec.toFixed(1)) : null),
+                                    };
+                                  }
+                                  setMediaAttachment(uploadedData);
+                                  notifySuccess('Media attached', file.name);
+                                } catch (err) {
+                                  notifyApiError(err);
+                                } finally {
+                                  setUploadingMedia(false);
+                                }
+                              }}
+                            />
+                            <Space wrap size={8}>
+                              <Button
+                                icon={<PaperClipOutlined />}
+                                loading={uploadingMedia}
+                                onClick={() => mediaInputRef.current?.click()}
+                              >
+                                {mediaAttachment ? 'Replace Media' : 'Attach Image / Video / Audio'}
+                              </Button>
+                              {mediaAttachment && (
+                                <>
+                                  <Tag color="purple">
+                                    {mediaAttachment.mediaType.toUpperCase()}: {mediaAttachment.mediaFilename}
+                                    {mediaAttachment.mediaDurationSec ? ` (${Math.round(mediaAttachment.mediaDurationSec)}s / 30s max)` : ''}
+                                  </Tag>
+                                  <Button size="small" danger onClick={() => setMediaAttachment(null)}>
+                                    Remove
+                                  </Button>
+                                </>
+                              )}
+                            </Space>
+                          </div>
+
+                          {/* Schedule Toggle (Item 4) */}
+                          <div>
+                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6, flexWrap: 'wrap', gap: 8 }}>
+                              <Text strong>7. Delivery Timing</Text>
+                              <Radio.Group size="small" value={scheduleMode} onChange={(e) => setScheduleMode(e.target.value)}>
+                                <Radio.Button value="now">Send Now</Radio.Button>
+                                <Radio.Button value="later">Schedule for Later</Radio.Button>
+                              </Radio.Group>
+                            </div>
+                            {scheduleMode === 'later' && (
+                              <Space direction="vertical" size={4} style={{ width: '100%' }}>
+                                <DatePicker
+                                  showTime
+                                  style={{ width: '100%' }}
+                                  value={scheduledAtValue}
+                                  onChange={setScheduledAtValue}
+                                  disabledDate={(cur) => cur && cur.valueOf() < Date.now() - 86_400_000}
+                                  placeholder="Pick future date & time..."
+                                />
+                                <Text type="secondary" style={{ fontSize: 11.5 }}>
+                                  Timezone: {typeof Intl !== 'undefined' ? Intl.DateTimeFormat().resolvedOptions().timeZone : 'Local'}
+                                </Text>
+                              </Space>
+                            )}
                           </div>
 
                           <Button
                             type="primary"
                             size="large"
-                            icon={<SendOutlined />}
+                            icon={scheduleMode === 'later' ? <ClockCircleOutlined /> : <SendOutlined />}
                             loading={sendingExcel}
-                            disabled={!canCampaignSend || !excelSheet?.rows?.length || !excelSenderId || !excelMessage.trim() || hasBlockingPlaceholderError}
+                            disabled={
+                              !canCampaignSend ||
+                              !excelSheet?.rows?.length ||
+                              !excelSenderId ||
+                              (excelMessageMode === 'column' ? !excelMessageColumn : !excelMessage.trim() || hasBlockingPlaceholderError)
+                            }
                             onClick={handleSendExcelCampaign}
                             block
                             style={{ height: 48, fontSize: 15, fontWeight: 600 }}
                           >
-                            {selectedExcelRowNums.length > 0
-                              ? `Send to Selected (${selectedExcelRowNums.length})`
-                              : `Send to All ${excelSheet?.rowCount || 0} Numbers`}
+                            {scheduleMode === 'later'
+                              ? `Schedule for ${selectedExcelRowNums.length > 0 ? selectedExcelRowNums.length : excelSheet?.rowCount || 0} Numbers`
+                              : selectedExcelRowNums.length > 0
+                                ? `Send to Selected (${selectedExcelRowNums.length})`
+                                : `Send to All ${excelSheet?.rowCount || 0} Numbers`}
                           </Button>
                         </Space>
                       </Col>
@@ -1164,9 +1447,35 @@ export default function MessageCampaignsPage() {
                                   wordBreak: 'break-word',
                                 }}
                               >
-                                {excelMessage.trim()
-                                  ? renderExcelPreviewNodes(previewRow)
-                                  : <span style={{ color: '#667781', fontStyle: 'italic' }}>Select a template or type a message to preview how it looks in WhatsApp DM...</span>}
+                                {mediaAttachment && (
+                                  <div style={{ marginBottom: 8 }}>
+                                    {mediaAttachment.mediaType === 'image' && (
+                                      // eslint-disable-next-line @next/next/no-img-element
+                                      <img
+                                        src={mediaAttachment.mediaUrl}
+                                        alt={mediaAttachment.mediaFilename || 'Attachment'}
+                                        style={{ maxWidth: '100%', maxHeight: 180, borderRadius: 8, display: 'block' }}
+                                      />
+                                    )}
+                                    {mediaAttachment.mediaType === 'video' && (
+                                      <video
+                                        src={mediaAttachment.mediaUrl}
+                                        controls
+                                        style={{ maxWidth: '100%', maxHeight: 180, borderRadius: 8, display: 'block' }}
+                                      />
+                                    )}
+                                    {mediaAttachment.mediaType === 'audio' && (
+                                      <audio src={mediaAttachment.mediaUrl} controls style={{ width: '100%' }} />
+                                    )}
+                                  </div>
+                                )}
+                                {excelMessageMode === 'column'
+                                  ? (excelMessageColumn && previewRow?.[excelMessageColumn]
+                                      ? String(previewRow[excelMessageColumn])
+                                      : <span style={{ color: '#667781', fontStyle: 'italic' }}>Choose a message column to preview...</span>)
+                                  : excelMessage.trim()
+                                    ? renderExcelPreviewNodes(previewRow)
+                                    : <span style={{ color: '#667781', fontStyle: 'italic' }}>Select a template or type a message to preview how it looks in WhatsApp DM...</span>}
                                 <div
                                   style={{
                                     display: 'flex',
@@ -1460,6 +1769,44 @@ export default function MessageCampaignsPage() {
           </Space>
           );
         })()}
+      </Modal>
+
+      <Modal
+        open={Boolean(rescheduleTarget)}
+        title={rescheduleTarget ? `Reschedule: ${rescheduleTarget.name}` : 'Reschedule Campaign'}
+        onCancel={() => setRescheduleTarget(null)}
+        okText="Save Schedule"
+        onOk={async () => {
+          if (!rescheduleAtValue || rescheduleAtValue.valueOf() < Date.now() + 30_000) {
+            notifyWarning('Invalid schedule time', 'Please pick a future date and time.');
+            return;
+          }
+          try {
+            await apiRequest(`/campaigns/${rescheduleTarget.id}/schedule`, {
+              method: 'PATCH',
+              auth: true,
+              body: { scheduledAt: rescheduleAtValue.toISOString() },
+            });
+            notifySuccess('Rescheduled', 'Campaign schedule updated.');
+            setRescheduleTarget(null);
+            await loadData();
+          } catch (err) {
+            notifyApiError(err);
+          }
+        }}
+      >
+        <Space direction="vertical" size={8} style={{ width: '100%' }}>
+          <Text type="secondary">
+            Pick a new future date &amp; time ({typeof Intl !== 'undefined' ? Intl.DateTimeFormat().resolvedOptions().timeZone : 'Local'}).
+          </Text>
+          <DatePicker
+            showTime
+            style={{ width: '100%' }}
+            value={rescheduleAtValue}
+            onChange={setRescheduleAtValue}
+            disabledDate={(cur) => cur && cur.valueOf() < Date.now() - 86_400_000}
+          />
+        </Space>
       </Modal>
     </AppShell>
   );
