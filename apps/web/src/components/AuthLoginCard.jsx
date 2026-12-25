@@ -66,6 +66,8 @@ export default function AuthLoginCard({
           style={{
             marginBottom: 14,
             display: 'flex',
+            flexWrap: 'wrap',
+            gap: 8,
             justifyContent: sideLink ? 'space-between' : 'flex-start',
             alignItems: 'center',
           }}
