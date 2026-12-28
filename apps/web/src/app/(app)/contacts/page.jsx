@@ -1120,7 +1120,7 @@ export default function ContactsPage() {
             <AppForm.Item
               label="Mobile Number"
               name="mobileNumber"
-              extra="Default +91. Select another country code if needed."
+              extra="Country code +91 is fixed. Enter a 10-digit mobile number."
               rules={[
                 { required: true, message: 'Mobile number is required' },
                 { validator: (_, val) => validatePhoneValue(val, { required: true }) },
