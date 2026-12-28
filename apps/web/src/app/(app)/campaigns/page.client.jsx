@@ -57,7 +57,7 @@ import {
 import AppShell from '../../../components/AppShell';
 import ModuleDisabledState, { useIsModuleEnabled } from '../../../components/ModuleDisabledState';
 import { useAuth } from '../../../context/AuthContext';
-import { apiRequest, apiUpload, getCachedResponse, newIdempotencyKey } from '../../../services/apiClient';
+import { apiRequest, apiUpload, clearGetCache, getCachedResponse, newIdempotencyKey } from '../../../services/apiClient';
 import { findPlaceholderIssues, uploadAndParseExcel } from '../../../lib/excel';
 import { useBeforeUnload } from '../../../hooks/useBeforeUnload';
 import { useRetryAfterCountdown } from '../../../hooks/useRetryAfterCountdown';
@@ -209,9 +209,9 @@ export default function MessageCampaignsPage() {
     }
     try {
       const [aRes, tRes, cRes, gRes, ctRes] = await Promise.all([
-        apiRequest('/whatsapp/accounts', { auth: true, ...waClientOpt }).catch(() => ({ data: [] })),
+        apiRequest('/whatsapp/accounts', { auth: true, fresh: true, ...waClientOpt }).catch(() => ({ data: [] })),
         apiRequest('/message-templates', { auth: true }).catch(() => ({ data: [] })),
-        apiRequest('/campaigns', { auth: true }).catch(() => ({ data: [] })),
+        apiRequest('/campaigns', { auth: true, fresh: true }).catch(() => ({ data: [] })),
         apiRequest('/contact-groups', { auth: true }).catch(() => ({ data: [] })),
         apiRequest('/contacts', { auth: true }).catch(() => ({ data: [] })),
       ]);
@@ -248,9 +248,18 @@ export default function MessageCampaignsPage() {
   // Refresh campaign data when WhatsApp link status or campaign progress changes.
   useEffect(() => {
     if (!user) return;
-    const unsubWa = socketClient.subscribe('whatsapp:status', () => loadData());
-    const unsubCamp = socketClient.subscribe('campaign:progress', () => loadData());
-    const unsubDone = socketClient.subscribe('campaign:completed', () => loadData());
+    const unsubWa = socketClient.subscribe('whatsapp:status', () => {
+      clearGetCache('/whatsapp/accounts');
+      loadData();
+    });
+    const unsubCamp = socketClient.subscribe('campaign:progress', () => {
+      clearGetCache('/campaigns');
+      loadData();
+    });
+    const unsubDone = socketClient.subscribe('campaign:completed', () => {
+      clearGetCache('/campaigns');
+      loadData();
+    });
     return () => {
       unsubWa();
       unsubCamp();
@@ -401,7 +410,7 @@ export default function MessageCampaignsPage() {
       if (!campId) return;
       const checkOnce = async (attempt) => {
         try {
-          const rep = await apiRequest(`/campaigns/${campId}/report`, { auth: true });
+          const rep = await apiRequest(`/campaigns/${campId}/report`, { auth: true, fresh: true });
           const c = rep?.data?.campaign;
           if (!c) return;
           const st = String(c.status || '').toLowerCase();
@@ -409,6 +418,7 @@ export default function MessageCampaignsPage() {
             setTimeout(() => checkOnce(attempt + 1), 2500);
             return;
           }
+          clearGetCache('/campaigns');
           await loadData();
           if (st === 'paused') {
             notifyWarning('Campaign paused', c.failure_reason || 'WhatsApp sender disconnected or daily cap reached.');

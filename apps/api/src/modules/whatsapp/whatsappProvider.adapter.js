@@ -798,6 +798,7 @@ export const whatsappProvider = {
           }
 
           runtime.status = 'connected';
+          retryCount = 0;
           runtime.phoneNumber = linkedPhone || runtime.phoneNumber;
           runtime.pushName = sock.user?.name || state.creds?.me?.name || label;
           runtime.qrPayload = null;
