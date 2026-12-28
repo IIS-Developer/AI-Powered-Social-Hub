@@ -238,32 +238,7 @@ export async function processPdfDelivery({
       const nowSkip = Date.now();
       if (nowSkip - lastEmitAt >= emitIntervalMs || i === targetDocs.length - 1) {
         lastEmitAt = nowSkip;
-        if (pdfCampaignId) {
-    const finalCampStatus = stoppedReason
-      ? 'paused'
-      : sent === 0 && failed > 0
-        ? 'failed'
-        : 'completed';
-    await query(
-      `UPDATE campaigns
-       SET status = $2,
-           sent_count = $3,
-           failed_count = $4,
-           failure_reason = $5,
-           completed_at = CASE WHEN $6::boolean THEN NOW() ELSE completed_at END,
-           updated_at = NOW()
-       WHERE id = $1`,
-      [pdfCampaignId, finalCampStatus, sent, failed, stoppedReason || null, finalCampStatus === 'completed']
-    ).catch(() => {});
-    await emitToClient(tenantId, 'campaign:completed', {
-      campaignId: pdfCampaignId,
-      status: finalCampStatus,
-      sentCount: sent,
-      failedCount: failed,
-    }).catch(() => {});
-  }
-
-  await emitToClient(tenantId, 'pdf:delivery:progress', {
+        await emitToClient(tenantId, 'pdf:delivery:progress', {
           jobId,
           sent,
           failed,
@@ -369,11 +344,11 @@ export async function processPdfDelivery({
 
         if (pdfCampaignId) {
           await tx.query(
-            `INSERT INTO campaign_recipients (client_id, campaign_id, contact_id, mobile_number, rendered_message, status, sent_at)
-             VALUES ($1, $2, $3, $4, $5, $6, $7)
+            `INSERT INTO campaign_recipients (client_id, campaign_id, contact_id, mobile_number, rendered_message, status)
+             VALUES ($1, $2, $3, $4, $5, $6)
              ON CONFLICT (client_id, campaign_id, contact_id)
-             DO UPDATE SET status = EXCLUDED.status, sent_at = EXCLUDED.sent_at, updated_at = NOW()`,
-            [tenantId, pdfCampaignId, resolvedContactId, mobile, `PDF Document: ${doc.filename}`, deliveryStatus, sentTimestamp]
+             DO UPDATE SET status = EXCLUDED.status, updated_at = NOW()`,
+            [tenantId, pdfCampaignId, resolvedContactId, mobile, `PDF Document: ${doc.filename}`, deliveryStatus]
           );
         }
 
