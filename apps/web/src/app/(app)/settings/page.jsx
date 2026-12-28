@@ -31,6 +31,7 @@ import {
 import AppShell from '../../../components/AppShell';
 import LandingPageEditor from '../../../components/LandingPageEditor';
 import { useAuth } from '../../../context/AuthContext';
+import { useSessionTab } from '../../../hooks/useSessionTab';
 import { apiRequest, getCachedResponse } from '../../../services/apiClient';
 import { hasPermission } from '../../../lib/permissions';
 import { applyFieldErrors, notifyApiError, notifySuccess, notifyWarning } from '../../../lib/notify';
@@ -90,28 +91,7 @@ export default function SettingsPage() {
   const [saving, setSaving] = useState(false);
 
   const [browseFilter, setBrowseFilter] = useState('all');
-  const [activeTab, setActiveTabState] = useState('templates');
-
-  useEffect(() => {
-    if (!user?.id || typeof window === 'undefined') return;
-    try {
-      const saved = window.sessionStorage.getItem(`settings_tab_${user.id}`);
-      if (saved) queueMicrotask(() => setActiveTabState(saved));
-    } catch {
-      // ignore
-    }
-  }, [user?.id]);
-
-  const setActiveTab = (tab) => {
-    setActiveTabState(tab);
-    if (user?.id && typeof window !== 'undefined') {
-      try {
-        window.sessionStorage.setItem(`settings_tab_${user.id}`, tab);
-      } catch {
-        // ignore
-      }
-    }
-  };
+  const [activeTab, setActiveTab] = useSessionTab('settings_tab', 'templates', user?.id);
   const [translationsMap, setTranslationsMap] = useState({});
   const [activeLang, setActiveLang] = useState('en');
   const [translating, setTranslating] = useState(false);

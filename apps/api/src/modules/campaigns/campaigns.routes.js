@@ -10,6 +10,7 @@ import { requireModule, requirePermission } from '../../middlewares/permission.m
 import { requireTenant } from '../../middlewares/tenant.middleware.js';
 import { recordAuditLog } from '../../services/audit.service.js';
 import { AppError } from '../../utils/appError.js';
+import { parseFutureScheduledAt as parseScheduledAt } from '../../utils/schedule.js';
 import { digitsOnly, phoneLookupKeys } from '../../utils/phone.js';
 import {
   WHATSAPP_SENDER_SCOPE_SQL,
@@ -35,19 +36,6 @@ const MEDIA_MIMES = {
   video: { mimes: new Set(['video/mp4', 'video/webm', 'video/quicktime']), maxBytes: 16 * 1024 * 1024, resourceType: 'video' },
   audio: { mimes: new Set(['audio/mpeg', 'audio/mp4', 'audio/ogg', 'audio/wav', 'audio/x-m4a']), maxBytes: 16 * 1024 * 1024, resourceType: 'video' },
 };
-
-function parseScheduledAt(raw) {
-  if (raw === undefined || raw === null || raw === '') return null;
-  const d = new Date(raw);
-  if (Number.isNaN(d.getTime()) || d.getTime() < Date.now() + 5_000) {
-    throw new AppError('Scheduled time must be in the future.', {
-      statusCode: 400,
-      code: 'VALIDATION_ERROR',
-      field: 'scheduledAt',
-    });
-  }
-  return d;
-}
 
 function validateMediaFields(payload) {
   const mediaType = payload.mediaType || 'none';

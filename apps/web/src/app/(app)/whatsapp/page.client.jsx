@@ -32,6 +32,7 @@ import {
 import AppShell from '../../../components/AppShell';
 import ModuleDisabledState, { useIsModuleEnabled } from '../../../components/ModuleDisabledState';
 import { useAuth } from '../../../context/AuthContext';
+import { useSessionTab } from '../../../hooks/useSessionTab';
 import { apiRequest, clearGetCache, getCachedResponse } from '../../../services/apiClient';
 import { socketClient } from '../../../services/socketClient';
 import { hasPermission } from '../../../lib/permissions';
@@ -86,28 +87,7 @@ export default function WhatsAppPage() {
   const [accountStatusFilter, setAccountStatusFilter] = useState('all');
   const [staffUsers, setStaffUsers] = useState([]);
   const [loading, setLoading] = useState(false);
-  const [activeTab, setActiveTabState] = useState('accounts');
-
-  useEffect(() => {
-    if (!user?.id || typeof window === 'undefined') return;
-    try {
-      const saved = window.sessionStorage.getItem(`whatsapp_tab_${user.id}`);
-      if (saved) queueMicrotask(() => setActiveTabState(saved));
-    } catch {
-      // ignore
-    }
-  }, [user?.id]);
-
-  const setActiveTab = (tab) => {
-    setActiveTabState(tab);
-    if (user?.id && typeof window !== 'undefined') {
-      try {
-        window.sessionStorage.setItem(`whatsapp_tab_${user.id}`, tab);
-      } catch {
-        // ignore
-      }
-    }
-  };
+  const [activeTab, setActiveTab] = useSessionTab('whatsapp_tab', 'accounts', user?.id);
 
   const [connectingLoading, setConnectingLoading] = useState(false);
   const [qrInfo, setQrInfo] = useState(null);

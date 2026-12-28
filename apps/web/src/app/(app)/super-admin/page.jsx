@@ -40,6 +40,7 @@ import {
 import { PERMISSIONS, PLATFORM_MODULES } from '@social-hub/shared';
 import AppShell from '../../../components/AppShell';
 import { useAuth } from '../../../context/AuthContext';
+import { useSessionTab } from '../../../hooks/useSessionTab';
 import { apiRequest, getCachedResponse } from '../../../services/apiClient';
 import { CLIENT_ROLE_OPTIONS, MODULE_LABELS } from '../../../lib/permissions';
 import { applyFieldErrors, notifyApiError, notifySuccess, notifyWarning } from '../../../lib/notify';
@@ -109,28 +110,7 @@ export default function SuperAdminPage() {
   const [releaseSearch, setReleaseSearch] = useState('');
   const [releaseStatusFilter, setReleaseStatusFilter] = useState('all');
   const [releaseModuleFilter, setReleaseModuleFilter] = useState('all');
-  const [activeTab, setActiveTabState] = useState('clients');
-
-  useEffect(() => {
-    if (!user?.id || typeof window === 'undefined') return;
-    try {
-      const saved = window.sessionStorage.getItem(`superadmin_tab_${user.id}`);
-      if (saved) queueMicrotask(() => setActiveTabState(saved));
-    } catch {
-      // ignore
-    }
-  }, [user?.id]);
-
-  const setActiveTab = (tab) => {
-    setActiveTabState(tab);
-    if (user?.id && typeof window !== 'undefined') {
-      try {
-        window.sessionStorage.setItem(`superadmin_tab_${user.id}`, tab);
-      } catch {
-        // ignore
-      }
-    }
-  };
+  const [activeTab, setActiveTab] = useSessionTab('superadmin_tab', 'clients', user?.id);
   const [loading, setLoading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [modalError, setModalError] = useState(null);

@@ -12,6 +12,7 @@ import { sendSuccess } from '../../utils/apiResponse.js';
 import { enqueueJob, QUEUE_NAMES, removeDelayedJob } from '../../queues/queueFactory.js';
 import { idempotency } from '../../middlewares/idempotency.middleware.js';
 import { assertSendVerified } from '../../middlewares/sendVerify.middleware.js';
+import { parseFutureScheduledAt as parseScheduledAt } from '../../utils/schedule.js';
 import { processPdfDelivery, processPdfDeliveryRetry, validatePdfDeliveryBeforeEnqueue } from './pdfDeliver.processor.js';
 
 const router = Router();
@@ -33,19 +34,6 @@ const sendPdfDeliverySchema = z.object({
   maxCount: z.number().int().positive().max(5000).optional(),
   scheduledAt: z.string().trim().nullable().optional(),
 });
-
-function parseScheduledAt(raw) {
-  if (raw === undefined || raw === null || raw === '') return null;
-  const d = new Date(raw);
-  if (Number.isNaN(d.getTime()) || d.getTime() < Date.now() + 5_000) {
-    throw new AppError('Scheduled time must be in the future.', {
-      statusCode: 400,
-      code: 'VALIDATION_ERROR',
-      field: 'scheduledAt',
-    });
-  }
-  return d;
-}
 
 /**
  * @openapi
