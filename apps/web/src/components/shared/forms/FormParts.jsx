@@ -1,0 +1,216 @@
+'use client';
+
+import React, { forwardRef, useState } from 'react';
+import {
+  Button,
+  DatePicker,
+  Drawer,
+  Dropdown,
+  Input,
+  Modal,
+  Popconfirm,
+  Select,
+  Tooltip,
+  Typography,
+  Upload,
+} from 'antd';
+import { CheckOutlined, CopyOutlined, InboxOutlined, SearchOutlined } from '@ant-design/icons';
+
+const { Text } = Typography;
+const { RangePicker } = DatePicker;
+
+/** Standard button wrapper forwarding refs and all Ant Design Button props. */
+export const AppButton = forwardRef(function AppButton(props, ref) {
+  return <Button ref={ref} {...props} />;
+});
+
+/** Primary action button with sensible default type="primary". */
+export const ActionButton = forwardRef(function ActionButton({ type = 'primary', ...props }, ref) {
+  return <Button ref={ref} type={type} {...props} />;
+});
+
+/** Icon-only button requiring an accessible aria-label and optional tooltip. */
+export const IconButton = forwardRef(function IconButton(
+  { title, 'aria-label': ariaLabel, type = 'text', size = 'small', ...props },
+  ref,
+) {
+  const label = ariaLabel || (typeof title === 'string' ? title : 'Action');
+  const btn = <Button ref={ref} type={type} size={size} aria-label={label} {...props} />;
+  return title ? <Tooltip title={title}>{btn}</Tooltip> : btn;
+});
+
+/** Standard text input wrapper forwarding refs and all Ant Design Input props. */
+export const AppInput = forwardRef(function AppInput(props, ref) {
+  return <Input ref={ref} {...props} />;
+});
+AppInput.TextArea = Input.TextArea;
+AppInput.Password = Input.Password;
+
+/** Standard select wrapper forwarding refs and all Ant Design Select props. */
+export const AppSelect = forwardRef(function AppSelect(props, ref) {
+  return <Select ref={ref} {...props} />;
+});
+
+/** Standard dropdown wrapper forwarding all Ant Design Dropdown props. */
+export function AppDropdown(props) {
+  return <Dropdown {...props} />;
+}
+
+/** Compact search input with clear button and search icon. */
+export const SearchInput = forwardRef(function SearchInput(
+  { placeholder = 'Search...', allowClear = true, style, ...props },
+  ref,
+) {
+  return (
+    <Input
+      ref={ref}
+      allowClear={allowClear}
+      prefix={<SearchOutlined style={{ color: 'var(--neu-muted)' }} />}
+      placeholder={placeholder}
+      style={{ width: 220, maxWidth: '100%', ...style }}
+      {...props}
+    />
+  );
+});
+
+/** Single-row compact filter bar for search inputs, status selects, and reset actions. */
+export function FilterBar({ children, className = '', style }) {
+  return (
+    <div
+      className={`sh-filter-bar${className ? ` ${className}` : ''}`}
+      style={{
+        display: 'flex',
+        alignItems: 'center',
+        flexWrap: 'wrap',
+        gap: 8,
+        ...style,
+      }}
+    >
+      {children}
+    </div>
+  );
+}
+
+/** Date range picker wrapper forwarding all Ant Design RangePicker props. */
+export const DateRangeField = forwardRef(function DateRangeField(props, ref) {
+  return <RangePicker ref={ref} {...props} />;
+});
+
+/** Drag-and-drop upload zone using Ant Design Upload.Dragger. */
+export function UploadDropzone({ title = 'Click or drag file to upload', hint, children, ...props }) {
+  return (
+    <Upload.Dragger {...props}>
+      {children || (
+        <div style={{ padding: '6px 0' }}>
+          <p className="ant-upload-drag-icon" style={{ marginBottom: 6 }}>
+            <InboxOutlined style={{ color: 'var(--neu-accent)' }} />
+          </p>
+          <p className="ant-upload-text" style={{ fontSize: 13.5, marginBottom: 2 }}>{title}</p>
+          {hint && <p className="ant-upload-hint" style={{ fontSize: 12 }}>{hint}</p>}
+        </div>
+      )}
+    </Upload.Dragger>
+  );
+}
+
+/** Flat Ant Design v5 modal (no dark shadow/mask, compact padding). */
+export function FormModal({ children, styles, ...props }) {
+  return (
+    <Modal
+      styles={{
+        body: { paddingTop: 8 },
+        ...styles,
+      }}
+      {...props}
+    >
+      {children}
+    </Modal>
+  );
+}
+
+/** Flat Ant Design v5 drawer with compact padding. */
+export function FormDrawer({ children, width = 460, styles, ...props }) {
+  return (
+    <Drawer
+      width={width}
+      styles={{
+        body: { padding: 16 },
+        ...styles,
+      }}
+      {...props}
+    >
+      {children}
+    </Drawer>
+  );
+}
+
+/** Logical grouping inside multi-column forms without nested cards. */
+export function FormSection({ title, description, children, style }) {
+  return (
+    <div style={{ marginBottom: 14, ...style }}>
+      {title && (
+        <div style={{ marginBottom: 8, paddingBottom: 4, borderBottom: '1px solid rgba(0, 0, 0, 0.06)' }}>
+          <Text strong style={{ fontSize: 13.5, color: 'var(--neu-heading)', display: 'block' }}>{title}</Text>
+          {description && (
+            <Text style={{ fontSize: 12, color: 'var(--neu-muted)' }}>{description}</Text>
+          )}
+        </div>
+      )}
+      {children}
+    </div>
+  );
+}
+
+/** Responsive 2- or 3-column field row for dense forms. */
+export function FieldRow({ columns = 2, gap = 12, children, style }) {
+  return (
+    <div
+      className="sh-field-row"
+      style={{
+        display: 'grid',
+        gridTemplateColumns: `repeat(auto-fit, minmax(${columns >= 3 ? 180 : 220}px, 1fr))`,
+        gap,
+        ...style,
+      }}
+    >
+      {children}
+    </div>
+  );
+}
+
+/** Accessible Popconfirm action wrapper. */
+export function ConfirmAction({ title = 'Confirm action?', okText = 'Confirm', cancelText = 'Cancel', children, ...props }) {
+  return (
+    <Popconfirm title={title} okText={okText} cancelText={cancelText} {...props}>
+      {children}
+    </Popconfirm>
+  );
+}
+
+/** Copyable inline code/token display with one-click copy feedback. */
+export function CopyableCode({ value, label, style }) {
+  const [copied, setCopied] = useState(false);
+
+  const handleCopy = () => {
+    if (!value || typeof navigator === 'undefined') return;
+    navigator.clipboard?.writeText(String(value)).then(() => {
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1800);
+    }).catch(() => {});
+  };
+
+  return (
+    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, maxWidth: '100%', ...style }}>
+      <Text code ellipsis style={{ maxWidth: '100%' }}>{label || value}</Text>
+      <Tooltip title={copied ? 'Copied!' : 'Copy'}>
+        <Button
+          type="text"
+          size="small"
+          aria-label="Copy value"
+          icon={copied ? <CheckOutlined style={{ color: 'var(--neu-success)' }} /> : <CopyOutlined />}
+          onClick={handleCopy}
+        />
+      </Tooltip>
+    </span>
+  );
+}

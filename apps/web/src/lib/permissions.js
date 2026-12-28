@@ -1,4 +1,5 @@
 import { PERMISSIONS } from '@social-hub/shared';
+import { NAVIGATION_REGISTRY } from './navigation';
 
 export const MODULE_LABELS = {
   dashboard: 'Dashboard',
@@ -62,20 +63,16 @@ export function hasModule(user, moduleKey) {
  * Route -> access requirement. `perms` = any-of permission codes,
  * `module` = tenant module that must be enabled.
  */
-export const ROUTE_ACCESS = {
-  '/dashboard': { perms: ['dashboard:view'] },
-  '/contacts': { module: 'contacts', perms: ['contacts:view'] },
-  '/users': { module: 'users', perms: ['users:view'] },
-  '/dynamic-fields': { module: 'dynamic_fields', perms: ['dynamic_fields:view'] },
-  '/whatsapp': { module: 'whatsapp', perms: ['whatsapp:view'] },
-  '/campaigns': { module: 'campaigns', perms: ['campaigns:view'] },
-  '/settings': { perms: ['campaigns:view', 'campaigns:add', 'campaigns:edit'] },
-  '/template-studio': {
-    perms: ['pdf_templates:view', 'pdf_generation:view'],
-    moduleAny: ['pdf_templates', 'pdf_generation'],
-  },
-  '/reports': { module: 'reports', perms: ['reports:view'] },
-};
+export const ROUTE_ACCESS = NAVIGATION_REGISTRY.reduce((acc, item) => {
+  if (item.perms || item.module || item.moduleAny) {
+    acc[item.path] = {
+      ...(item.module ? { module: item.module } : {}),
+      ...(item.moduleAny ? { moduleAny: item.moduleAny } : {}),
+      ...(item.perms ? { perms: item.perms } : {}),
+    };
+  }
+  return acc;
+}, {});
 
 export function canAccessRoute(user, pathname) {
   if (pathname === '/users' && user?.role === 'client_staff') return false;
@@ -89,18 +86,8 @@ export function canAccessRoute(user, pathname) {
   return moduleOk && hasAnyPermission(user, req.perms || []);
 }
 
-/** Sidebar nav definition — single source for menu + access checks. */
-export const NAV_ITEMS = [
-  { key: '/dashboard', label: 'Overview', group: 'main' },
-  { key: '/contacts', label: 'Contacts & Groups', group: 'audience', module: 'contacts', perms: ['contacts:view'] },
-  { key: '/users', label: 'Team & Permissions', group: 'audience', module: 'users', perms: ['users:view'] },
-  { key: '/dynamic-fields', label: 'Custom Fields', group: 'audience', module: 'dynamic_fields', perms: ['dynamic_fields:view'] },
-  { key: '/whatsapp', label: 'WhatsApp', group: 'campaigns', module: 'whatsapp', perms: ['whatsapp:view'] },
-  { key: '/campaigns', label: 'Message Campaigns', group: 'campaigns', module: 'campaigns', perms: ['campaigns:view'] },
-  { key: '/template-studio', label: 'Template Studio', group: 'campaigns', moduleAny: ['pdf_templates', 'pdf_generation'], perms: ['pdf_templates:view', 'pdf_generation:view'] },
-  { key: '/reports', label: 'Reports', group: 'campaigns', module: 'reports', perms: ['reports:view'] },
-  { key: '/settings', label: 'Settings', group: 'campaigns', perms: ['campaigns:view', 'campaigns:add', 'campaigns:edit'] },
-];
+/** Sidebar nav definition — derived from NAVIGATION_REGISTRY (single source of truth). */
+export const NAV_ITEMS = NAVIGATION_REGISTRY.filter((item) => !item.hiddenFromMainNav && item.group !== 'platform');
 
 export function canAccessNavItem(user, item) {
   if (item.key === '/users' && user?.role === 'client_staff') return false;

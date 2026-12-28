@@ -19,6 +19,24 @@ export default defineConfig([
             'no-undef': 'error',
             'react-hooks/set-state-in-effect': 'warn',
             'react-hooks/preserve-manual-memoization': 'warn',
+            'no-restricted-imports': [
+                'warn',
+                {
+                    paths: [
+                        {
+                            name: 'antd',
+                            importNames: ['Button', 'Select', 'Dropdown', 'Table', 'Modal', 'Drawer', 'Tabs', 'Tag', 'Input', 'Form'],
+                            message: 'Import UI primitives from components/shared instead of directly from antd.',
+                        },
+                    ],
+                },
+            ],
+        },
+    },
+    {
+        files: ['src/components/shared/**/*.{js,jsx}'],
+        rules: {
+            'no-restricted-imports': 'off',
         },
     },
 ]);

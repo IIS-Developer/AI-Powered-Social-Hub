@@ -1,8 +1,8 @@
 import React, { Suspense } from 'react';
 import { AntdRegistry } from '@ant-design/nextjs-registry';
-import { App as AntdApp, ConfigProvider } from 'antd';
 import { AuthProvider } from '../context/AuthContext';
 import { StatusProvider } from '../context/StatusContext';
+import { ThemeDensityProvider } from '../context/ThemeDensityContext';
 import NavProgress from '../components/NavProgress';
 import BootLoader from '../components/BootLoader';
 import GlobalErrorListeners from '../components/GlobalErrorListeners';
@@ -37,43 +37,19 @@ export default function RootLayout({ children }) {
         </div>
         <BootLoader />
         <AntdRegistry>
-          <ConfigProvider
-            theme={{
-              token: {
-                colorPrimary: '#7B68EE',
-                colorBgLayout: '#E8E8E8',
-                colorBgContainer: '#E8E8E8',
-                colorTextHeading: '#27272A',
-                colorText: '#3F3F46',
-                fontSize: 16,
-                fontSizeLG: 18,
-                fontSizeSM: 14,
-                fontSizeHeading1: 34,
-                fontSizeHeading2: 28,
-                fontSizeHeading3: 22,
-                fontSizeHeading4: 18,
-                controlHeight: 42,
-                controlHeightLG: 48,
-                controlHeightSM: 34,
-                borderRadius: 14,
-                borderRadiusLG: 24,
-              },
-            }}
-          >
-            <AntdApp notification={{ top: 76, maxCount: 3 }}>
-              <NotificationBridge />
-              <GlobalErrorListeners />
-              <AuthProvider>
-                <StatusProvider>
-                  <NetworkStatusBar />
-                  <Suspense fallback={null}>
-                    <NavProgress />
-                  </Suspense>
-                  {children}
-                </StatusProvider>
-              </AuthProvider>
-            </AntdApp>
-          </ConfigProvider>
+          <ThemeDensityProvider>
+            <NotificationBridge />
+            <GlobalErrorListeners />
+            <AuthProvider>
+              <StatusProvider>
+                <NetworkStatusBar />
+                <Suspense fallback={null}>
+                  <NavProgress />
+                </Suspense>
+                {children}
+              </StatusProvider>
+            </AuthProvider>
+          </ThemeDensityProvider>
         </AntdRegistry>
       </body>
     </html>
