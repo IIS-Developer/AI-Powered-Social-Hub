@@ -3,6 +3,15 @@
 All notable changes to **AI Powered Social Hub** will be documented in this file.
 Versioning follows [Semantic Versioning](https://semver.org/) (`MAJOR.MINOR.PATCH`).
 
+## [1.2.0-ui-overhaul-and-data-tools] - 2026-12-28
+
+### Added & Changed
+- **Country Dial-Code Selector (`PhoneNumberInput`)**: Default `+91 IN` with 35 searchable country codes and accurate national digit validation across Contacts (add/edit/bulk), Team Users (add/edit), and Super Admin Clients (create/edit).
+- **UI Overhaul & Shared Component Library (Phases 1–3)**: Added density tokens (`ThemeDensityContext`, default compact), single-source `lib/navigation.js`, `apps/web/src/components/shared/` (`layout`, `data`, `forms`, `feedback`, `settings`), `/dev/components`, viewport-fit `100dvh` shell with navbar page titles, `ResizeObserver` auto-height `AppTable`, and migrated all pages with `no-restricted-imports` enforced as `error`.
+- **Overview Charts (Phase 4)**: Zero-dependency SVG charts (`LineChart`, `BarChart`, `DonutChart`, `Sparkline`, `ProgressRing`) lazy-loaded on `/dashboard`, backed by `GET /api/v1/reports/charts` and `GET /api/v1/admin/charts` (Asia/Kolkata grouping, 60s cache, role/module scoping).
+- **WebP Image Compression (Phase 5)**: Incoming Cloudinary WebP conversion (`IMAGE_WEBP_ENABLED`, `IMAGE_WEBP_QUALITY`, `IMAGE_MAX_DIMENSION`) with magic-byte detection, bypass for PDF/SVG/animated GIF, fallback on transform error, and `scripts/backfill-webp.mjs`.
+- **Encrypted Logical DB Backup & Restore (Phase 6)**: Migration `009_db_backup_jobs.sql`, Super Admin **Data & Backup** tab, AES-256-GCM `.shbak` export with keyset pagination, and two-step validated restore (`BACKUP_RESTORE_ENABLED=false` default) with mandatory safety backup and maintenance mode (`503 MAINTENANCE`).
+
 ## [1.1.0-step-up-verification] - 2026-12-28
 
 ### Added
