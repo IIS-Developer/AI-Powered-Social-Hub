@@ -109,7 +109,28 @@ export default function SuperAdminPage() {
   const [releaseSearch, setReleaseSearch] = useState('');
   const [releaseStatusFilter, setReleaseStatusFilter] = useState('all');
   const [releaseModuleFilter, setReleaseModuleFilter] = useState('all');
-  const [activeTab, setActiveTab] = useState('clients');
+  const [activeTab, setActiveTabState] = useState('clients');
+
+  useEffect(() => {
+    if (!user?.id || typeof window === 'undefined') return;
+    try {
+      const saved = window.sessionStorage.getItem(`superadmin_tab_${user.id}`);
+      if (saved) queueMicrotask(() => setActiveTabState(saved));
+    } catch {
+      // ignore
+    }
+  }, [user?.id]);
+
+  const setActiveTab = (tab) => {
+    setActiveTabState(tab);
+    if (user?.id && typeof window !== 'undefined') {
+      try {
+        window.sessionStorage.setItem(`superadmin_tab_${user.id}`, tab);
+      } catch {
+        // ignore
+      }
+    }
+  };
   const [loading, setLoading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [modalError, setModalError] = useState(null);

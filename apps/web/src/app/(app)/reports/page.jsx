@@ -41,6 +41,28 @@ export default function ReportsPage() {
   const [auditActorFilter, setAuditActorFilter] = useState('all');
   const [adminReport, setAdminReport] = useState(null);
   const [loading, setLoading] = useState(false);
+  const [activeTab, setActiveTabState] = useState('deliveryLogs');
+
+  useEffect(() => {
+    if (!user?.id || typeof window === 'undefined') return;
+    try {
+      const saved = window.sessionStorage.getItem(`reports_tab_${user.id}`);
+      if (saved) queueMicrotask(() => setActiveTabState(saved));
+    } catch {
+      // ignore
+    }
+  }, [user?.id]);
+
+  const setActiveTab = (tab) => {
+    setActiveTabState(tab);
+    if (user?.id && typeof window !== 'undefined') {
+      try {
+        window.sessionStorage.setItem(`reports_tab_${user.id}`, tab);
+      } catch {
+        // ignore
+      }
+    }
+  };
 
   const loadReports = useCallback(async () => {
     if (!user) return;
@@ -216,6 +238,8 @@ export default function ReportsPage() {
         <SectionErrorBoundary title="Reports" onRetry={loadReports}>
         <Card className="neu-card" variant="borderless">
           <Tabs
+            activeKey={activeTab}
+            onChange={setActiveTab}
             items={[
               {
                 key: 'deliveryLogs',
@@ -312,16 +336,38 @@ export default function ReportsPage() {
                           {
                             title: 'Status',
                             dataIndex: 'status',
-                            render: (s, rec) => (
-                              <Space direction="vertical" size={2}>
-                                <Tag color={s === 'sent' ? 'green' : 'red'} style={{ margin: 0 }}>
-                                  {s === 'sent' ? 'Sent' : 'Failed'}
-                                </Tag>
-                                {rec.error_message && (
-                                  <Text type="danger" style={{ fontSize: 11.5 }}>{rec.error_message}</Text>
-                                )}
-                              </Space>
-                            ),
+                            render: (s, rec) => {
+                              const tagColor =
+                                s === 'sent'
+                                  ? 'green'
+                                  : s === 'scheduled'
+                                    ? 'purple'
+                                    : s === 'processing'
+                                      ? 'processing'
+                                      : s === 'cancelled'
+                                        ? 'default'
+                                        : 'red';
+                              const tagLabel =
+                                s === 'sent'
+                                  ? 'Sent'
+                                  : s === 'scheduled'
+                                    ? 'Scheduled'
+                                    : s === 'processing'
+                                      ? 'Sending'
+                                      : s === 'cancelled'
+                                        ? 'Cancelled'
+                                        : 'Failed';
+                              return (
+                                <Space direction="vertical" size={2}>
+                                  <Tag color={tagColor} style={{ margin: 0 }}>
+                                    {tagLabel}
+                                  </Tag>
+                                  {rec.error_message && (
+                                    <Text type="danger" style={{ fontSize: 11.5 }}>{rec.error_message}</Text>
+                                  )}
+                                </Space>
+                              );
+                            },
                           },
                           {
                             title: 'Time',

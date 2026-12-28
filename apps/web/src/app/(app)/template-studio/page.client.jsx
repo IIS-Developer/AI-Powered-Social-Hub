@@ -456,6 +456,49 @@ export default function TemplateStudioPage() {
   }, [loadWorkspaceData]);
 
   useEffect(() => {
+    if (!user) return undefined;
+    const unsubProg = socketClient.subscribe('pdf:delivery:progress', (evt) => {
+      if (!evt || !bulkResult?.jobId || Number(evt.jobId) !== Number(bulkResult.jobId)) return;
+      setBulkResult((prev) => {
+        if (!prev) return prev;
+        return {
+          ...prev,
+          documents: (prev.documents || []).map((d) =>
+            d.status === 'scheduled' ? { ...d, status: 'processing' } : d
+          ),
+        };
+      });
+    });
+    const unsubDone = socketClient.subscribe('pdf:delivery:completed', (evt) => {
+      if (!evt || !bulkResult?.jobId || Number(evt.jobId) !== Number(bulkResult.jobId)) return;
+      const sentCount = Number(evt.sent || 0);
+      const failedCount = Number(evt.failed || 0);
+      if (failedCount > 0 && sentCount === 0) {
+        notifyWarning('PDF delivery failed', evt.stoppedReason || `${failedCount} PDF(s) failed to deliver.`);
+      } else if (failedCount > 0) {
+        notifyWarning('PDF delivery finished with errors', `Sent ${sentCount}, failed ${failedCount}. Check Reports → Delivery Logs.`);
+      } else {
+        notifySuccess('PDF delivery completed', `Sent ${sentCount} PDF(s) via WhatsApp!`);
+      }
+      setBulkResult((prev) => {
+        if (!prev) return prev;
+        return {
+          ...prev,
+          documents: (prev.documents || []).map((d) =>
+            d.status === 'scheduled' || d.status === 'processing'
+              ? { ...d, status: failedCount > 0 && sentCount === 0 ? 'failed' : 'sent' }
+              : d
+          ),
+        };
+      });
+    });
+    return () => {
+      unsubProg();
+      unsubDone();
+    };
+  }, [user, bulkResult?.jobId]);
+
+  useEffect(() => {
     if (typeof window === 'undefined' || !activeClientId) return;
     if (draftLoadedClientRef.current !== activeClientId) return;
     try {
@@ -1082,6 +1125,19 @@ export default function TemplateStudioPage() {
               const hit = statusById.get(Number(d.id));
               return hit ? { ...d, status: hit.status, deliveryError: hit.error || null } : d;
             }),
+          };
+        });
+      } else if (pdfScheduleMode === 'later') {
+        const targetSet = selectedDocIds.length > 0 ? new Set(selectedDocIds.map(Number)) : null;
+        setBulkResult((prev) => {
+          if (!prev) return prev;
+          return {
+            ...prev,
+            documents: (prev.documents || []).map((d) =>
+              !targetSet || targetSet.has(Number(d.id))
+                ? { ...d, status: 'scheduled', scheduledAt: res.data?.scheduledAt || null }
+                : d
+            ),
           };
         });
       }
@@ -2901,12 +2957,35 @@ export default function TemplateStudioPage() {
                     dataIndex: 'status',
                     render: (s, rec) => {
                       const color =
-                        s === 'sent' ? 'green' : s === 'failed' ? 'red' : s === 'skipped' ? 'gold' : 'blue';
+                        s === 'sent'
+                          ? 'green'
+                          : s === 'failed'
+                            ? 'red'
+                            : s === 'scheduled'
+                              ? 'purple'
+                              : s === 'processing'
+                                ? 'processing'
+                                : s === 'skipped'
+                                  ? 'gold'
+                                  : 'blue';
+                      const label =
+                        s === 'sent'
+                          ? 'Sent'
+                          : s === 'scheduled'
+                            ? 'Scheduled'
+                            : s === 'processing'
+                              ? 'Sending...'
+                              : s;
                       return (
                         <Space size={6} wrap>
                           <Tag color={color} style={{ margin: 0, textTransform: 'capitalize' }}>
-                            {s === 'sent' ? 'Sent' : s}
+                            {label}
                           </Tag>
+                          {s === 'scheduled' && rec.scheduledAt && (
+                            <Text type="secondary" style={{ fontSize: 11.5 }}>
+                              {new Date(rec.scheduledAt).toLocaleString()}
+                            </Text>
+                          )}
                           {rec.deliveryError && (
                             <Text type="danger" style={{ fontSize: 11.5 }}>
                               {rec.deliveryError}

@@ -188,15 +188,43 @@ router.post(
       });
 
       if (scheduledDate) {
+        const selectedIds = Array.isArray(payload.documentIds) && payload.documentIds.length > 0
+          ? payload.documentIds.map(Number)
+          : null;
         await query(
-          `UPDATE document_delivery dd
-           SET status = 'scheduled', scheduled_at = $3, bullmq_job_id = $4, updated_at = NOW()
+          `INSERT INTO document_delivery (
+             client_id, generated_document_id, contact_id, whatsapp_account_id,
+             recipient_mobile, status, scheduled_at, bullmq_job_id, attempts
+           )
+           SELECT
+             gd.client_id,
+             gd.id,
+             gd.contact_id,
+             $3::bigint,
+             COALESCE(
+               NULLIF(regexp_replace(COALESCE(ct.mobile_number, gd.rendered_values->>'_recipient_mobile', gd.rendered_values->>'mobile_number', gd.rendered_values->>'phone', ''), '\\D', '', 'g'), ''),
+               'unknown'
+             ),
+             'scheduled',
+             $4::timestamptz,
+             $5::varchar,
+             0
            FROM generated_documents gd
-           WHERE gd.id = dd.generated_document_id
-             AND gd.pdf_generation_job_id = $1
-             AND dd.client_id = $2
-             AND dd.status IN ('pending', 'failed', 'scheduled')`,
-          [payload.jobId, req.tenantId, scheduledDate.toISOString(), queueInfo.bullJobId || null]
+           LEFT JOIN contacts ct ON ct.id = gd.contact_id AND ct.client_id = gd.client_id
+           WHERE gd.pdf_generation_job_id = $1
+             AND gd.client_id = $2
+             AND gd.status = 'generated'
+             AND gd.contact_id IS NOT NULL
+             AND COALESCE(ct.is_opted_out, FALSE) = FALSE
+             AND ($6::bigint[] IS NULL OR gd.id = ANY($6::bigint[]))
+           ON CONFLICT (client_id, generated_document_id, contact_id)
+           DO UPDATE SET
+             status = CASE WHEN document_delivery.status = 'sent' THEN 'sent' ELSE 'scheduled' END,
+             whatsapp_account_id = CASE WHEN document_delivery.status = 'sent' THEN document_delivery.whatsapp_account_id ELSE EXCLUDED.whatsapp_account_id END,
+             scheduled_at = CASE WHEN document_delivery.status = 'sent' THEN document_delivery.scheduled_at ELSE EXCLUDED.scheduled_at END,
+             bullmq_job_id = CASE WHEN document_delivery.status = 'sent' THEN document_delivery.bullmq_job_id ELSE EXCLUDED.bullmq_job_id END,
+             updated_at = NOW()`,
+          [payload.jobId, req.tenantId, payload.whatsappAccountId, scheduledDate.toISOString(), queueInfo.bullJobId || null, selectedIds]
         ).catch(() => {});
       }
 
