@@ -504,16 +504,6 @@ export async function refreshSessionTokens(rawRefreshToken, req, callingSlug = n
       [hashToken(refreshToken), refreshExpiryDate(), getClientIp(req), sessionId]
     );
 
-    await recordAuditLog({
-      clientId: session.client_id,
-      actorType,
-      actorId: sub,
-      action: 'TOKEN_REFRESH',
-      entityType: 'user_device',
-      entityId: sessionId,
-      req,
-    });
-
     const result = { accessToken, refreshToken, actorType };
     recentRefreshByHash.set(incomingHash, {
       result,
