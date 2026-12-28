@@ -41,6 +41,13 @@ export const env = {
   jwtRefreshExpiresIn: process.env.JWT_REFRESH_EXPIRES_IN || '7d',
   requireSendVerification: String(process.env.REQUIRE_SEND_VERIFICATION || 'false').trim().toLowerCase() === 'true',
   sendVerifySecret: process.env.SEND_VERIFY_SECRET ? String(process.env.SEND_VERIFY_SECRET).trim() : '',
+  imageWebpEnabled: String(process.env.IMAGE_WEBP_ENABLED ?? 'true').trim().toLowerCase() !== 'false',
+  imageWebpQuality: String(process.env.IMAGE_WEBP_QUALITY || 'auto:good').trim() || 'auto:good',
+  imageMaxDimension: Math.max(200, Math.min(4096, Number(process.env.IMAGE_MAX_DIMENSION || 2000) || 2000)),
+  backupEnabled: String(process.env.BACKUP_ENABLED ?? 'true').trim().toLowerCase() !== 'false',
+  backupRestoreEnabled: String(process.env.BACKUP_RESTORE_ENABLED || 'false').trim().toLowerCase() === 'true',
+  backupEncryptionKey: process.env.BACKUP_ENCRYPTION_KEY ? String(process.env.BACKUP_ENCRYPTION_KEY).trim() : '',
+  backupMaxMb: Math.max(5, Math.min(500, Number(process.env.BACKUP_MAX_MB || 100) || 100)),
   storageRoot:
     process.env.STORAGE_ROOT ||
     (process.env.VERCEL ? path.join(os.tmpdir(), 'socialhub-storage') : path.resolve(__dirname, '../../storage')),

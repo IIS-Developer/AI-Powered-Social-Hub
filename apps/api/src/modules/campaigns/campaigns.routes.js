@@ -1186,7 +1186,9 @@ router.post(
         data: {
           mediaType,
           mediaUrl: uploaded.secureUrl,
-          mediaMime: mime,
+          mediaMime: uploaded.format === 'webp' ? 'image/webp' : mime,
+          mediaFormat: uploaded.format,
+          mediaBytes: uploaded.bytes,
           mediaFilename: req.file.originalname || `media.${mediaType}`,
           mediaDurationSec: uploaded.duration !== null ? Number(uploaded.duration) : null,
         },

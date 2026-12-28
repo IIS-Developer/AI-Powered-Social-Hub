@@ -1,4 +1,5 @@
 import { v2 as cloudinary } from 'cloudinary';
+import { env } from './env.js';
 
 const isConfigured = Boolean(
   process.env.CLOUDINARY_CLOUD_NAME &&
@@ -19,29 +20,86 @@ export function isCloudinaryEnabled() {
   return isConfigured;
 }
 
+/**
+ * Inspect leading magic bytes to classify image/file content accurately
+ * without trusting filename extensions.
+ */
+export function detectBufferKind(buffer) {
+  if (!Buffer.isBuffer(buffer) || buffer.length < 4) return 'unknown';
+  if (buffer.subarray(0, 5).toString('ascii') === '%PDF-') return 'pdf';
+  if (buffer[0] === 0x89 && buffer[1] === 0x50 && buffer[2] === 0x4e && buffer[3] === 0x47) return 'png';
+  if (buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff) return 'jpeg';
+  if (
+    buffer.length >= 12 &&
+    buffer.subarray(0, 4).toString('ascii') === 'RIFF' &&
+    buffer.subarray(8, 12).toString('ascii') === 'WEBP'
+  ) {
+    return 'webp';
+  }
+  const head6 = buffer.subarray(0, 6).toString('ascii');
+  if (head6 === 'GIF87a' || head6 === 'GIF89a') {
+    // Count Graphic Control Extension blocks (00 21 F9 04) to detect animated GIFs
+    let frames = 0;
+    for (let i = 6; i + 3 < buffer.length; i += 1) {
+      if (buffer[i] === 0x21 && buffer[i + 1] === 0xf9 && buffer[i + 2] === 0x04) {
+        frames += 1;
+        if (frames > 1) return 'gif_animated';
+      }
+    }
+    return 'gif';
+  }
+  const headUtf8 = buffer.subarray(0, 512).toString('utf8').trimStart();
+  if (headUtf8.startsWith('<svg') || (headUtf8.startsWith('<?xml') && headUtf8.includes('<svg'))) {
+    return 'svg';
+  }
+  return 'unknown';
+}
+
+export function buildWebpUploadOptions({ buffer, resourceType = 'image' } = {}) {
+  if (!env.imageWebpEnabled || resourceType !== 'image') return {};
+  const kind = detectBufferKind(buffer);
+  if (kind === 'pdf' || kind === 'svg' || kind === 'gif_animated') return {};
+  if (kind !== 'jpeg' && kind !== 'png' && kind !== 'webp' && kind !== 'gif') return {};
+  return {
+    format: 'webp',
+    transformation: [
+      {
+        width: env.imageMaxDimension,
+        height: env.imageMaxDimension,
+        crop: 'limit',
+        quality: env.imageWebpQuality,
+        flags: 'strip_profile',
+      },
+    ],
+  };
+}
+
+function runUploadStream(buffer, options, uploader = cloudinary.uploader) {
+  return new Promise((resolve, reject) => {
+    const stream = uploader.upload_stream(options, (err, result) => {
+      if (err) return reject(err);
+      return resolve(result);
+    });
+    stream.end(buffer);
+  });
+}
+
 export async function uploadRawBuffer({ buffer, folder, publicId }) {
   if (!isConfigured) {
     throw new Error('Cloudinary is not configured.');
   }
-  return new Promise((resolve, reject) => {
-    const stream = cloudinary.uploader.upload_stream(
-      {
-        folder,
-        public_id: publicId,
-        resource_type: 'raw',
-        overwrite: true,
-      },
-      (err, result) => {
-        if (err) return reject(err);
-        return resolve({
-          secureUrl: result.secure_url,
-          publicId: result.public_id,
-          bytes: result.bytes,
-        });
-      }
-    );
-    stream.end(buffer);
+  const result = await runUploadStream(buffer, {
+    folder,
+    public_id: publicId,
+    resource_type: 'raw',
+    overwrite: true,
   });
+  return {
+    secureUrl: result.secure_url,
+    publicId: result.public_id,
+    bytes: result.bytes,
+    format: result.format || 'pdf',
+  };
 }
 
 export async function fetchBufferFromUrl(url) {
@@ -57,30 +115,40 @@ export async function deleteRawAsset(publicId) {
   await cloudinary.uploader.destroy(publicId, { resource_type: 'raw' });
 }
 
-export async function uploadMediaBuffer({ buffer, folder = 'social-hub/campaigns', publicId, resourceType = 'image' }) {
-  if (!isConfigured) {
+export async function uploadMediaBuffer(
+  { buffer, folder = 'social-hub/campaigns', publicId, resourceType = 'image' },
+  { uploader = cloudinary.uploader, bypassConfigCheck = false } = {}
+) {
+  if (!bypassConfigCheck && !isConfigured) {
     throw new Error('Cloudinary is not configured.');
   }
-  return new Promise((resolve, reject) => {
-    const stream = cloudinary.uploader.upload_stream(
-      {
-        folder,
-        public_id: publicId,
-        resource_type: resourceType,
-        overwrite: true,
-      },
-      (err, result) => {
-        if (err) return reject(err);
-        return resolve({
-          secureUrl: result.secure_url,
-          publicId: result.public_id,
-          bytes: result.bytes,
-          duration: result.duration ?? null,
-        });
-      }
-    );
-    stream.end(buffer);
-  });
+  const baseOptions = {
+    folder,
+    public_id: publicId,
+    resource_type: resourceType,
+    overwrite: true,
+  };
+  const webpOptions = buildWebpUploadOptions({ buffer, resourceType });
+  let result;
+  if (Object.keys(webpOptions).length > 0) {
+    try {
+      result = await runUploadStream(buffer, { ...baseOptions, ...webpOptions }, uploader);
+    } catch (err) {
+      console.warn('[Cloudinary] Incoming WebP transformation failed; falling back to original:', err?.message || err);
+      result = await runUploadStream(buffer, baseOptions, uploader);
+    }
+  } else {
+    result = await runUploadStream(buffer, baseOptions, uploader);
+  }
+  return {
+    secureUrl: result.secure_url,
+    publicId: result.public_id,
+    bytes: result.bytes,
+    format: result.format || null,
+    width: result.width ?? null,
+    height: result.height ?? null,
+    duration: result.duration ?? null,
+  };
 }
 
 export async function deleteMediaAsset(publicId, resourceType = 'video') {
