@@ -5,7 +5,6 @@ import Link from 'next/link';
 import {
   CheckCircleOutlined,
   CloseCircleOutlined,
-  ContactsOutlined,
   DeleteOutlined,
   DownloadOutlined,
   EditOutlined,
@@ -13,28 +12,18 @@ import {
   FileExcelOutlined,
   MinusCircleOutlined,
   PlusOutlined,
-  SearchOutlined,
   UploadOutlined,
 } from '@ant-design/icons';
 import {
   Alert,
-  Button,
   Card,
   Checkbox,
   Col,
-  Dropdown,
-  Form,
-  Input,
   InputNumber,
-  Modal,
   Radio,
   Row,
-  Select,
   Space,
   Switch,
-  Table,
-  Tabs,
-  Tag,
   Tooltip,
   Typography,
 } from 'antd';
@@ -50,8 +39,31 @@ import { formatDateTime } from '../../../lib/format';
 import { applyFieldErrors, notifyApiError, notifyError, notifySuccess, notifyWarning } from '../../../lib/notify';
 import { PERMISSIONS } from '@social-hub/shared';
 
-import { AppTable, ExcelHeaderNotice, ExcelUploadButton, ExportDataButton, PageHeader, PhoneNumberInput, useServerTable, validatePhoneValue } from '../../../components/shared';
-const { Title, Text } = Typography;
+import {
+  ActionButton,
+  AppButton,
+  AppDropdown,
+  AppForm,
+  AppInput,
+  AppSelect,
+  AppTable,
+  ExcelHeaderNotice,
+  ExcelUploadButton,
+  ExportDataButton,
+  FieldRow,
+  FilterBar,
+  FormModal,
+  PageContainer,
+  PageToolbar,
+  PhoneNumberInput,
+  SearchInput,
+  SettingsTabs,
+  StatusDot,
+  StatusTag,
+  useServerTable,
+  validatePhoneValue,
+} from '../../../components/shared';
+const { Text } = Typography;
 
 function renderDynamicFieldInput(field) {
   const opts = (field.options || []).map((o) => ({ value: o.value, label: o.label }));
@@ -59,17 +71,17 @@ function renderDynamicFieldInput(field) {
     case 'number':
       return <InputNumber style={{ width: '100%' }} placeholder={field.placeholder || ''} />;
     case 'date':
-      return <Input type="date" />;
+      return <AppInput type="date" />;
     case 'textarea':
-      return <Input.TextArea rows={2} placeholder={field.placeholder || ''} />;
+      return <AppInput.TextArea rows={2} placeholder={field.placeholder || ''} />;
     case 'dropdown':
-      return <Select allowClear placeholder={field.placeholder || `Select ${field.label}`} options={opts} />;
+      return <AppSelect allowClear placeholder={field.placeholder || `Select ${field.label}`} options={opts} />;
     case 'radio':
       return <Radio.Group options={opts} />;
     case 'checkbox':
       return <Checkbox>{field.placeholder || 'Yes'}</Checkbox>;
     default:
-      return <Input placeholder={field.placeholder || ''} />;
+      return <AppInput placeholder={field.placeholder || ''} />;
   }
 }
 
@@ -108,9 +120,9 @@ export default function ContactsPage() {
   const [editingContact, setEditingContact] = useState(null);
   const [editingGroup, setEditingGroup] = useState(null);
   const [editGroupName, setEditGroupName] = useState('');
-  const [form] = Form.useForm();
-  const [editForm] = Form.useForm();
-  const [bulkForm] = Form.useForm();
+  const [form] = AppForm.useForm();
+  const [editForm] = AppForm.useForm();
+  const [bulkForm] = AppForm.useForm();
   const [importingExcel, setImportingExcel] = useState(false);
   const submitLockRef = useRef(false);
   const importIdemKeyRef = useRef(null);
@@ -539,75 +551,77 @@ export default function ContactsPage() {
       {!contactsEnabled ? (
         <ModuleDisabledState featureName="Contacts & Groups" />
       ) : (
-      <Space direction="vertical" size={20} style={{ width: '100%' }}>
-        <PageHeader icon={<ContactsOutlined />} chipClassName="chip--pink" title={<>Contacts &amp; Groups</>} subtitle={<>Add contacts, organize groups, and import Excel lists with duplicate protection.</>}>
-          <Space wrap>
-            {(canImport || canExport) && (
-              <Dropdown
-                disabled={!user}
-                menu={{
-                  items: [
-                    ...(canImport
-                      ? [{
-                          key: 'sample',
-                          icon: <DownloadOutlined />,
-                          label: 'Download Sample Sheet (.xlsx)',
-                          onClick: handleDownloadSampleExcel,
-                        }]
-                      : []),
-                    ...(canExport
-                      ? [{
-                          key: 'export',
-                          icon: <ExportOutlined />,
-                          label: 'Export Contacts (.xlsx)',
-                          onClick: handleExportContacts,
-                        }]
-                      : []),
-                  ],
+      <PageContainer scrollMode="table">
+        <PageToolbar
+          right={
+            <>
+              {(canImport || canExport) && (
+                <AppDropdown
+                  disabled={!user}
+                  menu={{
+                    items: [
+                      ...(canImport
+                        ? [{
+                            key: 'sample',
+                            icon: <DownloadOutlined />,
+                            label: 'Download Sample Sheet (.xlsx)',
+                            onClick: handleDownloadSampleExcel,
+                          }]
+                        : []),
+                      ...(canExport
+                        ? [{
+                            key: 'export',
+                            icon: <ExportOutlined />,
+                            label: 'Export Contacts (.xlsx)',
+                            onClick: handleExportContacts,
+                          }]
+                        : []),
+                    ],
+                  }}
+                >
+                  <AppButton icon={<FileExcelOutlined />} disabled={!user}>Excel Tools ▾</AppButton>
+                </AppDropdown>
+              )}
+              <ExportDataButton
+                filename="contacts"
+                title="Contacts"
+                columns={[
+                  { key: 'full_name', header: 'Name' },
+                  { key: 'mobile_number', header: 'Mobile' },
+                  { key: 'email', header: 'Email' },
+                  { key: 'whatsapp_status', header: 'WhatsApp Status' },
+                  { key: 'consent', header: 'Consent' },
+                ]}
+                fetchRows={async () => {
+                  const res = await apiRequest('/contacts', { auth: true });
+                  const list = res?.data?.items || res?.data || [];
+                  return list.map((c) => ({
+                    full_name: c.full_name,
+                    mobile_number: c.mobile_number,
+                    email: c.email || '',
+                    whatsapp_status: c.whatsapp_status || 'unknown',
+                    consent: c.is_opted_out ? 'Opted Out' : c.consent_given ? 'Consented' : 'No Consent',
+                  }));
                 }}
+              />
+              <AppButton
+                icon={<PlusOutlined />}
+                onClick={() => {
+                  bulkForm.setFieldsValue({
+                    contacts: [{ consentGiven: true }, { consentGiven: true }],
+                  });
+                  setBulkOpen(true);
+                }}
+                disabled={!user || !canAdd}
               >
-                <Button icon={<FileExcelOutlined />} disabled={!user}>Excel Tools ▾</Button>
-              </Dropdown>
-            )}
-            <ExportDataButton
-              filename="contacts"
-              title="Contacts"
-              columns={[
-                { key: 'full_name', header: 'Name' },
-                { key: 'mobile_number', header: 'Mobile' },
-                { key: 'email', header: 'Email' },
-                { key: 'whatsapp_status', header: 'WhatsApp Status' },
-                { key: 'consent', header: 'Consent' },
-              ]}
-              fetchRows={async () => {
-                const res = await apiRequest('/contacts', { auth: true });
-                const list = res?.data?.items || res?.data || [];
-                return list.map((c) => ({
-                  full_name: c.full_name,
-                  mobile_number: c.mobile_number,
-                  email: c.email || '',
-                  whatsapp_status: c.whatsapp_status || 'unknown',
-                  consent: c.is_opted_out ? 'Opted Out' : c.consent_given ? 'Consented' : 'No Consent',
-                }));
-              }}
-            />
-            <Button
-              icon={<PlusOutlined />}
-              onClick={() => {
-                bulkForm.setFieldsValue({
-                  contacts: [{ consentGiven: true }, { consentGiven: true }],
-                });
-                setBulkOpen(true);
-              }}
-              disabled={!user || !canAdd}
-            >
-              Bulk Add
-            </Button>
-            <Button type="primary" icon={<PlusOutlined />} onClick={() => setAddOpen(true)} disabled={!user || !canAdd}>
-              Add Contact
-            </Button>
-          </Space>
-        </PageHeader>
+                Bulk Add
+              </AppButton>
+              <ActionButton icon={<PlusOutlined />} onClick={() => setAddOpen(true)} disabled={!user || !canAdd}>
+                Add Contact
+              </ActionButton>
+            </>
+          }
+        />
 
         {authReady && !user && (
           <Alert
@@ -616,15 +630,13 @@ export default function ContactsPage() {
             message="Sign in to view or import contacts"
             action={
               <Link href="/login">
-                <Button size="small" type="primary">Sign In</Button>
+                <ActionButton size="small">Sign In</ActionButton>
               </Link>
             }
           />
         )}
 
-
-        <Card className="neu-card" variant="borderless">
-          <Tabs
+          <SettingsTabs
             activeKey={activeTab}
             onChange={setActiveTab}
             items={[
@@ -632,22 +644,19 @@ export default function ContactsPage() {
                 key: 'contacts',
                 label: `Contacts (${serverTable.total})`,
                 children: (
-                  <Space direction="vertical" size={14} style={{ width: '100%' }}>
-                    <Space wrap>
-                      <Input
-                        prefix={<SearchOutlined />}
+                  <Space direction="vertical" size={10} style={{ width: '100%' }}>
+                    <FilterBar>
+                      <SearchInput
                         placeholder="Search name or mobile..."
                         aria-label="Search contacts"
                         value={search}
                         onChange={(e) => setSearch(e.target.value)}
-                        style={{ width: 260 }}
-                        allowClear
                       />
-                      <Select
+                      <AppSelect
                         allowClear
                         placeholder="Filter by group..."
                         aria-label="Filter contacts by group"
-                        style={{ width: 220 }}
+                        style={{ width: 200 }}
                         value={groupFilter}
                         onChange={(val) => setGroupFilter(val ?? null)}
                         options={groups.map((g) => ({
@@ -655,9 +664,9 @@ export default function ContactsPage() {
                           label: `${g.name} (${g.member_count})`,
                         }))}
                       />
-                      <Select
+                      <AppSelect
                         aria-label="Filter contacts by consent status"
-                        style={{ width: 170 }}
+                        style={{ width: 150 }}
                         value={consentFilter}
                         onChange={setConsentFilter}
                         options={[
@@ -666,8 +675,8 @@ export default function ContactsPage() {
                           { value: 'opted_out', label: 'Opted Out' },
                         ]}
                       />
-                      <Select
-                        style={{ width: 170 }}
+                      <AppSelect
+                        style={{ width: 150 }}
                         value={whatsappStatusFilter}
                         onChange={setWhatsappStatusFilter}
                         options={[
@@ -677,36 +686,35 @@ export default function ContactsPage() {
                           { value: 'unknown', label: 'Unchecked' },
                         ]}
                       />
-                    </Space>
+                    </FilterBar>
 
                     {selectedContactIds.length > 0 && (
                       <Alert
                         type="info"
                         showIcon
                         message={
-                          <Space wrap align="center" size={10}>
+                          <Space wrap align="center" size={8}>
                             <Text strong>{selectedContactIds.length} contact(s) selected</Text>
-                            <Input
+                            <AppInput
                               size="small"
                               placeholder="Enter new group name..."
                               value={groupName}
                               onChange={(e) => setGroupName(e.target.value)}
-                              style={{ width: 220 }}
+                              style={{ width: 200 }}
                             />
-                            <Button
+                            <ActionButton
                               size="small"
-                              type="primary"
                               onClick={handleCreateGroup}
                               disabled={!user || !canAdd}
                             >
                               Create Group
-                            </Button>
-                            <Button size="small" onClick={() => setActiveTab('groups')}>
+                            </ActionButton>
+                            <AppButton size="small" onClick={() => setActiveTab('groups')}>
                               Open Contact Groups
-                            </Button>
-                            <Button size="small" type="link" onClick={() => setSelectedContactIds([])}>
+                            </AppButton>
+                            <AppButton size="small" type="link" onClick={() => setSelectedContactIds([])}>
                               Clear
-                            </Button>
+                            </AppButton>
                           </Space>
                         }
                       />
@@ -718,9 +726,9 @@ export default function ContactsPage() {
                         showIcon
                         message={serverTable.error?.message || 'Could not load contacts. Server may be waking up.'}
                         action={
-                          <Button size="small" onClick={refetchContactsTable}>
+                          <AppButton size="small" onClick={refetchContactsTable}>
                             Retry
-                          </Button>
+                          </AppButton>
                         }
                       />
                     )}
@@ -783,23 +791,23 @@ export default function ContactsPage() {
                             title: 'WhatsApp',
                             dataIndex: 'whatsapp_status',
                             render: (ws) => {
-                              if (ws === 'on_whatsapp') return <Tag color="green">On WhatsApp</Tag>;
-                              if (ws === 'not_on_whatsapp') return <Tag color="red">Not on WhatsApp</Tag>;
-                              return <Tag color="default">Unchecked</Tag>;
+                              if (ws === 'on_whatsapp') return <StatusDot status="On WhatsApp" color="green" />;
+                              if (ws === 'not_on_whatsapp') return <StatusDot status="Not on WhatsApp" color="red" />;
+                              return <StatusDot status="Unchecked" color="default" />;
                             },
                           },
                           {
                             title: 'Action',
                             render: (_, rec) => (
-                              <Space>
-                                <Button
+                              <Space size={6}>
+                                <AppButton
                                   size="small"
                                   aria-label={`Edit contact ${rec.full_name}`}
                                   icon={<EditOutlined />}
                                   disabled={!canEdit}
                                   onClick={() => openEditModal(rec)}
                                 />
-                                <Button
+                                <AppButton
                                   size="small"
                                   danger
                                   aria-label={`Deactivate contact ${rec.full_name}`}
@@ -819,7 +827,7 @@ export default function ContactsPage() {
                 key: 'excel',
                 label: 'Upload & Validate (.xlsx / .csv)',
                 children: (
-                  <Space direction="vertical" size={14} style={{ width: '100%' }}>
+                  <Space direction="vertical" size={12} style={{ width: '100%' }}>
                     <Space wrap>
                       <ExcelUploadButton
                         icon={<UploadOutlined />}
@@ -828,15 +836,14 @@ export default function ContactsPage() {
                         onFileSelected={(file) => validateExcelFile(file, null)}
                       />
                       {excelValidation && canImport && (
-                        <Button
-                          type="primary"
+                        <ActionButton
                           icon={<FileExcelOutlined />}
                           loading={importingExcel}
                           disabled={isCoolingDown}
                           onClick={handleConfirmImport}
                         >
                           {cooldownLabel || `Import ${excelValidation.validRows} Valid Rows`}
-                        </Button>
+                        </ActionButton>
                       )}
                     </Space>
                     <Text type="secondary" style={{ fontSize: 12.5 }}>
@@ -875,14 +882,14 @@ export default function ContactsPage() {
                               { key: 'duplicate_in_file', label: `Duplicate in File (${excelValidation.summary?.duplicateInFileCount ?? 0})` },
                               { key: 'invalid', label: `Invalid (${excelValidation.summary?.invalidCount ?? 0})` },
                             ].map((pill) => (
-                              <Button
+                              <AppButton
                                 key={pill.key}
                                 size="small"
                                 type={previewFilter === pill.key ? 'primary' : 'default'}
                                 onClick={() => setPreviewFilter(pill.key)}
                               >
                                 {pill.label}
-                              </Button>
+                              </AppButton>
                             ))}
                           </Space>
                           <Space wrap size={12}>
@@ -930,9 +937,9 @@ export default function ContactsPage() {
                         showIcon
                         message={serverTable.error?.message || 'Could not load contacts. Server may be waking up.'}
                         action={
-                          <Button size="small" onClick={refetchContactsTable}>
+                          <AppButton size="small" onClick={refetchContactsTable}>
                             Retry
-                          </Button>
+                          </AppButton>
                         }
                       />
                     )}
@@ -958,21 +965,21 @@ export default function ContactsPage() {
                                 title: 'Sync Status',
                                 dataIndex: 'syncStatus',
                                 render: (st) => {
-                                  if (st === 'new') return <Tag icon={<CheckCircleOutlined />} color="green">New</Tag>;
-                                  if (st === 'already_added') return <Tag color="blue">Already Added</Tag>;
-                                  if (st === 'duplicate_in_file') return <Tag color="orange">Duplicate in File</Tag>;
-                                  return <Tag icon={<CloseCircleOutlined />} color="red">Invalid</Tag>;
+                                  if (st === 'new') return <StatusTag value="New" label="New" color="green" icon={<CheckCircleOutlined />} />;
+                                  if (st === 'already_added') return <StatusTag value="Already Added" label="Already Added" color="blue" />;
+                                  if (st === 'duplicate_in_file') return <StatusTag value="Duplicate in File" label="Duplicate in File" color="orange" />;
+                                  return <StatusTag value="Invalid" label="Invalid" color="red" icon={<CloseCircleOutlined />} />;
                                 },
                               },
                               {
                                 title: 'WhatsApp Status',
                                 dataIndex: 'whatsappStatus',
                                 render: (ws) => {
-                                  if (ws === 'on_whatsapp') return <Tag color="green">On WhatsApp</Tag>;
-                                  if (ws === 'not_on_whatsapp') return <Tag color="red">Not on WhatsApp</Tag>;
+                                  if (ws === 'on_whatsapp') return <StatusDot status="On WhatsApp" color="green" />;
+                                  if (ws === 'not_on_whatsapp') return <StatusDot status="Not on WhatsApp" color="red" />;
                                   return (
                                     <Tooltip title="WhatsApp sender was offline or skipped">
-                                      <Tag color="default">Unchecked</Tag>
+                                      <StatusDot status="Unchecked" color="default" />
                                     </Tooltip>
                                   );
                                 },
@@ -993,21 +1000,21 @@ export default function ContactsPage() {
                 key: 'groups',
                 label: `Contact Groups (${groups.length})`,
                 children: (
-                  <Space direction="vertical" size={14} style={{ width: '100%' }}>
-                    <Space wrap style={{ width: '100%' }}>
-                      <Input
+                  <Space direction="vertical" size={12} style={{ width: '100%' }}>
+                    <FilterBar style={{ width: '100%' }}>
+                      <AppInput
                         placeholder="New group name..."
                         value={groupName}
                         onChange={(e) => setGroupName(e.target.value)}
-                        style={{ width: 220 }}
+                        style={{ width: 200 }}
                       />
-                      <Select
+                      <AppSelect
                         mode="multiple"
                         allowClear
                         showSearch
                         optionFilterProp="label"
                         placeholder="Select contacts to add..."
-                        style={{ minWidth: 320, flex: 1 }}
+                        style={{ minWidth: 280, flex: 1 }}
                         value={selectedContactIds}
                         onChange={(vals) => setSelectedContactIds(vals.map(Number))}
                         options={allContacts.map((c) => ({
@@ -1015,17 +1022,15 @@ export default function ContactsPage() {
                           label: `${c.full_name} (${c.mobile_number})`,
                         }))}
                       />
-                      <Button type="primary" onClick={handleCreateGroup} disabled={!user || !canAdd}>
+                      <ActionButton onClick={handleCreateGroup} disabled={!user || !canAdd}>
                         Create Group ({selectedContactIds.length} selected)
-                      </Button>
-                    </Space>
-                    <Input
-                      allowClear
-                      prefix={<SearchOutlined />}
+                      </ActionButton>
+                    </FilterBar>
+                    <SearchInput
                       placeholder="Search groups..."
                       value={groupSearch}
                       onChange={(e) => setGroupSearch(e.target.value)}
-                      style={{ maxWidth: 320 }}
+                      style={{ maxWidth: 300 }}
                     />
                     {serverTable.error && (
                       <Alert
@@ -1033,9 +1038,9 @@ export default function ContactsPage() {
                         showIcon
                         message={serverTable.error?.message || 'Could not load contacts. Server may be waking up.'}
                         action={
-                          <Button size="small" onClick={refetchContactsTable}>
+                          <AppButton size="small" onClick={refetchContactsTable}>
                             Retry
-                          </Button>
+                          </AppButton>
                         }
                       />
                     )}
@@ -1044,14 +1049,13 @@ export default function ContactsPage() {
                         tableId="contacts-groups"
                         size="small"
                         rowKey={(rec) => Number(rec.id)}
-                        pagination={{ pageSize: 10, showSizeChanger: true }}
                         dataSource={groups.filter((g) => {
                           const q = groupSearch.trim().toLowerCase();
                           return !q || String(g.name || '').toLowerCase().includes(q);
                         })}
                         columns={[
                           { title: 'Group Name', dataIndex: 'name' },
-                          { title: 'Members', dataIndex: 'member_count', render: (c) => <Tag color="purple">{c}</Tag> },
+                          { title: 'Members', dataIndex: 'member_count', render: (c) => <StatusTag value={String(c)} label={String(c)} color="purple" /> },
                           {
                             title: 'Created',
                             dataIndex: 'created_at',
@@ -1060,15 +1064,15 @@ export default function ContactsPage() {
                           {
                             title: 'Actions',
                             render: (_, g) => (
-                              <Space>
-                                <Button
+                              <Space size={6}>
+                                <AppButton
                                   size="small"
                                   disabled={!canEdit}
                                   onClick={() => openManageMembers(g)}
                                 >
                                   Members
-                                </Button>
-                                <Button
+                                </AppButton>
+                                <AppButton
                                   size="small"
                                   icon={<EditOutlined />}
                                   disabled={!canEdit}
@@ -1079,8 +1083,8 @@ export default function ContactsPage() {
                                   }}
                                 >
                                   Rename
-                                </Button>
-                                <Button
+                                </AppButton>
+                                <AppButton
                                   size="small"
                                   danger
                                   icon={<DeleteOutlined />}
@@ -1098,36 +1102,38 @@ export default function ContactsPage() {
               },
             ]}
           />
-        </Card>
-      </Space>
+      </PageContainer>
       )}
 
-      <Modal
+      <FormModal
         open={addOpen}
         onCancel={() => setAddOpen(false)}
         onOk={() => form.submit()}
         title="Add Contact"
+        width={580}
       >
-        <Form form={form} layout="vertical" onFinish={handleAddContact} initialValues={{ consentGiven: true }}>
-          <Form.Item label="Full Name" name="fullName" rules={[{ required: true, whitespace: true, message: 'Full name is required' }]}>
-            <Input placeholder="Enter full name" />
-          </Form.Item>
-          <Form.Item
-            label="Mobile Number"
-            name="mobileNumber"
-            extra="Default country code is +91. Select another country code if needed."
-            rules={[
-              { required: true, message: 'Mobile number is required' },
-              { validator: (_, val) => validatePhoneValue(val, { required: true }) },
-            ]}
-          >
-            <PhoneNumberInput />
-          </Form.Item>
-          <Form.Item label="Email" name="email">
-            <Input placeholder="Optional email" />
-          </Form.Item>
+        <AppForm form={form} layout="vertical" onFinish={handleAddContact} initialValues={{ consentGiven: true }}>
+          <FieldRow>
+            <AppForm.Item label="Full Name" name="fullName" rules={[{ required: true, whitespace: true, message: 'Full name is required' }]}>
+              <AppInput placeholder="Enter full name" />
+            </AppForm.Item>
+            <AppForm.Item
+              label="Mobile Number"
+              name="mobileNumber"
+              extra="Default +91. Select another country code if needed."
+              rules={[
+                { required: true, message: 'Mobile number is required' },
+                { validator: (_, val) => validatePhoneValue(val, { required: true }) },
+              ]}
+            >
+              <PhoneNumberInput />
+            </AppForm.Item>
+          </FieldRow>
+          <AppForm.Item label="Email" name="email">
+            <AppInput placeholder="Optional email" />
+          </AppForm.Item>
           {dynamicFields.map((f) => (
-            <Form.Item
+            <AppForm.Item
               key={f.id}
               label={f.label}
               name={f.field_key}
@@ -1135,39 +1141,42 @@ export default function ContactsPage() {
               rules={[{ required: f.is_required }]}
             >
               {renderDynamicFieldInput(f)}
-            </Form.Item>
+            </AppForm.Item>
           ))}
-          <Form.Item label="Opt-in Consent Recorded" name="consentGiven" valuePropName="checked">
+          <AppForm.Item label="Opt-in Consent Recorded" name="consentGiven" valuePropName="checked">
             <Switch />
-          </Form.Item>
-        </Form>
-      </Modal>
+          </AppForm.Item>
+        </AppForm>
+      </FormModal>
 
-      <Modal
+      <FormModal
         open={Boolean(editingContact)}
         onCancel={() => setEditingContact(null)}
         onOk={() => editForm.submit()}
         title={editingContact ? `Edit Contact: ${editingContact.full_name}` : 'Edit Contact'}
+        width={580}
       >
-        <Form form={editForm} layout="vertical" onFinish={handleEditContact}>
-          <Form.Item label="Full Name" name="fullName" rules={[{ required: true }]}>
-            <Input />
-          </Form.Item>
-          <Form.Item
-            label="Mobile Number"
-            name="mobileNumber"
-            rules={[
-              { required: true, message: 'Mobile number is required' },
-              { validator: (_, val) => validatePhoneValue(val, { required: true }) },
-            ]}
-          >
-            <PhoneNumberInput />
-          </Form.Item>
-          <Form.Item label="Email" name="email">
-            <Input />
-          </Form.Item>
+        <AppForm form={editForm} layout="vertical" onFinish={handleEditContact}>
+          <FieldRow>
+            <AppForm.Item label="Full Name" name="fullName" rules={[{ required: true }]}>
+              <AppInput />
+            </AppForm.Item>
+            <AppForm.Item
+              label="Mobile Number"
+              name="mobileNumber"
+              rules={[
+                { required: true, message: 'Mobile number is required' },
+                { validator: (_, val) => validatePhoneValue(val, { required: true }) },
+              ]}
+            >
+              <PhoneNumberInput />
+            </AppForm.Item>
+          </FieldRow>
+          <AppForm.Item label="Email" name="email">
+            <AppInput />
+          </AppForm.Item>
           {dynamicFields.map((f) => (
-            <Form.Item
+            <AppForm.Item
               key={f.id}
               label={f.label}
               name={f.field_key}
@@ -1175,22 +1184,22 @@ export default function ContactsPage() {
               rules={[{ required: f.is_required }]}
             >
               {renderDynamicFieldInput(f)}
-            </Form.Item>
+            </AppForm.Item>
           ))}
-        </Form>
-      </Modal>
+        </AppForm>
+      </FormModal>
 
-      <Modal
+      <FormModal
         open={bulkOpen}
         width={860}
         onCancel={() => setBulkOpen(false)}
         onOk={() => bulkForm.submit()}
         title="Bulk Add Multiple Contacts"
       >
-        <Form form={bulkForm} layout="vertical" onFinish={handleBulkAddContacts}>
-          <Form.List name="contacts">
+        <AppForm form={bulkForm} layout="vertical" onFinish={handleBulkAddContacts}>
+          <AppForm.List name="contacts">
             {(fields, { add, remove }) => (
-              <Space direction="vertical" size={12} style={{ width: '100%' }}>
+              <Space direction="vertical" size={10} style={{ width: '100%' }}>
                 {fields.map(({ key, name, ...restField }, idx) => (
                   <Card
                     key={key}
@@ -1200,7 +1209,7 @@ export default function ContactsPage() {
                     title={`Contact #${idx + 1}`}
                     extra={
                       fields.length > 1 ? (
-                        <Button
+                        <AppButton
                           size="small"
                           danger
                           icon={<MinusCircleOutlined />}
@@ -1212,12 +1221,12 @@ export default function ContactsPage() {
                   >
                     <Row gutter={[12, 8]}>
                       <Col xs={24} md={8}>
-                        <Form.Item {...restField} label="Full Name" name={[name, 'fullName']} rules={[{ required: true }]}>
-                          <Input placeholder="Full name" />
-                        </Form.Item>
+                        <AppForm.Item {...restField} label="Full Name" name={[name, 'fullName']} rules={[{ required: true }]}>
+                          <AppInput placeholder="Full name" />
+                        </AppForm.Item>
                       </Col>
                       <Col xs={24} md={8}>
-                        <Form.Item
+                        <AppForm.Item
                           {...restField}
                           label="Mobile Number"
                           name={[name, 'mobileNumber']}
@@ -1227,16 +1236,16 @@ export default function ContactsPage() {
                           ]}
                         >
                           <PhoneNumberInput />
-                        </Form.Item>
+                        </AppForm.Item>
                       </Col>
                       <Col xs={24} md={8}>
-                        <Form.Item {...restField} label="Email" name={[name, 'email']}>
-                          <Input placeholder="Optional email" />
-                        </Form.Item>
+                        <AppForm.Item {...restField} label="Email" name={[name, 'email']}>
+                          <AppInput placeholder="Optional email" />
+                        </AppForm.Item>
                       </Col>
                       {dynamicFields.map((df) => (
                         <Col xs={24} md={8} key={df.id}>
-                          <Form.Item
+                          <AppForm.Item
                             {...restField}
                             label={df.label}
                             name={[name, df.field_key]}
@@ -1244,23 +1253,23 @@ export default function ContactsPage() {
                             rules={[{ required: df.is_required }]}
                           >
                             {renderDynamicFieldInput(df)}
-                          </Form.Item>
+                          </AppForm.Item>
                         </Col>
                       ))}
                     </Row>
                   </Card>
                 ))}
-                <Button icon={<PlusOutlined />} onClick={() => add({ consentGiven: true })} block>
+                <AppButton icon={<PlusOutlined />} onClick={() => add({ consentGiven: true })} block>
                   Add Another Contact Row
-                </Button>
+                </AppButton>
               </Space>
             )}
-          </Form.List>
-        </Form>
-      </Modal>
+          </AppForm.List>
+        </AppForm>
+      </FormModal>
 
       {/* Manage Group Members Modal */}
-      <Modal
+      <FormModal
         open={Boolean(managingGroup)}
         width={560}
         onCancel={() => setManagingGroup(null)}
@@ -1273,7 +1282,7 @@ export default function ContactsPage() {
           <Text type="secondary">
             Search and select contacts to include in this group ({groupMemberIds.length} selected).
           </Text>
-          <Select
+          <AppSelect
             mode="multiple"
             allowClear
             showSearch
@@ -1288,17 +1297,17 @@ export default function ContactsPage() {
             }))}
           />
         </Space>
-      </Modal>
+      </FormModal>
 
       {/* Rename Group Modal */}
-      <Modal
+      <FormModal
         open={Boolean(editingGroup)}
         onCancel={() => { setEditingGroup(null); setEditGroupName(''); }}
         onOk={handleRenameGroup}
         title={editingGroup ? `Rename Group: ${editingGroup.name}` : 'Rename Group'}
         okText="Save"
       >
-        <Input
+        <AppInput
           value={editGroupName}
           onChange={(e) => setEditGroupName(e.target.value)}
           placeholder="New group name"
@@ -1306,7 +1315,7 @@ export default function ContactsPage() {
           onPressEnter={handleRenameGroup}
           autoFocus
         />
-      </Modal>
+      </FormModal>
     </AppShell>
   );
 }
