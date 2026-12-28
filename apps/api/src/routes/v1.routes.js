@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import adminRoutes from '../modules/admin/admin.routes.js';
+import backupRoutes from '../modules/admin/backup.routes.js';
 import authRoutes from '../modules/auth/auth.routes.js';
 import verifySendRoutes from '../modules/auth/verifySend.routes.js';
 import campaignsRoutes from '../modules/campaigns/campaigns.routes.js';
@@ -29,6 +30,7 @@ router.use('/dev', devRoutes);
 router.use('/public', publicLandingRouter);
 router.use('/auth', verifySendRoutes);
 router.use('/auth', authRoutes);
+router.use('/admin/backup', backupRoutes);
 router.use('/admin', adminRoutes);
 router.use('/admin/landing-content', adminLandingRouter);
 router.use('/admin/releases', adminReleasesRouter);

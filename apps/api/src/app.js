@@ -8,6 +8,7 @@ import { env } from './config/env.js';
 import { errorHandler, notFoundHandler } from './middlewares/error.middleware.js';
 import { createRateLimiter } from './middlewares/rateLimit.middleware.js';
 import { requestIdMiddleware } from './middlewares/requestId.middleware.js';
+import { maintenanceModeMiddleware } from './middlewares/maintenance.middleware.js';
 import { AppError } from './utils/appError.js';
 import v1Routes from './routes/v1.routes.js';
 import { getInternalBridgeToken, whatsappProvider } from './modules/whatsapp/whatsappProvider.adapter.js';
@@ -20,6 +21,7 @@ export function createApp() {
   app.set('trust proxy', 1);
 
   app.use(requestIdMiddleware);
+  app.use(maintenanceModeMiddleware);
 
   app.use(
     helmet({
