@@ -5,30 +5,19 @@ import Link from 'next/link';
 import {
   DownloadOutlined,
   EditOutlined,
-  FormOutlined,
   PlusOutlined,
-  ReloadOutlined,
-  SearchOutlined,
   TableOutlined,
 } from '@ant-design/icons';
 import {
   Alert,
-  Button,
-  Card,
   Checkbox,
   Collapse,
   Col,
-  Form,
-  Input,
   InputNumber,
-  Modal,
   Radio,
   Row,
-  Select,
   Space,
   Switch,
-  Table,
-  Tag,
   Typography,
 } from 'antd';
 import { FIELD_TYPES, PERMISSIONS } from '@social-hub/shared';
@@ -40,7 +29,22 @@ import { hasPermission } from '../../../lib/permissions';
 import { normalizeKey } from '../../../lib/format';
 import { applyFieldErrors, notifyApiError } from '../../../lib/notify';
 
-import { AppTable, ExportDataButton, PageHeader } from '../../../components/shared';
+import {
+  ActionButton,
+  AppButton,
+  AppForm,
+  AppInput,
+  AppSelect,
+  AppTable,
+  ExportDataButton,
+  FieldRow,
+  FilterBar,
+  FormModal,
+  PageContainer,
+  PageToolbar,
+  SearchInput,
+  StatusTag,
+} from '../../../components/shared';
 const { Title, Text, Paragraph } = Typography;
 
 export default function DynamicFieldsPage() {
@@ -57,8 +61,8 @@ export default function DynamicFieldsPage() {
   const [modalOpen, setModalOpen] = useState(false);
   const [editingField, setEditingField] = useState(null);
   const [selectedFieldType, setSelectedFieldType] = useState('text');
-  const [form] = Form.useForm();
-  const [editForm] = Form.useForm();
+  const [form] = AppForm.useForm();
+  const [editForm] = AppForm.useForm();
 
   useEffect(() => {
     if (!isSuperAdmin || !clientsList.length) return;
@@ -240,57 +244,82 @@ export default function DynamicFieldsPage() {
       {!fieldsEnabled ? (
         <ModuleDisabledState featureName="Custom Fields" />
       ) : (
-      <Space direction="vertical" size={20} style={{ width: '100%' }}>
-        <PageHeader icon={<FormOutlined />} title={<>Custom Fields</>} subtitle={<>Fields added here automatically appear in contact forms, Excel templates, and PDF Studio.</>}>
-          <Space wrap>
-            {isSuperAdmin && (
-              <Select
-                style={{ minWidth: 240 }}
-                placeholder="Select organization"
-                aria-label="Select organization for custom fields"
-                value={selectedClientId}
-                onChange={(v) => setSelectedClientId(v)}
-                options={clientsList.map((c) => ({
-                  value: Number(c.id),
-                  label: `${c.name} (${c.client_code})`,
+      <PageContainer>
+        <PageToolbar
+          left={
+            <FilterBar>
+              <SearchInput
+                placeholder="Search field label or key..."
+                value={fieldSearch}
+                onChange={(e) => setFieldSearch(e.target.value)}
+              />
+              <AppSelect
+                value={fieldTypeFilter}
+                onChange={setFieldTypeFilter}
+                style={{ width: 140 }}
+                options={[
+                  { label: 'All Types', value: 'all' },
+                  ...Array.from(new Set(fields.map((f) => String(f.field_type || '').toLowerCase()).filter(Boolean))).map((t) => ({
+                    label: t.toUpperCase(),
+                    value: t,
+                  })),
+                ]}
+              />
+              <Text type="secondary" style={{ fontSize: 12.5 }}>
+                {fields.length} fields
+              </Text>
+            </FilterBar>
+          }
+          right={
+            <>
+              {isSuperAdmin && (
+                <AppSelect
+                  style={{ minWidth: 220 }}
+                  placeholder="Select organization"
+                  aria-label="Select organization for custom fields"
+                  value={selectedClientId}
+                  onChange={(v) => setSelectedClientId(v)}
+                  options={clientsList.map((c) => ({
+                    value: Number(c.id),
+                    label: `${c.name} (${c.client_code})`,
+                  }))}
+                />
+              )}
+              <ExportDataButton
+                filename="custom-fields"
+                title="Custom Fields"
+                columns={[
+                  { key: 'label', header: 'Label' },
+                  { key: 'field_key', header: 'Field Key' },
+                  { key: 'field_type', header: 'Type' },
+                  { key: 'is_required', header: 'Required' },
+                  { key: 'status', header: 'Status' },
+                ]}
+                rows={fields.map((f) => ({
+                  label: f.label,
+                  field_key: f.field_key,
+                  field_type: f.field_type,
+                  is_required: f.is_required ? 'Yes' : 'No',
+                  status: f.is_active ? 'Active' : 'Inactive',
                 }))}
               />
-            )}
-            <ExportDataButton
-              filename="custom-fields"
-              title="Custom Fields"
-              columns={[
-                { key: 'label', header: 'Label' },
-                { key: 'field_key', header: 'Field Key' },
-                { key: 'field_type', header: 'Type' },
-                { key: 'is_required', header: 'Required' },
-                { key: 'status', header: 'Status' },
-              ]}
-              rows={fields.map((f) => ({
-                label: f.label,
-                field_key: f.field_key,
-                field_type: f.field_type,
-                is_required: f.is_required ? 'Yes' : 'No',
-                status: f.is_active ? 'Active' : 'Inactive',
-              }))}
-            />
-            <Button icon={<DownloadOutlined />} onClick={handleDownloadSampleExcel} disabled={!user || (isSuperAdmin && !selectedClientId)}>
-              Sample Excel (.xlsx)
-            </Button>
-            <Button
-              type="primary"
-              icon={<PlusOutlined />}
-              onClick={() => {
-                form.resetFields();
-                setSelectedFieldType('text');
-                setModalOpen(true);
-              }}
-              disabled={!user || !canAdd}
-            >
-              Add Field
-            </Button>
-          </Space>
-        </PageHeader>
+              <AppButton icon={<DownloadOutlined />} onClick={handleDownloadSampleExcel} disabled={!user || (isSuperAdmin && !selectedClientId)}>
+                Sample Excel (.xlsx)
+              </AppButton>
+              <ActionButton
+                icon={<PlusOutlined />}
+                onClick={() => {
+                  form.resetFields();
+                  setSelectedFieldType('text');
+                  setModalOpen(true);
+                }}
+                disabled={!user || !canAdd}
+              >
+                Add Field
+              </ActionButton>
+            </>
+          }
+        />
 
         {authReady && !user && (
           <Alert
@@ -299,114 +328,91 @@ export default function DynamicFieldsPage() {
             message="Sign in to view and manage custom fields"
             action={
               <Link href="/login">
-                <Button size="small" type="primary">Sign In</Button>
+                <ActionButton size="small">Sign In</ActionButton>
               </Link>
             }
           />
         )}
 
-
-        <Row gutter={[20, 20]}>
+        <Row gutter={[16, 16]}>
           <Col xs={24} lg={14} style={{ minWidth: 0 }}>
-            <Card className="neu-card" title={`Fields (${fields.length})`} variant="borderless">
-              <Space wrap size={8} style={{ marginBottom: 12 }}>
-                <Input
-                  allowClear
-                  prefix={<SearchOutlined />}
-                  placeholder="Search field label or key..."
-                  value={fieldSearch}
-                  onChange={(e) => setFieldSearch(e.target.value)}
-                  style={{ width: 230 }}
-                />
-                <Select
-                  value={fieldTypeFilter}
-                  onChange={setFieldTypeFilter}
-                  style={{ width: 150 }}
-                  options={[
-                    { label: 'All Types', value: 'all' },
-                    ...Array.from(new Set(fields.map((f) => String(f.field_type || '').toLowerCase()).filter(Boolean))).map((t) => ({
-                      label: t.toUpperCase(),
-                      value: t,
-                    })),
-                  ]}
-                />
-              </Space>
-                <AppTable
-                  tableId="dynamic-fields-list"
-                  size="small"
-                  rowKey="id"
-                  loading={loading}
-                  pagination={{ pageSize: 10, showSizeChanger: true, pageSizeOptions: ['10', '25', '50', '100'] }}
-                  dataSource={fields.filter((f) => {
-                    const q = fieldSearch.trim().toLowerCase();
-                    if (q) {
-                      const hay = `${f.label || ''} ${f.field_key || ''}`.toLowerCase();
-                      if (!hay.includes(q)) return false;
-                    }
-                    if (fieldTypeFilter !== 'all' && String(f.field_type || '').toLowerCase() !== fieldTypeFilter) {
-                      return false;
-                    }
-                    return true;
-                  })}
-                  columns={[
-                    {
-                      title: 'Field',
-                      dataIndex: 'label',
-                      render: (label, rec) => (
-                        <div>
-                          <Text strong>{label}</Text>
-                          <div style={{ fontSize: 12, color: 'var(--neu-muted)' }}>
-                            <code>{rec.field_key}</code>
-                            {rec.is_required ? ' · Required' : ''}
-                          </div>
-                        </div>
-                      ),
-                    },
-                    { title: 'Type', dataIndex: 'field_type', render: (t) => <Tag>{t}</Tag> },
-                    {
-                      title: 'Active',
-                      dataIndex: 'is_active',
-                      sorter: false,
-                      render: (active, rec) => (
-                        <Switch
-                          size="small"
-                          aria-label={`Toggle ${rec.label} active`}
-                          checked={active}
-                          disabled={!canEdit}
-                          onChange={() => toggleActive(rec)}
-                        />
-                      ),
-                    },
-                    {
-                      title: 'Edit',
-                      render: (_, rec) => (
-                        <Button
-                          size="small"
-                          icon={<EditOutlined />}
-                          aria-label={`Edit ${rec.label}`}
-                          disabled={!canEdit}
-                          onClick={() => openEditField(rec)}
-                        />
-                      ),
-                    },
-                  ]}
-                />
-            </Card>
+            <AppTable
+              tableId="dynamic-fields-list"
+              size="small"
+              rowKey="id"
+              loading={loading}
+              dataSource={fields.filter((f) => {
+                const q = fieldSearch.trim().toLowerCase();
+                if (q) {
+                  const hay = `${f.label || ''} ${f.field_key || ''}`.toLowerCase();
+                  if (!hay.includes(q)) return false;
+                }
+                if (fieldTypeFilter !== 'all' && String(f.field_type || '').toLowerCase() !== fieldTypeFilter) {
+                  return false;
+                }
+                return true;
+              })}
+              columns={[
+                {
+                  title: 'Field',
+                  dataIndex: 'label',
+                  render: (label, rec) => (
+                    <div>
+                      <Text strong>{label}</Text>
+                      <div style={{ fontSize: 12, color: 'var(--neu-muted)' }}>
+                        <code>{rec.field_key}</code>
+                        {rec.is_required ? ' · Required' : ''}
+                      </div>
+                    </div>
+                  ),
+                },
+                { title: 'Type', dataIndex: 'field_type', render: (t) => <StatusTag value={t} /> },
+                {
+                  title: 'Active',
+                  dataIndex: 'is_active',
+                  sorter: false,
+                  render: (active, rec) => (
+                    <Switch
+                      size="small"
+                      aria-label={`Toggle ${rec.label} active`}
+                      checked={active}
+                      disabled={!canEdit}
+                      onChange={() => toggleActive(rec)}
+                    />
+                  ),
+                },
+                {
+                  title: 'Edit',
+                  render: (_, rec) => (
+                    <AppButton
+                      size="small"
+                      icon={<EditOutlined />}
+                      aria-label={`Edit ${rec.label}`}
+                      disabled={!canEdit}
+                      onClick={() => openEditField(rec)}
+                    />
+                  ),
+                },
+              ]}
+            />
           </Col>
 
           <Col xs={24} lg={10} style={{ minWidth: 0 }}>
-            <Card className="neu-card" title="Contact Form Preview" variant="borderless">
-              <Form layout="vertical">
+            <div className="neu-table-surface" style={{ padding: 14 }}>
+              <Text strong style={{ fontSize: 14, display: 'block', marginBottom: 10 }}>
+                Contact Form Preview
+              </Text>
+              <AppForm layout="vertical">
                 {activeFields.map((f) => (
-                  <Form.Item key={f.id} label={f.label} required={f.is_required} style={{ marginBottom: 12 }}>
+                  <AppForm.Item key={f.id} label={f.label} required={f.is_required} style={{ marginBottom: 10 }}>
                     {f.field_type === 'textarea' ? (
-                      <Input.TextArea rows={2} placeholder={f.placeholder || ''} />
+                      <AppInput.TextArea rows={2} placeholder={f.placeholder || ''} />
                     ) : f.field_type === 'number' ? (
                       <InputNumber style={{ width: '100%' }} placeholder={f.placeholder || ''} />
                     ) : f.field_type === 'date' ? (
-                      <Input type="date" />
+                      <AppInput type="date" />
                     ) : f.field_type === 'dropdown' ? (
-                      <Select
+                      <AppSelect
                         placeholder={f.placeholder || 'Select option'}
                         options={(f.options || []).map((o) => ({ value: o.value, label: o.label }))}
                       />
@@ -415,15 +421,15 @@ export default function DynamicFieldsPage() {
                     ) : f.field_type === 'checkbox' ? (
                       <Checkbox>{f.placeholder || f.label}</Checkbox>
                     ) : (
-                      <Input placeholder={f.placeholder || ''} />
+                      <AppInput placeholder={f.placeholder || ''} />
                     )}
-                  </Form.Item>
+                  </AppForm.Item>
                 ))}
                 {activeFields.length === 0 && (
                   <Text type="secondary">No active custom fields yet.</Text>
                 )}
-              </Form>
-              <div className="inset" style={{ marginTop: 12, padding: '10px 12px' }}>
+              </AppForm>
+              <div className="inset" style={{ marginTop: 10, padding: '8px 10px' }}>
                 <Text style={{ fontSize: 12, color: 'var(--neu-muted)' }}>
                   <TableOutlined style={{ marginRight: 6 }} />
                   Excel headers:{' '}
@@ -435,45 +441,47 @@ export default function DynamicFieldsPage() {
                   ].join(', ')}
                 </Text>
               </div>
-            </Card>
+            </div>
           </Col>
         </Row>
-      </Space>
+      </PageContainer>
       )}
 
-      <Modal
+      <FormModal
         open={modalOpen}
         onCancel={() => setModalOpen(false)}
         onOk={() => form.submit()}
         title="Create Dynamic Field"
       >
-        <Form
+        <AppForm
           form={form}
           layout="vertical"
           onFinish={handleAddField}
           initialValues={{ field_type: 'text', allow_excel_import: true, allow_pdf_mapping: true }}
         >
-          <Form.Item label="Field Label" name="label" rules={[{ required: true }]}>
-            <Input placeholder="e.g. Polling Station Code" />
-          </Form.Item>
-          <Form.Item label="Field Type" name="field_type" rules={[{ required: true }]}>
-            <Select
-              onChange={(v) => setSelectedFieldType(v)}
-              options={FIELD_TYPES.filter((t) => t.mvp).map((t) => ({
-                value: t.key,
-                label: t.label,
-              }))}
-            />
-          </Form.Item>
+          <FieldRow>
+            <AppForm.Item label="Field Label" name="label" rules={[{ required: true }]}>
+              <AppInput placeholder="e.g. Polling Station Code" />
+            </AppForm.Item>
+            <AppForm.Item label="Field Type" name="field_type" rules={[{ required: true }]}>
+              <AppSelect
+                onChange={(v) => setSelectedFieldType(v)}
+                options={FIELD_TYPES.filter((t) => t.mvp).map((t) => ({
+                  value: t.key,
+                  label: t.label,
+                }))}
+              />
+            </AppForm.Item>
+          </FieldRow>
           {(selectedFieldType === 'dropdown' || selectedFieldType === 'radio') && (
-            <Form.Item label="Options (comma-separated)" name="optionsText" rules={[{ required: true }]}>
-              <Input placeholder="e.g. Option A, Option B, Option C" />
-            </Form.Item>
+            <AppForm.Item label="Options (comma-separated)" name="optionsText" rules={[{ required: true }]}>
+              <AppInput placeholder="e.g. Option A, Option B, Option C" />
+            </AppForm.Item>
           )}
           <Space size={24}>
-            <Form.Item label="Required" name="is_required" valuePropName="checked">
+            <AppForm.Item label="Required" name="is_required" valuePropName="checked">
               <Switch />
-            </Form.Item>
+            </AppForm.Item>
           </Space>
           <Collapse
             size="small"
@@ -482,45 +490,47 @@ export default function DynamicFieldsPage() {
               label: 'Advanced (Excel / PDF / placeholder)',
               children: (
                 <Space direction="vertical" size={8} style={{ width: '100%' }}>
-                  <Form.Item label="Placeholder" name="placeholder" style={{ marginBottom: 0 }}>
-                    <Input placeholder="Optional input hint" />
-                  </Form.Item>
+                  <AppForm.Item label="Placeholder" name="placeholder" style={{ marginBottom: 0 }}>
+                    <AppInput placeholder="Optional input hint" />
+                  </AppForm.Item>
                   <Space size={24}>
-                    <Form.Item label="Excel Import" name="allow_excel_import" valuePropName="checked" style={{ marginBottom: 0 }}>
+                    <AppForm.Item label="Excel Import" name="allow_excel_import" valuePropName="checked" style={{ marginBottom: 0 }}>
                       <Switch />
-                    </Form.Item>
-                    <Form.Item label="PDF Mapping" name="allow_pdf_mapping" valuePropName="checked" style={{ marginBottom: 0 }}>
+                    </AppForm.Item>
+                    <AppForm.Item label="PDF Mapping" name="allow_pdf_mapping" valuePropName="checked" style={{ marginBottom: 0 }}>
                       <Switch />
-                    </Form.Item>
+                    </AppForm.Item>
                   </Space>
                 </Space>
               ),
             }]}
           />
-        </Form>
-      </Modal>
+        </AppForm>
+      </FormModal>
 
-      <Modal
+      <FormModal
         open={Boolean(editingField)}
         onCancel={() => setEditingField(null)}
         onOk={() => editForm.submit()}
         title={editingField ? `Edit Dynamic Field: ${editingField.label}` : 'Edit Dynamic Field'}
       >
-        <Form form={editForm} layout="vertical" onFinish={handleUpdateField}>
-          <Form.Item label="Unique Field Key (locked)" name="field_key">
-            <Input disabled />
-          </Form.Item>
-          <Form.Item label="Field Label" name="label" rules={[{ required: true }]}>
-            <Input />
-          </Form.Item>
+        <AppForm form={editForm} layout="vertical" onFinish={handleUpdateField}>
+          <FieldRow>
+            <AppForm.Item label="Unique Field Key (locked)" name="field_key">
+              <AppInput disabled />
+            </AppForm.Item>
+            <AppForm.Item label="Field Label" name="label" rules={[{ required: true }]}>
+              <AppInput />
+            </AppForm.Item>
+          </FieldRow>
           {(editingField?.field_type === 'dropdown' || editingField?.field_type === 'radio') && (
-            <Form.Item label="Options (comma-separated)" name="optionsText" rules={[{ required: true }]}>
-              <Input placeholder="e.g. Option A, Option B, Option C" />
-            </Form.Item>
+            <AppForm.Item label="Options (comma-separated)" name="optionsText" rules={[{ required: true }]}>
+              <AppInput placeholder="e.g. Option A, Option B, Option C" />
+            </AppForm.Item>
           )}
-          <Form.Item label="Required" name="is_required" valuePropName="checked">
+          <AppForm.Item label="Required" name="is_required" valuePropName="checked">
             <Switch />
-          </Form.Item>
+          </AppForm.Item>
           <Collapse
             size="small"
             items={[{
@@ -528,26 +538,26 @@ export default function DynamicFieldsPage() {
               label: 'Advanced Options',
               children: (
                 <Space direction="vertical" size={8} style={{ width: '100%' }}>
-                  <Form.Item label="Placeholder" name="placeholder" style={{ marginBottom: 0 }}>
-                    <Input />
-                  </Form.Item>
-                  <Form.Item label="Default Value" name="defaultValue" style={{ marginBottom: 0 }}>
-                    <Input />
-                  </Form.Item>
+                  <AppForm.Item label="Placeholder" name="placeholder" style={{ marginBottom: 0 }}>
+                    <AppInput />
+                  </AppForm.Item>
+                  <AppForm.Item label="Default Value" name="defaultValue" style={{ marginBottom: 0 }}>
+                    <AppInput />
+                  </AppForm.Item>
                   <Space size={24}>
-                    <Form.Item label="Excel Import" name="allow_excel_import" valuePropName="checked" style={{ marginBottom: 0 }}>
+                    <AppForm.Item label="Excel Import" name="allow_excel_import" valuePropName="checked" style={{ marginBottom: 0 }}>
                       <Switch />
-                    </Form.Item>
-                    <Form.Item label="PDF Mapping" name="allow_pdf_mapping" valuePropName="checked" style={{ marginBottom: 0 }}>
+                    </AppForm.Item>
+                    <AppForm.Item label="PDF Mapping" name="allow_pdf_mapping" valuePropName="checked" style={{ marginBottom: 0 }}>
                       <Switch />
-                    </Form.Item>
+                    </AppForm.Item>
                   </Space>
                 </Space>
               ),
             }]}
           />
-        </Form>
-      </Modal>
+        </AppForm>
+      </FormModal>
     </AppShell>
   );
 }
