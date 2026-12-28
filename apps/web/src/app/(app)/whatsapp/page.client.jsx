@@ -100,6 +100,7 @@ export default function WhatsAppPage() {
   const [selectedContactKey, setSelectedContactKey] = useState(null);
   const [msgSearch, setMsgSearch] = useState('');
   const waLockRef = useRef(false);
+  const connectedNoticeRef = useRef({ accountId: null, ts: 0 });
 
   const platformOpt = useMemo(
     () => (user?.role === 'super_admin' ? { clientId: false } : {}),
@@ -177,8 +178,19 @@ export default function WhatsAppPage() {
         return;
       }
       if (evt?.status === 'connected' && qrInfo?.accountId && Number(evt.accountId) === Number(qrInfo.accountId)) {
+        const now = Date.now();
+        const prev = connectedNoticeRef.current;
+        if (prev.accountId === Number(evt.accountId) && now - prev.ts < 15_000) {
+          return;
+        }
+        connectedNoticeRef.current = { accountId: Number(evt.accountId), ts: now };
         setQrInfo(null);
-        notifySuccess('Connected', `WhatsApp connected (${evt.phoneNumber || 'Active'})!`);
+        clearGetCache('/whatsapp/accounts');
+        notifySuccess('Connected', `WhatsApp connected (${evt.phoneNumber || 'Active'})!`, {
+          key: `wa-connected-${evt.accountId}`,
+        });
+        loadData();
+        return;
       }
       clearGetCache('/whatsapp/accounts');
       loadData();
@@ -194,9 +206,18 @@ export default function WhatsAppPage() {
         const res = await apiRequest(`/whatsapp/${qrInfo.accountId}/qr`, { auth: true, ...platformOpt });
         const d = res.data || {};
         if (d.status === 'connected') {
+          const accId = Number(qrInfo.accountId);
+          const now = Date.now();
+          const prev = connectedNoticeRef.current;
           setQrInfo(null);
+          if (prev.accountId === accId && now - prev.ts < 15_000) {
+            return;
+          }
+          connectedNoticeRef.current = { accountId: accId, ts: now };
           clearGetCache('/whatsapp/accounts');
-          notifySuccess('Connected', `WhatsApp connected (${d.phoneNumber || d.label})!`);
+          notifySuccess('Connected', `WhatsApp connected (${d.phoneNumber || d.label})!`, {
+            key: `wa-connected-${accId}`,
+          });
           await loadData();
           return;
         }
