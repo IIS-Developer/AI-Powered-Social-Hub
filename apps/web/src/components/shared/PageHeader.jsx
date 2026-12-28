@@ -1,29 +1,47 @@
 'use client';
 
 import React from 'react';
-import { Typography } from 'antd';
+import { Tooltip, Typography } from 'antd';
 
-const { Title } = Typography;
+const { Text } = Typography;
 
 /**
- * Shared page header: icon chip + title + subtitle on the left,
- * arbitrary action content (Space/Button/etc.) on the right.
+ * Compact single-line page toolbar. Page titles live in the TopBar navbar;
+ * this component renders an optional subtle info hint on the left and
+ * primary page actions on the right without duplicating the page heading.
  */
-export default function PageHeader({ icon, chipClassName = '', title, subtitle, children }) {
+export default function PageHeader({ subtitle, children }) {
+  if (!children && !subtitle) return null;
   return (
-    <div className="page-header">
-      <div className="page-header-left">
-        {icon != null && (
-          <span className={`chip${chipClassName ? ` ${chipClassName}` : ''}`} aria-hidden="true">
-            {icon}
-          </span>
+    <div
+      className="sh-page-toolbar"
+      style={{
+        display: 'flex',
+        justifyContent: 'space-between',
+        alignItems: 'center',
+        flexWrap: 'wrap',
+        gap: 8,
+        minHeight: 32,
+        flexShrink: 0,
+      }}
+    >
+      <div style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
+        {subtitle && (
+          <Tooltip title={subtitle}>
+            <Text
+              ellipsis
+              style={{ fontSize: 12.5, color: 'var(--neu-muted)', maxWidth: 520, cursor: 'help' }}
+            >
+              {subtitle}
+            </Text>
+          </Tooltip>
         )}
-        <div>
-          <Title level={2} className="page-title">{title}</Title>
-          {subtitle != null && <p className="page-subtitle">{subtitle}</p>}
-        </div>
       </div>
-      {children}
+      {children && (
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', flexShrink: 0 }}>
+          {children}
+        </div>
+      )}
     </div>
   );
 }

@@ -449,7 +449,7 @@ textarea.ant-input:not(.ant-input-status-error):focus-visible,
 /* Layout shell */
 .neu-shell.ant-layout {
   background: var(--neu-base);
-  height: 100vh;
+  height: 100dvh;
   overflow: hidden;
 }
 
@@ -459,6 +459,8 @@ textarea.ant-input:not(.ant-input-status-error):focus-visible,
   flex: 1 1 0%;
   height: 100%;
   min-height: 0;
+  display: flex;
+  flex-direction: column;
   overflow: hidden;
 }
 
@@ -467,9 +469,11 @@ textarea.ant-input:not(.ant-input-status-error):focus-visible,
 }
 
 .neu-content.ant-layout-content {
-  flex: 1 1 auto;
+  flex: 1 1 0%;
   min-height: 0;
   min-width: 0;
+  display: flex;
+  flex-direction: column;
   overflow-y: auto;
   overflow-x: clip;
 }
@@ -477,11 +481,11 @@ textarea.ant-input:not(.ant-input-status-error):focus-visible,
 .neu-sider.ant-layout-sider {
   position: sticky !important;
   top: 0;
-  height: 100vh;
+  height: 100dvh;
   align-self: flex-start;
   background: var(--neu-base) !important;
-  box-shadow: 6px 0 22px rgba(196, 198, 208, 0.7);
-  border-right: 1px solid rgba(255, 255, 255, 0.85);
+  box-shadow: none;
+  border-right: 1px solid rgba(0, 0, 0, 0.07);
   z-index: 30;
 }
 
@@ -587,28 +591,28 @@ textarea.ant-input:not(.ant-input-status-error):focus-visible,
   top: 0;
   z-index: 25;
   background: var(--neu-base) !important;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.92);
-  box-shadow: 0 4px 18px rgba(196, 198, 208, 0.45);
+  border-bottom: 1px solid rgba(0, 0, 0, 0.07);
+  box-shadow: none;
   height: auto !important;
-  min-height: 66px;
+  min-height: 52px;
   line-height: normal !important;
-  padding: 12px 28px !important;
+  padding: 8px 20px !important;
   width: 100%;
   min-width: 0;
 }
 
 .neu-table-surface .ant-table {
-  font-size: 14.5px !important;
+  font-size: 13.5px !important;
 }
 
 .neu-table-surface .ant-table-thead > tr > th {
-  font-size: 13.5px !important;
-  font-weight: 700 !important;
-  padding: 13px 16px !important;
+  font-size: 12.5px !important;
+  font-weight: 600 !important;
+  padding: 8px 12px !important;
 }
 
 .neu-table-surface .ant-table-tbody > tr > td {
-  padding: 13px 16px !important;
+  padding: 7px 12px !important;
 }
 
 /* Top-level Neumorphic buttons */

@@ -1,11 +1,11 @@
 'use client';
 
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Button, Checkbox, Empty, Input, Popover, Table, Tooltip, Typography } from 'antd';
 import { MoreOutlined, ReloadOutlined, SearchOutlined } from '@ant-design/icons';
 
 const DEFAULT_PAGINATION = {
-  pageSize: 10,
+  pageSize: 25,
   showSizeChanger: true,
   pageSizeOptions: ['10', '25', '50', '100'],
 };
@@ -179,6 +179,8 @@ export default function AppTable({
   surfaceClassName = '',
   tableId,
   hideColumnManager = false,
+  autoHeight,
+  'aria-label': ariaLabel,
   // Server-side mode: parent owns pagination/sort/filter state.
   // Pass serverPagination={{current,pageSize,total}} and onTableChange(info)
   // where info = {page,pageSize,sortBy,sortOrder}. When set, client-side
@@ -188,6 +190,8 @@ export default function AppTable({
   ...props
 }) {
   const [hiddenKeys, setHiddenKeys] = useState(() => new Set());
+  const surfaceRef = useRef(null);
+  const [measuredY, setMeasuredY] = useState(undefined);
 
   useEffect(() => {
     let active = true;
@@ -198,6 +202,37 @@ export default function AppTable({
       active = false;
     };
   }, [tableId]);
+
+  useEffect(() => {
+    if (scroll === false || (scroll && scroll.y !== undefined) || autoHeight === false) {
+      return undefined;
+    }
+    const el = surfaceRef.current;
+    if (!el || typeof window === 'undefined') return undefined;
+    const insideTableContainer = autoHeight === true || Boolean(el.closest('.sh-page-container--table'));
+    if (!insideTableContainer) return undefined;
+
+    const computeHeight = () => {
+      if (window.innerWidth < 768) {
+        setMeasuredY(Math.min(420, Math.max(220, Math.round(window.innerHeight * 0.48))));
+        return;
+      }
+      const rect = el.getBoundingClientRect();
+      if (rect.height > 120) {
+        setMeasuredY(Math.max(220, Math.floor(rect.height - 92)));
+      }
+    };
+
+    computeHeight();
+    if (typeof ResizeObserver === 'undefined') return undefined;
+    const ro = new ResizeObserver(computeHeight);
+    ro.observe(el);
+    window.addEventListener('resize', computeHeight);
+    return () => {
+      ro.disconnect();
+      window.removeEventListener('resize', computeHeight);
+    };
+  }, [autoHeight, scroll]);
 
   const serverSide = serverPagination != null || typeof onTableChange === 'function';
 
@@ -249,14 +284,21 @@ export default function AppTable({
       : serverPagination
         ? {
             current: serverPagination.current ?? 1,
-            pageSize: serverPagination.pageSize ?? 10,
+            pageSize: serverPagination.pageSize ?? 25,
             total: serverPagination.total ?? 0,
             showSizeChanger: true,
             showTotal: (t) => `${t} total`,
             pageSizeOptions: ['10', '25', '50', '100'],
           }
         : { ...DEFAULT_PAGINATION, ...(pagination || {}) };
-  const mergedScroll = scroll === false ? undefined : { x: 'max-content', ...(scroll || {}) };
+  const mergedScroll =
+    scroll === false
+      ? undefined
+      : {
+          x: 'max-content',
+          ...(measuredY !== undefined ? { y: measuredY } : {}),
+          ...(scroll || {}),
+        };
 
   const handleServerChange = (paginationInfo, filters, sorter) => {
     if (!onTableChange) return;
@@ -361,7 +403,13 @@ export default function AppTable({
 
   if (noSurface) return table;
   return (
-    <div className={`neu-table-surface${surfaceClassName ? ` ${surfaceClassName}` : ''}`}>
+    <div
+      ref={surfaceRef}
+      role="region"
+      aria-label={ariaLabel || 'Data table'}
+      className={`neu-table-surface${measuredY !== undefined ? ' sh-table-autoheight' : ''}${surfaceClassName ? ` ${surfaceClassName}` : ''}`}
+      style={measuredY !== undefined ? { flex: '1 1 0%', minHeight: 0, display: 'flex', flexDirection: 'column' } : undefined}
+    >
       {table}
     </div>
   );

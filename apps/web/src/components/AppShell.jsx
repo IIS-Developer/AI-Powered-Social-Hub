@@ -7,11 +7,13 @@ import {
   ApiOutlined,
   BarChartOutlined,
   BellOutlined,
+  CompressOutlined,
   ContactsOutlined,
   CrownOutlined,
   DashboardOutlined,
   DatabaseOutlined,
   EditOutlined,
+  ExpandOutlined,
   FilePdfOutlined,
   FormOutlined,
   HomeOutlined,
@@ -26,12 +28,15 @@ import {
   SettingOutlined,
   TeamOutlined,
 } from '@ant-design/icons';
-import { Avatar, Badge, Button, Input, Layout, List, Modal, Menu, Select, Space, Tag, Typography } from 'antd';
+import { Avatar, Badge, Button, Input, Layout, List, Modal, Menu, Select, Space, Tag, Tooltip, Typography } from 'antd';
 import { useAuth } from '../context/AuthContext';
+import { useThemeDensity } from '../context/ThemeDensityContext';
 import { apiRequest, getAccessToken, prefetchGet, SWAGGER_URL } from '../services/apiClient';
 import { canAccessNavItem, canAccessRoute, hasModule, hasPermission, NAV_ITEMS, ROUTE_ACCESS } from '../lib/permissions';
+import { getNavItemByPath, getPageDocumentTitle } from '../lib/navigation';
 import { PERMISSIONS } from '@social-hub/shared';
 import { getCurrentShopSlug, useRootPlatformUrl } from '../lib/domain';
+import { PageActionsSlot, PageToolbarProvider } from './shared';
 import SocketStatusChip from './SocketStatusChip';
 
 const { Header, Sider, Content } = Layout;
@@ -70,6 +75,14 @@ function AppShellInner({ children }) {
   const pathname = usePathname();
   const router = useRouter();
   const { user, authReady, activeClientId, logout } = useAuth();
+  const { density, toggleDensity } = useThemeDensity();
+  const currentNav = getNavItemByPath(pathname);
+
+  useEffect(() => {
+    if (typeof document !== 'undefined') {
+      document.title = getPageDocumentTitle(pathname);
+    }
+  }, [pathname]);
   // Always start expanded so SSR and the first client render match;
   // the saved preference is applied in an effect after hydration.
   const [collapsed, setCollapsedState] = useState(false);
@@ -581,7 +594,8 @@ function AppShellInner({ children }) {
 
   return (
     <InShellContext.Provider value={true}>
-      <Layout className="neu-shell" style={{ height: '100vh' }}>
+      <PageToolbarProvider>
+      <Layout className="neu-shell" style={{ height: '100dvh' }}>
       <Sider
         className="neu-sider"
         width={256}
@@ -667,13 +681,47 @@ function AppShellInner({ children }) {
             gap: 12,
           }}
         >
-          <Space size={10} wrap>
+          <Space size={10} wrap style={{ minWidth: 0 }}>
             <Button
               size="middle"
               aria-label={collapsed ? 'Expand navigation sidebar' : 'Collapse navigation sidebar'}
               icon={collapsed ? <MenuUnfoldOutlined style={{ color: '#4F46E5' }} /> : <MenuFoldOutlined style={{ color: '#4F46E5' }} />}
               onClick={() => setCollapsed((prev) => !prev)}
             />
+            {currentNav && (
+              <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
+                <Text
+                  strong
+                  ellipsis
+                  style={{ fontSize: 15, color: 'var(--neu-heading)', maxWidth: 220, lineHeight: 1.2 }}
+                >
+                  {currentNav.label}
+                </Text>
+                {currentNav.description && (
+                  <Tooltip title={currentNav.description}>
+                    <span
+                      tabIndex={0}
+                      aria-label={`${currentNav.label} info`}
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        width: 16,
+                        height: 16,
+                        borderRadius: '50%',
+                        fontSize: 11,
+                        color: 'var(--neu-muted)',
+                        border: '1px solid rgba(87, 87, 98, 0.35)',
+                        cursor: 'help',
+                        flexShrink: 0,
+                      }}
+                    >
+                      ?
+                    </span>
+                  </Tooltip>
+                )}
+              </div>
+            )}
             {user?.role === 'super_admin' && (
               <Tag color="purple" style={{ margin: 0 }}>
                 Super Admin
@@ -687,7 +735,18 @@ function AppShellInner({ children }) {
             <SocketStatusChip />
           </Space>
 
-          <Space wrap size={[10, 8]} style={{ justifyContent: 'flex-end', maxWidth: '100%' }}>
+          <Space wrap size={[8, 6]} style={{ justifyContent: 'flex-end', maxWidth: '100%' }}>
+            <div id="sh-topbar-actions" style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }} />
+            <PageActionsSlot />
+            <Tooltip title={density === 'compact' ? 'Switch to Comfortable spacing' : 'Switch to Compact spacing'}>
+              <Button
+                size="small"
+                type="text"
+                aria-label="Toggle UI density"
+                icon={density === 'compact' ? <ExpandOutlined /> : <CompressOutlined />}
+                onClick={toggleDensity}
+              />
+            </Tooltip>
             <a href={landingHref}>
               <Button icon={<HomeOutlined style={{ color: '#2563EB' }} />}>Landing</Button>
             </a>
@@ -745,9 +804,9 @@ function AppShellInner({ children }) {
 
         <Content
           className="neu-content"
-          style={{ padding: '28px 34px 48px', maxWidth: 1440, width: '100%', minWidth: 0, margin: '0 auto' }}
+          style={{ padding: '14px 20px 18px', maxWidth: 1440, width: '100%', minWidth: 0, margin: '0 auto' }}
         >
-          <div className="neu-fade-up">
+          <div className="neu-fade-up" style={{ flex: '1 1 auto', minHeight: 0, display: 'flex', flexDirection: 'column' }}>
           {isRoleBlocked ? (
             <div className="neu-card" style={{ padding: '48px 24px', textAlign: 'center' }}>
               <LockOutlined style={{ fontSize: 40, color: 'var(--neu-muted)' }} />
@@ -877,6 +936,7 @@ function AppShellInner({ children }) {
         </div>
       )}
     </Layout>
+    </PageToolbarProvider>
     </InShellContext.Provider>
   );
 }
