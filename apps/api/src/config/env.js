@@ -39,6 +39,8 @@ export const env = {
   jwtRefreshSecret: requireSecret('JWT_REFRESH_SECRET', 'dev-only-refresh-secret-change-in-env'),
   jwtAccessExpiresIn: process.env.JWT_ACCESS_EXPIRES_IN || '15m',
   jwtRefreshExpiresIn: process.env.JWT_REFRESH_EXPIRES_IN || '7d',
+  requireSendVerification: String(process.env.REQUIRE_SEND_VERIFICATION || 'false').trim().toLowerCase() === 'true',
+  sendVerifySecret: process.env.SEND_VERIFY_SECRET ? String(process.env.SEND_VERIFY_SECRET).trim() : '',
   storageRoot:
     process.env.STORAGE_ROOT ||
     (process.env.VERCEL ? path.join(os.tmpdir(), 'socialhub-storage') : path.resolve(__dirname, '../../storage')),

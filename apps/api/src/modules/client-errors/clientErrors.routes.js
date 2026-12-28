@@ -25,6 +25,7 @@ function sanitizeText(raw, maxLen) {
   s = s.replace(/\?[^\s"'`<>)}\]]+/g, '');
   // Strip Bearer tokens & JWTs
   s = s.replace(/Bearer\s+[A-Za-z0-9\-._~+/]+=*/gi, 'Bearer [REDACTED]');
+  s = s.replace(/\b(password|secret|verificationToken|x-send-verify-token|token|api_?key)\s*[:=]\s*[^\s,;]+/gi, '$1=[REDACTED]');
   s = s.replace(/eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}/g, '[REDACTED_TOKEN]');
   // Strip phone-like digit sequences (8+ digits with optional separators)
   s = s.replace(/\+?\d[\d\s-]{7,}\d/g, '[REDACTED_PHONE]');

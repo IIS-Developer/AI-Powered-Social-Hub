@@ -11,6 +11,7 @@ import { assertStaffWhatsappAccountAccess as assertStaffWhatsappAccess } from '.
 import { sendSuccess } from '../../utils/apiResponse.js';
 import { enqueueJob, QUEUE_NAMES, removeDelayedJob } from '../../queues/queueFactory.js';
 import { idempotency } from '../../middlewares/idempotency.middleware.js';
+import { assertSendVerified } from '../../middlewares/sendVerify.middleware.js';
 import { processPdfDelivery, processPdfDeliveryRetry, validatePdfDeliveryBeforeEnqueue } from './pdfDeliver.processor.js';
 
 const router = Router();
@@ -77,8 +78,28 @@ function parseScheduledAt(raw) {
  *         name: jobId
  *         required: true
  *         schema: { type: integer }
+ *       - in: header
+ *         name: x-send-verify-token
+ *         required: false
+ *         schema: { type: string }
  *     responses:
  *       200: { description: Retried failed deliveries }
+ * /pdf/delivery/{jobId}/schedule:
+ *   patch:
+ *     tags: [PDF]
+ *     summary: Reschedule PDF delivery for a generation job
+ *     security: [{ bearerAuth: [] }]
+ *     parameters:
+ *       - in: path
+ *         name: jobId
+ *         required: true
+ *         schema: { type: integer }
+ *       - in: header
+ *         name: x-send-verify-token
+ *         required: false
+ *         schema: { type: string }
+ *     responses:
+ *       200: { description: PDF delivery rescheduled }
  * /pdf/delivery/{jobId}/report:
  *   get:
  *     tags: [PDF]
@@ -99,6 +120,11 @@ function parseScheduledAt(raw) {
  *     tags: [PDF]
  *     summary: Enqueue personalized PDF delivery over WhatsApp in background queue
  *     security: [{ bearerAuth: [] }]
+ *     parameters:
+ *       - in: header
+ *         name: x-send-verify-token
+ *         required: false
+ *         schema: { type: string }
  *     responses:
  *       202:
  *         description: PDF delivery job queued
@@ -121,6 +147,11 @@ router.post(
         whatsappAccountId: payload.whatsappAccountId,
         actorRole: req.auth?.role,
         documentIds: payload.documentIds || null,
+      });
+
+      await assertSendVerified(req, 'pdf_delivery_send', {
+        targetId: payload.jobId,
+        whatsappAccountId: payload.whatsappAccountId,
       });
 
       const delayMs = scheduledDate ? Math.max(0, scheduledDate.getTime() - Date.now()) : 0;
@@ -276,6 +307,11 @@ router.post(
         return sendSuccess(res, { message: 'No failed PDF deliveries to retry.', data: { retriedSent: 0 } });
       }
 
+      await assertSendVerified(req, 'pdf_delivery_retry', {
+        targetId: jobId,
+        whatsappAccountId: failedAccountsRes.rows[0]?.whatsapp_account_id ?? null,
+      });
+
       const queueInfo = await enqueueJob({
         queueName: QUEUE_NAMES.PDF_DELIVER,
         jobName: `pdf-deliver-retry-${jobId}`,
@@ -400,6 +436,10 @@ router.patch(
         });
       }
       await assertStaffWhatsappAccountAccess(req, whatsappAccountId);
+      await assertSendVerified(req, 'pdf_delivery_reschedule', {
+        targetId: jobId,
+        whatsappAccountId,
+      });
       const curRes = await query(
         `SELECT DISTINCT dd.bullmq_job_id
          FROM document_delivery dd

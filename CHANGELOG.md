@@ -3,6 +3,12 @@
 All notable changes to **AI Powered Social Hub** will be documented in this file.
 Versioning follows [Semantic Versioning](https://semver.org/) (`MAJOR.MINOR.PATCH`).
 
+## [1.1.0-step-up-verification] - 2026-12-28
+
+### Added
+- **Step-Up Authentication (Send Verification)**: Added `REQUIRE_SEND_VERIFICATION` (default `false`) and optional `SEND_VERIFY_SECRET` env vars, migration `008_send_verification_tokens.sql` (`send_verification_tokens` table + `audit_logs` `SEND_VERIFY_FAILED` partial index), `POST /api/v1/auth/verify-send-credentials` (5-attempt / 15-min lockout with `429 Retry-After`, `403 INVALID_CREDENTIALS`, embedded vs worker-RPC WhatsApp connection check, single-use 120s JWT bound to user, session, tenant, purpose, target, and WhatsApp sender), and `assertSendVerified` enforcement on user-triggered campaign & PDF delivery send/retry/resume/schedule endpoints.
+- **Frontend Send Verification UX**: Added `SendVerifyModal.jsx` (flat Ant Design v5 modal, Render cold-start hint & manual retry, `Retry-After` countdown, zero layout shift) and `useSendVerification.js`, wired into `/campaigns` and `/template-studio`, reading `requireSendVerification` live from `GET /api/v1/auth/me`.
+
 ## [1.0.0] - 2026-12-21 (v1.0.0 Handover Release)
 
 ### Added & Hardened

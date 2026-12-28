@@ -32,7 +32,7 @@ import {
 import AppShell from '../../../components/AppShell';
 import ModuleDisabledState, { useIsModuleEnabled } from '../../../components/ModuleDisabledState';
 import { useAuth } from '../../../context/AuthContext';
-import { apiRequest, getCachedResponse } from '../../../services/apiClient';
+import { apiRequest, clearGetCache, getCachedResponse } from '../../../services/apiClient';
 import { socketClient } from '../../../services/socketClient';
 import { hasPermission } from '../../../lib/permissions';
 import { formatDateTime, formatDisplayPhone, formatSenderNumberDisplay } from '../../../lib/format';
@@ -262,6 +262,8 @@ export default function WhatsAppPage() {
         body: { label: draft },
       });
       setQrInfo((prev) => (prev ? { ...prev, label: draft } : prev));
+      setAccounts((prev) => prev.map((a) => (Number(a.id) === Number(qrInfo.accountId) ? { ...a, label: draft } : a)));
+      clearGetCache('/whatsapp');
       await loadData();
     } catch (err) {
       notifyApiError(err);
@@ -436,6 +438,7 @@ export default function WhatsAppPage() {
             size="small"
             rowKey="id"
             loading={loading}
+            scroll={{ x: 'max-content' }}
             pagination={{ pageSize: 10, showSizeChanger: true, pageSizeOptions: ['10', '25', '50', '100'] }}
             dataSource={filteredAccounts}
         columns={[
@@ -474,7 +477,7 @@ export default function WhatsAppPage() {
                 live === 'active' || rec.status === 'connected' || live === 'qr_ready' || live === 'connecting';
               return (
                 <Space wrap>
-                  {live === 'qr_ready' && (
+                  {live === 'qr_ready' && rec.status !== 'connected' && (
                     <Button size="small" type="primary" icon={<QrcodeOutlined />} onClick={() => handleOpenQrModal(rec)}>
                       Show QR / Code
                     </Button>
@@ -759,6 +762,7 @@ export default function WhatsAppPage() {
                 value={qrLabelDraft}
                 onChange={(e) => setQrLabelDraft(e.target.value)}
                 onBlur={handleQrLabelBlur}
+                onPressEnter={handleQrLabelBlur}
                 maxLength={150}
                 placeholder="e.g. Main WhatsApp Number"
               />

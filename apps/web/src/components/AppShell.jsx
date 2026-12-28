@@ -29,7 +29,8 @@ import {
 import { Avatar, Badge, Button, Input, Layout, List, Modal, Menu, Select, Space, Tag, Typography } from 'antd';
 import { useAuth } from '../context/AuthContext';
 import { apiRequest, getAccessToken, prefetchGet, SWAGGER_URL } from '../services/apiClient';
-import { canAccessNavItem, canAccessRoute, hasModule, NAV_ITEMS, ROUTE_ACCESS } from '../lib/permissions';
+import { canAccessNavItem, canAccessRoute, hasModule, hasPermission, NAV_ITEMS, ROUTE_ACCESS } from '../lib/permissions';
+import { PERMISSIONS } from '@social-hub/shared';
 import { getCurrentShopSlug, useRootPlatformUrl } from '../lib/domain';
 import SocketStatusChip from './SocketStatusChip';
 
@@ -204,7 +205,7 @@ function AppShellInner({ children }) {
         list.push({ path: '/auth/sessions', opts: { auth: true } });
         if (isSuper) {
           list.push({ path: '/admin/dashboard', opts: { auth: true } });
-        } else {
+        } else if (hasPermission(user, PERMISSIONS.REPORTS_VIEW)) {
           list.push({ path: '/reports/overview', opts: { auth: true } });
         }
         return list;
@@ -227,7 +228,7 @@ function AppShellInner({ children }) {
         if (isSuper) {
           list.push({ path: '/admin/reports', opts: { auth: true } });
           list.push({ path: '/admin/error-logs?page=1&limit=25', opts: { auth: true } });
-        } else if (hasClientScope) {
+        } else if (hasClientScope && hasPermission(user, PERMISSIONS.REPORTS_VIEW)) {
           list.push({ path: '/reports/overview', opts: { auth: true } });
           list.push({ path: '/reports/delivery-logs', opts: { auth: true } });
         }
@@ -541,11 +542,19 @@ function AppShellInner({ children }) {
         },
       ]
     : [
-        {
-          key: '/dashboard',
-          icon: <DashboardOutlined style={{ color: '#7B68EE' }} />,
-          label: <Link href="/dashboard">Overview</Link>,
-        },
+        (() => {
+          const dashAllowed = !user || canAccessRoute(user, '/dashboard');
+          return {
+            key: '/dashboard',
+            icon: <DashboardOutlined style={{ color: '#7B68EE' }} />,
+            label: (
+              <span style={{ opacity: dashAllowed ? 1 : 0.45, display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                {dashAllowed ? <Link href="/dashboard">Overview</Link> : <span>Overview</span>}
+                {!dashAllowed && <LockOutlined style={{ fontSize: 11, color: 'var(--neu-muted)' }} />}
+              </span>
+            ),
+          };
+        })(),
         ...NAV_GROUPS.map((g) => {
           const children = navChildrenFor(g.key);
           return children.length > 0
