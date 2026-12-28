@@ -32,24 +32,17 @@ import {
 } from '@ant-design/icons';
 import {
   Alert,
-  Button,
   Card,
   Col,
   DatePicker,
   Divider,
-  Form,
-  Input,
   InputNumber,
-  Modal,
   Popconfirm,
   Radio,
   Row,
   Segmented,
-  Select,
   Space,
   Switch,
-  Table,
-  Tag,
   Typography,
 } from 'antd';
 import AppShell from '../../../components/AppShell';
@@ -69,7 +62,21 @@ import { notifySuccess, notifyApiError, notifyWarning, notifyInfo } from '../../
 import { whatsappSenderOptions } from '../../../lib/whatsapp';
 import { PERMISSIONS } from '@social-hub/shared';
 
-import { AppTable, ExcelHeaderNotice, ExcelUploadButton, PageHeader, SectionErrorBoundary } from '../../../components/shared';
+import {
+  ActionButton,
+  AppButton,
+  AppForm,
+  AppInput,
+  AppSelect,
+  AppTable,
+  ExcelHeaderNotice,
+  ExcelUploadButton,
+  FormModal,
+  PageContainer,
+  PageToolbar,
+  SectionErrorBoundary,
+  StatusTag,
+} from '../../../components/shared';
 const { Title, Text, Paragraph } = Typography;
 
 
@@ -276,7 +283,7 @@ export default function TemplateStudioPage() {
   const [clickToPlace, setClickToPlace] = useState(false);
   const [drawRect, setDrawRect] = useState(null);
   const [pendingBoxRect, setPendingBoxRect] = useState(null);
-  const [assignForm] = Form.useForm();
+  const [assignForm] = AppForm.useForm();
 
   // Uploaded Excel or Contact Group data source (no fake AI presets)
   const [dataSourceMode, setDataSourceMode] = useState('excel'); // 'excel' | 'contact_group'
@@ -294,7 +301,7 @@ export default function TemplateStudioPage() {
   const [qrConnectOpen, setQrConnectOpen] = useState(false);
 
   const [editTplOpen, setEditTplOpen] = useState(false);
-  const [tplForm] = Form.useForm();
+  const [tplForm] = AppForm.useForm();
   const [bulkResult, setBulkResult] = useState(null);
   const [selectedDocIds, setSelectedDocIds] = useState([]);
   const [docSearch, setDocSearch] = useState('');
@@ -1690,18 +1697,14 @@ export default function TemplateStudioPage() {
           <Space size={6} wrap>
             <Text strong style={{ fontSize: 13 }}>{title}</Text>
             {isRecipient && (
-              <Tag color="purple" style={{ margin: 0, fontSize: 11 }}>
-                Auto from Excel / Group
-              </Tag>
+              <StatusTag color="purple" value="Auto from Excel / Group" label="Auto from Excel / Group" style={{ margin: 0, fontSize: 11 }} />
             )}
           </Space>
-          <Tag style={{ margin: 0, fontSize: 11 }}>
-            Page {currentBoxPage}
-          </Tag>
+          <StatusTag value={`Page ${currentBoxPage}`} label={`Page ${currentBoxPage}`} style={{ margin: 0, fontSize: 11 }} />
         </div>
 
         {multiline ? (
-          <Input.TextArea
+          <AppInput.TextArea
             rows={rows}
             value={currentValue}
             placeholder={placeholder}
@@ -1709,7 +1712,7 @@ export default function TemplateStudioPage() {
             onChange={(e) => upsertQuickField(effectiveKey, { defaultManualValue: e.target.value })}
           />
         ) : (
-          <Input
+          <AppInput
             value={currentValue}
             placeholder={placeholder}
             onFocus={focusBoxPage}
@@ -1722,7 +1725,7 @@ export default function TemplateStudioPage() {
             <Text style={{ fontSize: 11.5, color: 'var(--neu-muted)', display: 'block', marginBottom: 4 }}>
               Matched Excel Column (for guest names)
             </Text>
-            <Select
+            <AppSelect
               size="small"
               style={{ width: '100%' }}
               allowClear
@@ -1785,9 +1788,9 @@ export default function TemplateStudioPage() {
                   <Text style={{ fontSize: 12.5, color: 'var(--neu-muted)' }}>
                     Open Manual Settings and drag rectangles on any page to map your Excel/CSV or custom fields without overlapping your design.
                   </Text>
-                  <Button type="primary" size="small" onClick={() => setStudioView('manual')}>
+                  <AppButton type="primary" size="small" onClick={() => setStudioView('manual')}>
                     Open Manual Settings
-                  </Button>
+                  </AppButton>
                 </Space>
               </div>
             )}
@@ -1898,17 +1901,13 @@ export default function TemplateStudioPage() {
                             {box.displayLabel || box.fieldKey}
                           </Text>
                           {box.sourceMode === 'dynamic_field' && (
-                            <Tag color="purple" style={{ margin: 0, fontSize: 10 }}>
-                              Per-Recipient
-                            </Tag>
+                            <StatusTag color="purple" value="Per-Recipient" label="Per-Recipient" style={{ margin: 0, fontSize: 10 }} />
                           )}
                         </Space>
-                        <Tag style={{ margin: 0, fontSize: 11 }}>
-                          Page {box.pageNumber || 1}
-                        </Tag>
+                        <StatusTag value={`Page ${box.pageNumber || 1}`} label={`Page ${box.pageNumber || 1}`} style={{ margin: 0, fontSize: 11 }} />
                       </div>
                       {isLong ? (
-                        <Input.TextArea
+                        <AppInput.TextArea
                           rows={2}
                           value={box.defaultManualValue || ''}
                           placeholder={`Enter ${box.displayLabel || box.fieldKey}`}
@@ -1925,7 +1924,7 @@ export default function TemplateStudioPage() {
                           }
                         />
                       ) : (
-                        <Input
+                        <AppInput
                           value={box.defaultManualValue || ''}
                           placeholder={`Enter ${box.displayLabel || box.fieldKey}`}
                           onFocus={() => {
@@ -1946,7 +1945,7 @@ export default function TemplateStudioPage() {
                           <Text style={{ fontSize: 11.5, color: 'var(--neu-muted)', display: 'block', marginBottom: 4 }}>
                             Matched Excel Column
                           </Text>
-                          <Select
+                          <AppSelect
                             size="small"
                             style={{ width: '100%' }}
                             allowClear
@@ -1976,14 +1975,14 @@ export default function TemplateStudioPage() {
                       .filter((m) => Number(m.pageNumber) === pg)
                       .map((m) => m.displayLabel || m.fieldKey);
                     return (
-                      <Tag
+                      <StatusTag
                         key={pg}
                         color={currentPage === pg ? 'purple' : 'default'}
+                        value={`Pg ${pg}: ${labels.length > 0 ? labels.join(', ') : 'Empty'}`}
+                        label={`Pg ${pg}: ${labels.length > 0 ? labels.join(', ') : 'Empty'}`}
                         style={{ cursor: 'pointer', margin: 0 }}
                         onClick={() => setCurrentPage(pg)}
-                      >
-                        Pg {pg}: {labels.length > 0 ? labels.join(', ') : 'Empty'}
-                      </Tag>
+                      />
                     );
                   })}
                 </Space>
@@ -1994,14 +1993,14 @@ export default function TemplateStudioPage() {
 
             <Space wrap style={{ width: '100%', justifyContent: 'space-between' }}>
               <Space wrap>
-                <Button icon={<SaveOutlined />} onClick={handleSaveMappings}>
+                <AppButton icon={<SaveOutlined />} onClick={handleSaveMappings}>
                   Save Layout
-                </Button>
-                <Button icon={<FilePdfOutlined />} onClick={handlePreviewSinglePdf}>
+                </AppButton>
+                <AppButton icon={<FilePdfOutlined />} onClick={handlePreviewSinglePdf}>
                   Test PDF
-                </Button>
+                </AppButton>
               </Space>
-              <Button
+              <AppButton
                 type="primary"
                 icon={<ThunderboltOutlined />}
                 onClick={handleGenerateBulk}
@@ -2011,19 +2010,19 @@ export default function TemplateStudioPage() {
                 }
               >
                 Generate ({recipientCount})
-              </Button>
+              </AppButton>
             </Space>
 
             <Text style={{ fontSize: 12, color: 'var(--neu-muted)' }}>
               Want to upload your own PDF, move boxes, or change fonts, colors &amp; page layout? Open{' '}
-              <Button
+              <AppButton
                 type="link"
                 size="small"
                 style={{ padding: 0, height: 'auto' }}
                 onClick={() => setStudioView('manual')}
               >
                 Manual Settings
-              </Button>
+              </AppButton>
               .
             </Text>
           </Space>
@@ -2037,10 +2036,11 @@ export default function TemplateStudioPage() {
       {!pdfGenEnabled ? (
         <ModuleDisabledState featureName="Template & PDF Studio" />
       ) : (
-      <Space direction="vertical" size={20} style={{ width: '100%' }}>
-        <PageHeader icon={<EditOutlined />} title={<>Template &amp; PDF Studio</>} subtitle={<>1. Upload your own PDF &nbsp;→&nbsp; 2. Load Excel or Contacts &nbsp;→&nbsp; 3. Map fields &amp; generate in bulk.</>}>
-          <Space wrap>
+      <PageContainer>
+        <PageToolbar
+          left={
             <Segmented
+              size="small"
               value={studioView}
               onChange={(v) => setStudioView(v)}
               options={[
@@ -2048,23 +2048,26 @@ export default function TemplateStudioPage() {
                 { label: 'Manual Settings', value: 'manual', icon: <SlidersOutlined /> },
               ]}
             />
-            <Button icon={<FilePdfOutlined />} onClick={handlePreviewSinglePdf} disabled={!selectedTemplateId || !canPdfExport}>
-              Test PDF
-            </Button>
-            <Button
-              type="primary"
-              icon={<ThunderboltOutlined />}
-              onClick={handleGenerateBulk}
-              disabled={
-                !canPdfAdd ||
-                !selectedTemplateId ||
-                (dataSourceMode === 'contact_group' ? !selectedGroupId : !excelData?.rows?.length)
-              }
-            >
-              Generate ({dataSourceMode === 'contact_group' ? groupContacts.length : excelData?.rows?.length || 0})
-            </Button>
-          </Space>
-        </PageHeader>
+          }
+          right={
+            <>
+              <AppButton icon={<FilePdfOutlined />} onClick={handlePreviewSinglePdf} disabled={!selectedTemplateId || !canPdfExport}>
+                Test PDF
+              </AppButton>
+              <ActionButton
+                icon={<ThunderboltOutlined />}
+                onClick={handleGenerateBulk}
+                disabled={
+                  !canPdfAdd ||
+                  !selectedTemplateId ||
+                  (dataSourceMode === 'contact_group' ? !selectedGroupId : !excelData?.rows?.length)
+                }
+              >
+                Generate ({dataSourceMode === 'contact_group' ? groupContacts.length : excelData?.rows?.length || 0})
+              </ActionButton>
+            </>
+          }
+        />
 
         {authReady && !user && (
           <Alert
@@ -2073,7 +2076,7 @@ export default function TemplateStudioPage() {
             message="Sign in to upload PDF templates and Excel files"
             action={
               <Link href="/login">
-                <Button size="small" type="primary">Sign In</Button>
+                <AppButton size="small" type="primary">Sign In</AppButton>
               </Link>
             }
           />
@@ -2101,7 +2104,7 @@ export default function TemplateStudioPage() {
                   <label className="button button--primary button--compact" style={{ cursor: 'pointer' }}>
                     <UploadOutlined />
                     <span>Upload Your PDF</span>
-                    <input
+                    <AppInput
                       type="file"
                       accept="application/pdf,.pdf"
                       style={{ display: 'none' }}
@@ -2109,7 +2112,7 @@ export default function TemplateStudioPage() {
                       disabled={!user || !canTplAdd}
                     />
                   </label>
-                  <Select
+                  <AppSelect
                     style={{ minWidth: 230 }}
                     placeholder="Select saved workspace PDF..."
                     aria-label="Select PDF template"
@@ -2120,7 +2123,7 @@ export default function TemplateStudioPage() {
                       label: `${t.name} (${t.page_count} pg)${t.status === 'archived' ? ' [Archived]' : ''}`,
                     }))}
                   />
-                  <Button
+                  <AppButton
                     icon={<EditOutlined />}
                     aria-label="Edit template metadata"
                     disabled={!activeTemplate || !canTplEdit}
@@ -2133,14 +2136,14 @@ export default function TemplateStudioPage() {
                     onConfirm={handleDeleteTemplate}
                     disabled={!activeTemplate}
                   >
-                    <Button
+                    <AppButton
                       danger
                       icon={<DeleteOutlined />}
                       aria-label="Delete selected template"
                       disabled={!activeTemplate || !canTplDelete}
                     >
                       Delete PDF
-                    </Button>
+                    </AppButton>
                   </Popconfirm>
                 </Space>
             </Col>
@@ -2179,9 +2182,9 @@ export default function TemplateStudioPage() {
                       onFileSelected={handleUploadExcel}
                       disabled={!user || !canPdfAdd}
                     />
-                    <Button icon={<DownloadOutlined />} size="small" onClick={handleDownloadSampleExcel} disabled={!user || !canPdfExport}>
+                    <AppButton icon={<DownloadOutlined />} size="small" onClick={handleDownloadSampleExcel} disabled={!user || !canPdfExport}>
                       Download Sample .xlsx
-                    </Button>
+                    </AppButton>
                     {excelData && (
                       <div style={{ width: '100%' }}>
                         <ExcelHeaderNotice
@@ -2200,7 +2203,7 @@ export default function TemplateStudioPage() {
                   </Space>
                 ) : (
                   <Space wrap>
-                    <Select
+                    <AppSelect
                       style={{ minWidth: 240 }}
                       placeholder="Select contact group..."
                       aria-label="Select contact group for PDF generation"
@@ -2211,7 +2214,7 @@ export default function TemplateStudioPage() {
                         label: `${g.name} (${g.member_count} members)`,
                       }))}
                     />
-                    <Tag color="purple">{groupContacts.length} active contacts</Tag>
+                    <StatusTag color="purple" value={`${groupContacts.length} active contacts`} label={`${groupContacts.length} active contacts`} />
                   </Space>
                 )}
               </div>
@@ -2229,7 +2232,7 @@ export default function TemplateStudioPage() {
                 <Text style={{ fontSize: 12.5, color: 'var(--neu-muted)', whiteSpace: 'nowrap' }}>
                   PDF Filename Pattern:
                 </Text>
-                <Input
+                <AppInput
                   size="small"
                   allowClear
                   placeholder="{first_name}-card"
@@ -2237,9 +2240,7 @@ export default function TemplateStudioPage() {
                   onChange={(e) => setFilenamePattern(e.target.value)}
                   style={{ maxWidth: 230 }}
                 />
-                <Tag color="geekblue" style={{ margin: 0, fontFamily: 'monospace' }}>
-                  Preview: {previewFilename}
-                </Tag>
+                <StatusTag color="geekblue" value={`Preview: ${previewFilename}`} label={`Preview: ${previewFilename}`} style={{ margin: 0, fontFamily: 'monospace' }} />
               </div>
             </Col>
           </Row>
@@ -2251,7 +2252,7 @@ export default function TemplateStudioPage() {
             <Card className="neu-card" variant="borderless">
               <Space style={{ width: '100%', justifyContent: 'space-between', flexWrap: 'wrap', marginBottom: 12 }}>
                 <Space wrap>
-                  <Button
+                  <AppButton
                     aria-label="Previous page"
                     icon={<LeftOutlined />}
                     disabled={currentPage <= 1}
@@ -2260,17 +2261,17 @@ export default function TemplateStudioPage() {
                   {Array.from({ length: pageCount }, (_, i) => i + 1).map((pgNum) => {
                     const countOnPg = mappings.filter((m) => Number(m.pageNumber) === pgNum).length;
                     return (
-                      <Button
+                      <AppButton
                         key={pgNum}
                         size="small"
                         type={currentPage === pgNum ? 'primary' : 'default'}
                         onClick={() => setCurrentPage(pgNum)}
                       >
                         Page {pgNum}{countOnPg > 0 ? ` (${countOnPg})` : ''}
-                      </Button>
+                      </AppButton>
                     );
                   })}
-                  <Button
+                  <AppButton
                     aria-label="Next page"
                     icon={<RightOutlined />}
                     disabled={currentPage >= pageCount}
@@ -2279,13 +2280,13 @@ export default function TemplateStudioPage() {
                 </Space>
 
                 <Space wrap>
-                  <Button
+                  <AppButton
                     aria-label="Zoom out PDF"
                     icon={<ZoomOutOutlined />}
                     onClick={() => setZoom((z) => Math.max(70, z - 15))}
                   />
                   <Text strong>{zoom}%</Text>
-                  <Button
+                  <AppButton
                     aria-label="Zoom in PDF"
                     icon={<ZoomInOutlined />}
                     onClick={() => setZoom((z) => Math.min(145, z + 15))}
@@ -2301,7 +2302,7 @@ export default function TemplateStudioPage() {
                           { label: 'Preview', value: 'preview', icon: <EyeOutlined /> },
                         ]}
                       />
-                      <Button
+                      <AppButton
                         type={clickToPlace ? 'primary' : 'default'}
                         icon={<PlusOutlined />}
                         disabled={!selectedTemplateId}
@@ -2311,14 +2312,14 @@ export default function TemplateStudioPage() {
                         }}
                       >
                         {clickToPlace ? 'Drag on PDF to Select Area...' : 'Draw Field Box'}
-                      </Button>
-                      <Button
+                      </AppButton>
+                      <AppButton
                         icon={<SaveOutlined />}
                         onClick={handleSaveMappings}
                         disabled={!selectedTemplateId || !canTplEdit}
                       >
                         Save Layout
-                      </Button>
+                      </AppButton>
                       {mappings.length > 0 && (
                         <Popconfirm
                           title="Clear all field boxes from this template?"
@@ -2330,9 +2331,9 @@ export default function TemplateStudioPage() {
                             notifySuccess('Cleared', 'Cleared all field boxes. Draw new boxes or click Save Layout.');
                           }}
                         >
-                          <Button danger size="small" icon={<DeleteOutlined />}>
+                          <AppButton danger size="small" icon={<DeleteOutlined />}>
                             Clear Boxes
-                          </Button>
+                          </AppButton>
                         </Popconfirm>
                       )}
                     </>
@@ -2363,20 +2364,20 @@ export default function TemplateStudioPage() {
                           aria-label="Jump to row number"
                         />
                       </Space>
-                      <Button
+                      <AppButton
                         size="small"
                         disabled={activeRowIndex <= 0}
                         onClick={() => setActiveRowIndex((i) => Math.max(0, i - 1))}
                       >
                         ◀ Prev Row
-                      </Button>
-                      <Button
+                      </AppButton>
+                      <AppButton
                         size="small"
                         disabled={activeRowIndex >= previewRows.length - 1}
                         onClick={() => setActiveRowIndex((i) => Math.min(previewRows.length - 1, i + 1))}
                       >
                         Next Row ▶
-                      </Button>
+                      </AppButton>
                     </Space>
                   </Space>
                 </div>
@@ -2510,7 +2511,7 @@ export default function TemplateStudioPage() {
                           isSelected &&
                           box.sourceMode === 'manual_entry' &&
                           !String(box.defaultManualValue || '').includes('\n') ? (
-                            <input
+                            <AppInput
                               aria-label={`Manual text for ${box.displayLabel}`}
                               value={box.defaultManualValue || ''}
                               onMouseDown={(e) => e.stopPropagation()}
@@ -2576,7 +2577,7 @@ export default function TemplateStudioPage() {
                     <label className="button button--primary" style={{ cursor: 'pointer', display: 'inline-flex' }}>
                       <UploadOutlined />
                       <span>Upload Your PDF</span>
-                      <input
+                      <AppInput
                         type="file"
                         accept="application/pdf,.pdf"
                         style={{ display: 'none' }}
@@ -2602,15 +2603,15 @@ export default function TemplateStudioPage() {
                 title="Placement Box Inspector"
                 extra={
                   <Space size={6}>
-                    <Button
+                    <AppButton
                       size="small"
                       icon={<HeartOutlined />}
                       onClick={() => setStudioView('quick')}
                     >
                       Quick Edit
-                    </Button>
+                    </AppButton>
                     {selectedMapping && (
-                      <Button
+                      <AppButton
                         danger
                         size="small"
                         aria-label="Remove placement box"
@@ -2637,7 +2638,7 @@ export default function TemplateStudioPage() {
                     {selectedMapping.sourceMode !== 'manual_entry' && (
                       <div>
                         <Text style={{ fontSize: 12 }}>Template Field Key</Text>
-                        <Select
+                        <AppSelect
                           style={{ width: '100%' }}
                           showSearch
                           value={selectedMapping.fieldKey}
@@ -2655,7 +2656,7 @@ export default function TemplateStudioPage() {
                     {selectedMapping.sourceMode !== 'dynamic_field' && (
                       <div>
                         <Text style={{ fontSize: 12 }}>Manual Value (editable directly inside box)</Text>
-                        <Input
+                        <AppInput
                           value={selectedMapping.defaultManualValue}
                           onChange={(e) => updateSelected({ defaultManualValue: e.target.value })}
                           placeholder="Type fixed text for this spot"
@@ -2666,7 +2667,7 @@ export default function TemplateStudioPage() {
                     {excelData?.columns?.length > 0 && selectedMapping.sourceMode !== 'manual_entry' && (
                       <div>
                         <Text style={{ fontSize: 12 }}>Map to Uploaded Excel Column</Text>
-                        <Select
+                        <AppSelect
                           style={{ width: '100%' }}
                           allowClear
                           placeholder="Auto-matched by name"
@@ -2682,7 +2683,7 @@ export default function TemplateStudioPage() {
                     <Row gutter={8}>
                       <Col span={12}>
                         <Text style={{ fontSize: 12 }}>Box Label</Text>
-                        <Input
+                        <AppInput
                           value={selectedMapping.displayLabel}
                           onChange={(e) => updateSelected({ displayLabel: e.target.value })}
                         />
@@ -2705,7 +2706,7 @@ export default function TemplateStudioPage() {
 
                     <div>
                       <Text style={{ fontSize: 12 }}>Font Family</Text>
-                      <Select
+                      <AppSelect
                         style={{ width: '100%' }}
                         aria-label="Font family"
                         value={selectedMapping.fontFamily || 'NotoSans'}
@@ -2732,7 +2733,7 @@ export default function TemplateStudioPage() {
                       </Col>
                       <Col span={8}>
                         <Text style={{ fontSize: 12, display: 'block' }}>Color</Text>
-                        <input
+                        <AppInput
                           type="color"
                           aria-label="Text color"
                           value={selectedMapping.fontColor}
@@ -2743,21 +2744,21 @@ export default function TemplateStudioPage() {
                       <Col span={8}>
                         <Text style={{ fontSize: 12, display: 'block' }}>Align</Text>
                         <Space>
-                          <Button
+                          <AppButton
                             size="small"
                             aria-label="Align left"
                             type={selectedMapping.alignment === 'left' ? 'primary' : 'default'}
                             icon={<AlignLeftOutlined />}
                             onClick={() => updateSelected({ alignment: 'left' })}
                           />
-                          <Button
+                          <AppButton
                             size="small"
                             aria-label="Align center"
                             type={selectedMapping.alignment === 'center' ? 'primary' : 'default'}
                             icon={<AlignCenterOutlined />}
                             onClick={() => updateSelected({ alignment: 'center' })}
                           />
-                          <Button
+                          <AppButton
                             size="small"
                             aria-label="Align right"
                             type={selectedMapping.alignment === 'right' ? 'primary' : 'default'}
@@ -2801,7 +2802,7 @@ export default function TemplateStudioPage() {
                   title={`Uploaded Excel Rows (${filteredExcelRows.length}${excelSearch.trim() ? ` of ${excelData.rowCount}` : ''})`}
                   variant="borderless"
                 >
-                  <Input
+                  <AppInput
                     allowClear
                     prefix={<SearchOutlined style={{ color: 'var(--neu-muted)' }} />}
                     placeholder="Search name, phone, or any value..."
@@ -2859,7 +2860,7 @@ export default function TemplateStudioPage() {
                 {`Generated PDFs — Job #${bulkResult.jobId} (${bulkResult.completedCount}/${bulkResult.totalCount})`}
               </Title>
               <Space wrap>
-                <Select
+                <AppSelect
                   style={{ minWidth: 210 }}
                   placeholder="Pick WhatsApp Sender..."
                   value={selectedSenderId}
@@ -2880,7 +2881,7 @@ export default function TemplateStudioPage() {
                     placeholder="Pick future date & time..."
                   />
                 )}
-                <Button
+                <AppButton
                   type="primary"
                   icon={<SendOutlined />}
                   loading={sendingJob}
@@ -2892,16 +2893,16 @@ export default function TemplateStudioPage() {
                     : selectedDocIds.length > 0
                       ? `Send Selected (${selectedDocIds.length}) via WhatsApp`
                       : 'Send All via WhatsApp'}
-                </Button>
-                <Button
+                </AppButton>
+                <AppButton
                   icon={<DownloadOutlined />}
                   onClick={() => handleDownloadAllZip(bulkResult.jobId)}
                 >
                   Download All (.ZIP)
-                </Button>
+                </AppButton>
               </Space>
             </div>
-            <Input
+            <AppInput
               allowClear
               prefix={<SearchOutlined style={{ color: 'var(--neu-muted)' }} />}
               placeholder="Filter generated PDFs by filename, name, or phone..."
@@ -2925,14 +2926,14 @@ export default function TemplateStudioPage() {
                   return String(doc.filename || '').toLowerCase().includes(q) || rvText.includes(q);
                 })}
                 columns={[
-                  { title: 'Doc ID', dataIndex: 'id', width: 80, render: (id) => <Tag>#{id}</Tag> },
+                  { title: 'Doc ID', dataIndex: 'id', width: 80, render: (id) => <StatusTag value={`#${id}`} label={`#${id}`} /> },
                   {
                     title: 'Filename',
                     dataIndex: 'filename',
                     render: (f, rec) =>
                       renamingDocId === rec.id ? (
                         <Space size={4}>
-                          <Input
+                          <AppInput
                             size="small"
                             value={renameDraft}
                             onChange={(e) => setRenameDraft(e.target.value)}
@@ -2941,7 +2942,7 @@ export default function TemplateStudioPage() {
                             style={{ width: 190 }}
                             suffix=".pdf"
                           />
-                          <Button
+                          <AppButton
                             size="small"
                             type="primary"
                             icon={<CheckOutlined />}
@@ -2949,7 +2950,7 @@ export default function TemplateStudioPage() {
                             aria-label="Save filename"
                             onClick={() => handleRenameDoc(rec.id)}
                           />
-                          <Button
+                          <AppButton
                             size="small"
                             icon={<CloseOutlined />}
                             disabled={renamingSaving}
@@ -3003,9 +3004,7 @@ export default function TemplateStudioPage() {
                               : s;
                       return (
                         <Space size={6} wrap>
-                          <Tag color={color} style={{ margin: 0, textTransform: 'capitalize' }}>
-                            {label}
-                          </Tag>
+                          <StatusTag color={color} value={label} label={label} style={{ margin: 0, textTransform: 'capitalize' }} />
                           {s === 'scheduled' && rec.scheduledAt && (
                             <Text type="secondary" style={{ fontSize: 11.5 }}>
                               {new Date(rec.scheduledAt).toLocaleString()}
@@ -3024,23 +3023,23 @@ export default function TemplateStudioPage() {
                     title: 'Actions',
                     render: (_, rec) => (
                       <Space size={6}>
-                        <Button
+                        <AppButton
                           size="small"
                           type="primary"
                           icon={<EyeOutlined />}
                           onClick={() => handleViewDoc(rec.id, rec.filename)}
                         >
                           View
-                        </Button>
-                        <Button
+                        </AppButton>
+                        <AppButton
                           size="small"
                           icon={<DownloadOutlined />}
                           onClick={() => handleDownloadDoc(rec.id, rec.filename)}
                         >
                           PDF
-                        </Button>
+                        </AppButton>
                         {canPdfAdd && rec.status === 'generated' && (
-                          <Button
+                          <AppButton
                             size="small"
                             icon={<EditOutlined />}
                             aria-label={`Rename ${rec.filename}`}
@@ -3050,7 +3049,7 @@ export default function TemplateStudioPage() {
                             }}
                           >
                             Rename
-                          </Button>
+                          </AppButton>
                         )}
                       </Space>
                     ),
@@ -3059,18 +3058,18 @@ export default function TemplateStudioPage() {
               />
           </Card>
         )}
-      </Space>
+      </PageContainer>
       )}
 
-      <Modal
+      <FormModal
         open={Boolean(pendingBoxRect)}
         onCancel={() => setPendingBoxRect(null)}
         onOk={() => assignForm.submit()}
         okText="Place Field"
         title={`Assign Field on Page ${pendingBoxRect?.pageNumber || currentPage}`}
       >
-        <Form form={assignForm} layout="vertical" onFinish={handleConfirmDrawnBox}>
-          <Form.Item label="Field Source" name="sourceMode">
+        <AppForm form={assignForm} layout="vertical" onFinish={handleConfirmDrawnBox}>
+          <AppForm.Item label="Field Source" name="sourceMode">
             <Segmented
               block
               options={[
@@ -3078,18 +3077,18 @@ export default function TemplateStudioPage() {
                 { label: 'Fixed Manual Text', value: 'manual_entry' },
               ]}
             />
-          </Form.Item>
+          </AppForm.Item>
 
-          <Form.Item noStyle shouldUpdate={(prev, cur) => prev.sourceMode !== cur.sourceMode}>
+          <AppForm.Item noStyle shouldUpdate={(prev, cur) => prev.sourceMode !== cur.sourceMode}>
             {({ getFieldValue }) =>
               getFieldValue('sourceMode') === 'manual_entry' ? (
                 <>
-                  <Form.Item label="Label" name="displayLabel" rules={[{ required: true, message: 'Enter a label' }]}>
-                    <Input placeholder="e.g. Event Date" />
-                  </Form.Item>
-                  <Form.Item label="Fixed Text" name="defaultManualValue" rules={[{ required: true, message: 'Enter fixed text' }]}>
-                    <Input.TextArea rows={2} placeholder="Text that stays the same on every PDF" />
-                  </Form.Item>
+                  <AppForm.Item label="Label" name="displayLabel" rules={[{ required: true, message: 'Enter a label' }]}>
+                    <AppInput placeholder="e.g. Event Date" />
+                  </AppForm.Item>
+                  <AppForm.Item label="Fixed Text" name="defaultManualValue" rules={[{ required: true, message: 'Enter fixed text' }]}>
+                    <AppInput.TextArea rows={2} placeholder="Text that stays the same on every PDF" />
+                  </AppForm.Item>
                 </>
               ) : (
                 <>
@@ -3102,8 +3101,8 @@ export default function TemplateStudioPage() {
                     />
                   )}
                   {excelData?.columns?.length > 0 && (
-                    <Form.Item label="Pick Column from Uploaded Excel / CSV" name="excelColumn">
-                      <Select
+                    <AppForm.Item label="Pick Column from Uploaded Excel / CSV" name="excelColumn">
+                      <AppSelect
                         allowClear
                         showSearch
                         placeholder="Select uploaded column..."
@@ -3117,14 +3116,14 @@ export default function TemplateStudioPage() {
                           }
                         }}
                       />
-                    </Form.Item>
+                    </AppForm.Item>
                   )}
-                  <Form.Item
+                  <AppForm.Item
                     label="Field Key (matches Excel/CSV column or Dynamic Field)"
                     name="fieldKey"
                     rules={[{ required: true, message: 'Select or enter a field key' }]}
                   >
-                    <Select
+                    <AppSelect
                       showSearch
                       placeholder="Select a field..."
                       options={fieldChoices}
@@ -3136,54 +3135,54 @@ export default function TemplateStudioPage() {
                         });
                       }}
                     />
-                  </Form.Item>
-                  <Form.Item label="Box Label" name="displayLabel">
-                    <Input placeholder="e.g. Full Name" />
-                  </Form.Item>
+                  </AppForm.Item>
+                  <AppForm.Item label="Box Label" name="displayLabel">
+                    <AppInput placeholder="e.g. Full Name" />
+                  </AppForm.Item>
                 </>
               )
             }
-          </Form.Item>
+          </AppForm.Item>
 
           <Row gutter={12}>
             <Col span={12}>
-              <Form.Item label="Font Size" name="fontSize">
+              <AppForm.Item label="Font Size" name="fontSize">
                 <InputNumber min={8} max={48} style={{ width: '100%' }} />
-              </Form.Item>
+              </AppForm.Item>
             </Col>
             <Col span={12}>
-              <Form.Item label="Alignment" name="alignment">
-                <Select
+              <AppForm.Item label="Alignment" name="alignment">
+                <AppSelect
                   options={[
                     { value: 'left', label: 'Left' },
                     { value: 'center', label: 'Center' },
                     { value: 'right', label: 'Right' },
                   ]}
                 />
-              </Form.Item>
+              </AppForm.Item>
             </Col>
           </Row>
-        </Form>
-      </Modal>
+        </AppForm>
+      </FormModal>
 
-      <Modal
+      <FormModal
         open={Boolean(pdfViewer)}
         onCancel={closePdfViewer}
         width={900}
         title={pdfViewer ? `Viewing: ${pdfViewer.filename}` : 'PDF Preview'}
         footer={[
           pdfViewer && (
-            <Button
+            <AppButton
               key="dl"
               icon={<DownloadOutlined />}
               onClick={() => handleDownloadDoc(pdfViewer.docId, pdfViewer.filename)}
             >
               Download PDF
-            </Button>
+            </AppButton>
           ),
-          <Button key="close" type="primary" onClick={closePdfViewer}>
+          <AppButton key="close" type="primary" onClick={closePdfViewer}>
             Close
-          </Button>,
+          </AppButton>,
         ]}
       >
         {pdfViewer && (
@@ -3193,34 +3192,34 @@ export default function TemplateStudioPage() {
             style={{ width: '100%', height: '72vh', border: 'none', borderRadius: 10 }}
           />
         )}
-      </Modal>
+      </FormModal>
 
-      <Modal
+      <FormModal
         open={editTplOpen}
         onCancel={() => setEditTplOpen(false)}
         onOk={() => tplForm.submit()}
         title="Edit PDF Template Details"
       >
-        <Form form={tplForm} layout="vertical" onFinish={handleSaveTemplateMeta}>
-          <Form.Item label="Template Name" name="name" rules={[{ required: true }]}>
-            <Input />
-          </Form.Item>
-          <Form.Item label="Category" name="category">
-            <Input placeholder="e.g. Invitation, Booth Slip, Certificate" />
-          </Form.Item>
-          <Form.Item label="Description" name="description">
-            <Input.TextArea rows={2} />
-          </Form.Item>
-          <Form.Item label="Status" name="status">
-            <Select
+        <AppForm form={tplForm} layout="vertical" onFinish={handleSaveTemplateMeta}>
+          <AppForm.Item label="Template Name" name="name" rules={[{ required: true }]}>
+            <AppInput />
+          </AppForm.Item>
+          <AppForm.Item label="Category" name="category">
+            <AppInput placeholder="e.g. Invitation, Booth Slip, Certificate" />
+          </AppForm.Item>
+          <AppForm.Item label="Description" name="description">
+            <AppInput.TextArea rows={2} />
+          </AppForm.Item>
+          <AppForm.Item label="Status" name="status">
+            <AppSelect
               options={[
                 { value: 'active', label: 'Active' },
                 { value: 'archived', label: 'Archived' },
               ]}
             />
-          </Form.Item>
-        </Form>
-      </Modal>
+          </AppForm.Item>
+        </AppForm>
+      </FormModal>
 
       <WhatsappQrConnectModal
         open={qrConnectOpen}
