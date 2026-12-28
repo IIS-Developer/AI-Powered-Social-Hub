@@ -50,7 +50,7 @@ import { formatDateTime } from '../../../lib/format';
 import { applyFieldErrors, notifyApiError, notifyError, notifySuccess, notifyWarning } from '../../../lib/notify';
 import { PERMISSIONS } from '@social-hub/shared';
 
-import { AppTable, ExcelHeaderNotice, ExcelUploadButton, ExportDataButton, PageHeader, useServerTable } from '../../../components/shared';
+import { AppTable, ExcelHeaderNotice, ExcelUploadButton, ExportDataButton, PageHeader, PhoneNumberInput, useServerTable, validatePhoneValue } from '../../../components/shared';
 const { Title, Text } = Typography;
 
 function renderDynamicFieldInput(field) {
@@ -1115,21 +1115,13 @@ export default function ContactsPage() {
           <Form.Item
             label="Mobile Number"
             name="mobileNumber"
-            extra="Enter 10 digits or include country code (e.g. +919876543210 or +14155551234)."
+            extra="Default country code is +91. Select another country code if needed."
             rules={[
               { required: true, message: 'Mobile number is required' },
-              {
-                validator: (_, val) => {
-                  const digits = String(val || '').replace(/[\s()-]/g, '').replace(/^\+/, '');
-                  if (!/^[0-9]{10,15}$/.test(digits)) {
-                    return Promise.reject(new Error('Must be 10–15 digits'));
-                  }
-                  return Promise.resolve();
-                },
-              },
+              { validator: (_, val) => validatePhoneValue(val, { required: true }) },
             ]}
           >
-            <Input placeholder="10–15 digits (optional +country code)" />
+            <PhoneNumberInput />
           </Form.Item>
           <Form.Item label="Email" name="email">
             <Input placeholder="Optional email" />
@@ -1161,8 +1153,15 @@ export default function ContactsPage() {
           <Form.Item label="Full Name" name="fullName" rules={[{ required: true }]}>
             <Input />
           </Form.Item>
-          <Form.Item label="Mobile Number" name="mobileNumber" rules={[{ required: true }]}>
-            <Input />
+          <Form.Item
+            label="Mobile Number"
+            name="mobileNumber"
+            rules={[
+              { required: true, message: 'Mobile number is required' },
+              { validator: (_, val) => validatePhoneValue(val, { required: true }) },
+            ]}
+          >
+            <PhoneNumberInput />
           </Form.Item>
           <Form.Item label="Email" name="email">
             <Input />
@@ -1218,8 +1217,16 @@ export default function ContactsPage() {
                         </Form.Item>
                       </Col>
                       <Col xs={24} md={8}>
-                        <Form.Item {...restField} label="Mobile Number" name={[name, 'mobileNumber']} rules={[{ required: true }]}>
-                          <Input placeholder="10-15 digits" />
+                        <Form.Item
+                          {...restField}
+                          label="Mobile Number"
+                          name={[name, 'mobileNumber']}
+                          rules={[
+                            { required: true, message: 'Mobile number is required' },
+                            { validator: (_, val) => validatePhoneValue(val, { required: true }) },
+                          ]}
+                        >
+                          <PhoneNumberInput />
                         </Form.Item>
                       </Col>
                       <Col xs={24} md={8}>

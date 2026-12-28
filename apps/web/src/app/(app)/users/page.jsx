@@ -35,7 +35,7 @@ import { hasPermission, CLIENT_ROLE_OPTIONS, ROLE_LABELS } from '../../../lib/pe
 import { applyFieldErrors, notifyApiError, notifySuccess } from '../../../lib/notify';
 import { PERMISSIONS, STAFF_PERMISSION_MATRIX } from '@social-hub/shared';
 
-import { AppTable, ExportDataButton, PageHeader } from '../../../components/shared';
+import { AppTable, ExportDataButton, PageHeader, PhoneNumberInput, validatePhoneValue } from '../../../components/shared';
 const { Title, Text } = Typography;
 
 const CRUD_ACTIONS = ['view', 'add', 'edit', 'delete'];
@@ -616,8 +616,12 @@ export default function UsersRolesPage() {
           <Form.Item label="Email" name="email" rules={[{ required: true, type: 'email' }]}>
             <Input />
           </Form.Item>
-          <Form.Item label="Mobile" name="mobile">
-            <Input placeholder="Optional 10-15 digits" />
+          <Form.Item
+            label="Mobile"
+            name="mobile"
+            rules={[{ validator: (_, val) => validatePhoneValue(val, { required: false }) }]}
+          >
+            <PhoneNumberInput placeholder="Optional 10-digit mobile" />
           </Form.Item>
           <Form.Item label="Password" name="password" rules={[{ required: true, min: 6 }]}>
             <Input.Password />
@@ -657,8 +661,12 @@ export default function UsersRolesPage() {
           <Form.Item label="Full Name" name="fullName" rules={[{ required: true }]}>
             <Input />
           </Form.Item>
-          <Form.Item label="Mobile" name="mobile">
-            <Input placeholder="Optional 10-15 digits" />
+          <Form.Item
+            label="Mobile"
+            name="mobile"
+            rules={[{ validator: (_, val) => validatePhoneValue(val, { required: false }) }]}
+          >
+            <PhoneNumberInput placeholder="Optional 10-digit mobile" />
           </Form.Item>
           <Form.Item
             label="Account Active"

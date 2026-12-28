@@ -4,6 +4,7 @@ export { default as ExcelHeaderNotice } from './ExcelHeaderNotice';
 export { default as ExcelUploadButton } from './ExcelUploadButton';
 export { default as ExportDataButton } from './ExportDataButton';
 export { default as PageHeader } from './PageHeader';
+export { default as PhoneNumberInput, validatePhoneValue } from './PhoneNumberInput';
 export { default as SectionErrorBoundary } from './SectionErrorBoundary';
 export { default as SkeletonPage } from './SkeletonPage';
 export { default as StatCard } from './StatCard';

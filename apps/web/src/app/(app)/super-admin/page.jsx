@@ -46,7 +46,7 @@ import { CLIENT_ROLE_OPTIONS, MODULE_LABELS } from '../../../lib/permissions';
 import { applyFieldErrors, notifyApiError, notifySuccess, notifyWarning } from '../../../lib/notify';
 import { resolveErrorInfo } from '../../../lib/errorMessages';
 
-import { AppTable, ExportDataButton, PageHeader } from '../../../components/shared';
+import { AppTable, ExportDataButton, PageHeader, PhoneNumberInput, validatePhoneValue } from '../../../components/shared';
 const { Title, Text } = Typography;
 
 const INDUSTRY_OPTIONS = [
@@ -955,8 +955,12 @@ export default function SuperAdminPage() {
               </Form.Item>
             </Col>
             <Col xs={24} sm={8}>
-              <Form.Item label="Contact Phone" name="contactPhone">
-                <Input placeholder="Optional" />
+              <Form.Item
+                label="Contact Phone"
+                name="contactPhone"
+                rules={[{ validator: (_, val) => validatePhoneValue(val, { required: false }) }]}
+              >
+                <PhoneNumberInput placeholder="Optional" />
               </Form.Item>
             </Col>
           </Row>
@@ -1093,7 +1097,13 @@ export default function SuperAdminPage() {
             </Form.Item>
           )}
           <Form.Item label="Contact Email" name="contactEmail" rules={[{ type: 'email', message: 'Valid email required' }]}><Input /></Form.Item>
-          <Form.Item label="Contact Phone" name="contactPhone"><Input /></Form.Item>
+          <Form.Item
+            label="Contact Phone"
+            name="contactPhone"
+            rules={[{ validator: (_, val) => validatePhoneValue(val, { required: false }) }]}
+          >
+            <PhoneNumberInput placeholder="Optional" />
+          </Form.Item>
         </Form>
       </Modal>
 
