@@ -130,12 +130,12 @@ export default function WhatsAppPage() {
     }
     try {
       const [aRes, uRes, mRes] = await Promise.all([
-        apiRequest('/whatsapp/accounts', { auth: true, fresh: true, ...waClientOpt }).catch(() => ({ data: [] })),
+        apiRequest('/whatsapp/accounts', { auth: true, ...waClientOpt }).catch(() => ({ data: [] })),
         user.role === 'client_admin' && canWaEdit
           ? apiRequest('/users', { auth: true }).catch(() => ({ data: [] }))
           : Promise.resolve({ data: [] }),
         canWaView
-          ? apiRequest('/whatsapp/messages?limit=100', { auth: true, fresh: true, ...waClientOpt }).catch(() => ({ data: [] }))
+          ? apiRequest('/whatsapp/messages?limit=100', { auth: true, ...waClientOpt }).catch(() => ({ data: [] }))
           : Promise.resolve({ data: [] }),
       ]);
       setAccounts(aRes.data || []);

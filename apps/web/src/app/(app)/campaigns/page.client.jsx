@@ -208,7 +208,7 @@ export default function MessageCampaignsPage() {
       const [aRes, tRes, cRes, gRes, ctRes] = await Promise.all([
         apiRequest('/whatsapp/accounts', { auth: true, ...waClientOpt }).catch(() => ({ data: [] })),
         apiRequest('/message-templates', { auth: true }).catch(() => ({ data: [] })),
-        apiRequest('/campaigns', { auth: true, fresh: true }).catch(() => ({ data: [] })),
+        apiRequest('/campaigns', { auth: true }).catch(() => ({ data: [] })),
         apiRequest('/contact-groups', { auth: true }).catch(() => ({ data: [] })),
         apiRequest('/contacts', { auth: true }).catch(() => ({ data: [] })),
       ]);

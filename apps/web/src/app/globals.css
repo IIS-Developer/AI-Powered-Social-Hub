@@ -382,16 +382,14 @@ textarea.ant-input:not(.ant-input-status-error):focus-visible,
 @keyframes neu-fade-up {
   from {
     opacity: 0;
-    transform: translateY(8px);
   }
   to {
     opacity: 1;
-    transform: translateY(0);
   }
 }
 
 .neu-fade-up {
-  animation: neu-fade-up 0.22s ease both;
+  animation: neu-fade-up 0.1s ease-out both;
 }
 
 @keyframes neu-float {
@@ -987,7 +985,7 @@ input:-webkit-autofill:focus {
 }
 
 .neu-fade-up {
-  animation: neuFadeUp var(--neu-duration) var(--neu-ease) both;
+  animation: neu-fade-up 0.1s ease-out both;
 }
 
 @media (prefers-reduced-motion: reduce) {

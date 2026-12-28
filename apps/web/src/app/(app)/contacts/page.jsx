@@ -135,13 +135,17 @@ export default function ContactsPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [search]);
 
-  const loadAllContacts = useCallback(async () => {
+  const allContactsClientRef = useRef(null);
+  const loadAllContacts = useCallback(async (force = false) => {
     if (!user) return;
     if (user.role === 'super_admin' && !activeClientId) return;
+    if (!force && allContactsClientRef.current === activeClientId && allContacts.length > 0) return;
+    allContactsClientRef.current = activeClientId;
     const cachedAll = getCachedResponse('/contacts', { auth: true, allowStale: true });
     if (cachedAll) {
       const list = cachedAll.data?.data?.items || cachedAll.data?.data || [];
       setAllContacts(Array.isArray(list) ? list : []);
+      if (!cachedAll.isStale) return;
     }
     try {
       const allCRes = await apiRequest('/contacts', { auth: true }).catch(() => ({ data: [] }));
@@ -150,7 +154,7 @@ export default function ContactsPage() {
     } catch {
       // ignore lazy load failure
     }
-  }, [user, activeClientId]);
+  }, [user, activeClientId, allContacts.length]);
 
   const loadData = useCallback(async () => {
     if (!user) return;
@@ -176,13 +180,12 @@ export default function ContactsPage() {
       ]);
       setDynamicFields(((fRes.data || []).filter ? fRes.data : []).filter((f) => f.is_active));
       setGroups(Array.isArray(gRes.data) ? gRes.data : (gRes.data?.items || []));
-      refetchContactsTable();
     } catch (err) {
       notifyApiError(err);
     } finally {
       setLoading(false);
     }
-  }, [user, activeClientId, refetchContactsTable]);
+  }, [user, activeClientId]);
 
   useEffect(() => {
     if (activeTab !== 'groups' && !managingGroup) return undefined;
@@ -709,6 +712,19 @@ export default function ContactsPage() {
                       />
                     )}
 
+                    {serverTable.error && (
+                      <Alert
+                        type="warning"
+                        showIcon
+                        message={serverTable.error?.message || 'Could not load contacts. Server may be waking up.'}
+                        action={
+                          <Button size="small" onClick={refetchContactsTable}>
+                            Retry
+                          </Button>
+                        }
+                      />
+                    )}
+
                       <AppTable
                         tableId="contacts-list"
                         size="small"
@@ -908,7 +924,20 @@ export default function ContactsPage() {
                             />
                           </Space>
                         </Space>
-                          <AppTable
+                        {serverTable.error && (
+                      <Alert
+                        type="warning"
+                        showIcon
+                        message={serverTable.error?.message || 'Could not load contacts. Server may be waking up.'}
+                        action={
+                          <Button size="small" onClick={refetchContactsTable}>
+                            Retry
+                          </Button>
+                        }
+                      />
+                    )}
+
+                      <AppTable
                             tableId="contacts-excel-preview"
                             size="small"
                             rowKey="rowNumber"
@@ -998,6 +1027,19 @@ export default function ContactsPage() {
                       onChange={(e) => setGroupSearch(e.target.value)}
                       style={{ maxWidth: 320 }}
                     />
+                    {serverTable.error && (
+                      <Alert
+                        type="warning"
+                        showIcon
+                        message={serverTable.error?.message || 'Could not load contacts. Server may be waking up.'}
+                        action={
+                          <Button size="small" onClick={refetchContactsTable}>
+                            Retry
+                          </Button>
+                        }
+                      />
+                    )}
+
                       <AppTable
                         tableId="contacts-groups"
                         size="small"

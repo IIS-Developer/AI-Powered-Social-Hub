@@ -26,6 +26,7 @@ export function useServerTable(endpoint, { extraParams = {}, mapData, enabled = 
   const [items, setItems] = useState([]);
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState(null);
   const [nonce, setNonce] = useState(0);
   const seq = useRef(0);
   const mapDataRef = useRef(mapData);
@@ -68,6 +69,7 @@ export function useServerTable(endpoint, { extraParams = {}, mapData, enabled = 
     const cached = getCachedResponse(requestPath, { auth: true, allowStale: true });
     if (cached) {
       applyResponse(cached.data);
+      setError(null);
       setLoading(false);
       if (!cached.isStale) return;
     } else {
@@ -77,11 +79,15 @@ export function useServerTable(endpoint, { extraParams = {}, mapData, enabled = 
     try {
       const res = await apiRequest(requestPath, { auth: true, fresh: Boolean(cached?.isStale) });
       if (mySeq !== seq.current) return;
+      setError(null);
       applyResponse(res);
-    } catch {
-      if (mySeq === seq.current && !cached) {
-        setItems([]);
-        setTotal(0);
+    } catch (err) {
+      if (mySeq === seq.current) {
+        setError(err);
+        if (!cached) {
+          setItems([]);
+          setTotal(0);
+        }
       }
     } finally {
       if (mySeq === seq.current) setLoading(false);
@@ -113,7 +119,8 @@ export function useServerTable(endpoint, { extraParams = {}, mapData, enabled = 
   }, []);
 
   const setQuery = useCallback((q) => {
-    setState((s) => ({ ...s, q: String(q || '').trim(), page: 1 }));
+    const nextQ = String(q || '').trim();
+    setState((s) => (s.q === nextQ ? s : { ...s, q: nextQ, page: 1 }));
   }, []);
 
   const refetch = useCallback(() => setNonce((n) => n + 1), []);
@@ -122,6 +129,7 @@ export function useServerTable(endpoint, { extraParams = {}, mapData, enabled = 
     items,
     total,
     loading,
+    error,
     tableParams: { current: state.page, pageSize: state.pageSize, total },
     handleTableChange,
     setQuery,
