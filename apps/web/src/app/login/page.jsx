@@ -4,6 +4,7 @@ import React, { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { SafetyCertificateOutlined } from '@ant-design/icons';
 import { useAuth } from '../../context/AuthContext';
+import { getDefaultLandingRoute } from '../../lib/permissions';
 import AuthLoginCard from '../../components/AuthLoginCard';
 
 export default function LoginPage() {
@@ -32,19 +33,19 @@ export default function LoginPage() {
   useEffect(() => {
     if (!authReady || !user) return;
     if (user.role !== 'super_admin') {
-      router.replace('/dashboard');
+      router.replace(getDefaultLandingRoute(user));
     }
   }, [authReady, user, router]);
 
   const handleLogin = async (values, replaceOldest = false) => {
-    await login({
+    const loggedIn = await login({
       email: values.workspace_email?.trim(),
       password: values.workspace_password,
       clientCode: shopSlugParam || undefined,
       replaceOldest,
       portal: 'client',
     });
-    router.replace('/dashboard');
+    router.replace(getDefaultLandingRoute(loggedIn));
   };
 
   return (

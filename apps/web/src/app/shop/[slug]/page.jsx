@@ -11,6 +11,7 @@ import { useAuth } from '../../../context/AuthContext';
 import { apiRequest } from '../../../services/apiClient';
 import { useRootPlatformUrl } from '../../../lib/domain';
 import { resolveErrorInfo } from '../../../lib/errorMessages';
+import { getDefaultLandingRoute } from '../../../lib/permissions';
 import AuthLoginCard from '../../../components/AuthLoginCard';
 import LoadingScreen from '../../../components/LoadingScreen';
 
@@ -34,7 +35,7 @@ export default function BrandedShopLoginPage() {
   useEffect(() => {
     if (!authReady || !user) return;
     if (user.role !== 'super_admin' && user.clientCode === slug) {
-      router.replace('/dashboard');
+      router.replace(getDefaultLandingRoute(user));
     }
   }, [authReady, user, router, slug]);
 
@@ -63,14 +64,14 @@ export default function BrandedShopLoginPage() {
   }, [slug]);
 
   const handleLogin = async (values, replaceOldest = false) => {
-    await login({
+    const loggedIn = await login({
       email: values.workspace_email?.trim(),
       password: values.workspace_password,
       clientCode: slug,
       replaceOldest,
       portal: 'client',
     });
-    router.replace('/dashboard');
+    router.replace(getDefaultLandingRoute(loggedIn));
   };
 
   // Show spinner while session is restoring or workspace is loading.

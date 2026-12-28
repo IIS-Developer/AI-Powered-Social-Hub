@@ -30,12 +30,14 @@ async function runSeeds() {
   );
 
   await pool.query(
-    `UPDATE client_users SET password_hash = $1 WHERE user_type = 'client_admin'`,
+    `UPDATE client_users SET password_hash = $1
+     WHERE user_type = 'client_admin' AND email IN ('admin@election-demo.local', 'admin@wedding-demo.local')`,
     [clientAdminHash]
   );
 
   await pool.query(
-    `UPDATE client_users SET password_hash = $1 WHERE user_type = 'client_staff'`,
+    `UPDATE client_users SET password_hash = $1
+     WHERE user_type = 'client_staff' AND email IN ('staff@election-demo.local', 'staff@wedding-demo.local')`,
     [clientStaffHash]
   );
 

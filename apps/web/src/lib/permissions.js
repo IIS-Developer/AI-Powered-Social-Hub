@@ -123,3 +123,12 @@ export const CLIENT_ROLE_OPTIONS = [
   { label: ROLE_LABELS.client_admin, value: 'client_admin' },
   { label: ROLE_LABELS.client_staff, value: 'client_staff' },
 ];
+
+export function getDefaultLandingRoute(user) {
+  if (!user) return '/dashboard';
+  if (user.role === 'super_admin' || canAccessRoute(user, '/dashboard')) {
+    return '/dashboard';
+  }
+  const firstAllowed = NAV_ITEMS.find((item) => item.key !== '/dashboard' && canAccessNavItem(user, item));
+  return firstAllowed ? firstAllowed.key : '/dashboard';
+}
