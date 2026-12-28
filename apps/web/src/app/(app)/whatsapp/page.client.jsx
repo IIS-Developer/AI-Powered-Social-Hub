@@ -5,28 +5,18 @@ import Link from 'next/link';
 import {
   DisconnectOutlined,
   LinkOutlined,
-  MessageOutlined,
   QrcodeOutlined,
   ReloadOutlined,
-  SearchOutlined,
   TeamOutlined,
 } from '@ant-design/icons';
 import {
   Alert,
   App as AntdApp,
   Avatar,
-  Button,
-  Card,
   Col,
-  Input,
-  Modal,
   Row,
-  Select,
   Space,
   Spin,
-  Table,
-  Tabs,
-  Tag,
   Typography,
 } from 'antd';
 import AppShell from '../../../components/AppShell';
@@ -40,8 +30,24 @@ import { formatDateTime, formatDisplayPhone, formatSenderNumberDisplay } from '.
 import { notifyApiError, notifySuccess, notifyWarning } from '../../../lib/notify';
 import { PERMISSIONS } from '@social-hub/shared';
 
-import { AppTable, ConfirmDeleteButton, ExportDataButton, PageHeader, SectionErrorBoundary } from '../../../components/shared';
-const { Title, Text, Paragraph } = Typography;
+import {
+  ActionButton,
+  AppButton,
+  AppInput,
+  AppSelect,
+  AppTable,
+  ConfirmDeleteButton,
+  ExportDataButton,
+  FilterBar,
+  FormModal,
+  PageContainer,
+  PageToolbar,
+  SearchInput,
+  SectionErrorBoundary,
+  SettingsTabs,
+  StatusDot,
+} from '../../../components/shared';
+const { Text, Paragraph } = Typography;
 
 
 function formatMsgTime(v) {
@@ -437,33 +443,29 @@ export default function WhatsAppPage() {
       return true;
     });
     return (
-      <Space direction="vertical" size={12} style={{ width: '100%' }}>
-        <Space wrap size={8}>
-          <Input
-            allowClear
-            prefix={<SearchOutlined />}
+      <Space direction="vertical" size={10} style={{ width: '100%' }}>
+        <FilterBar>
+          <SearchInput
             placeholder="Search sender name or number..."
             value={accountSearch}
             onChange={(e) => setAccountSearch(e.target.value)}
-            style={{ width: 250 }}
           />
-          <Select
+          <AppSelect
             value={accountStatusFilter}
             onChange={setAccountStatusFilter}
-            style={{ width: 170 }}
+            style={{ width: 160 }}
             options={[
               { label: 'All Statuses', value: 'all' },
               ...accStatuses.map((s) => ({ label: s, value: s })),
             ]}
           />
-        </Space>
+        </FilterBar>
           <AppTable
             tableId="whatsapp-accounts"
             size="small"
             rowKey="id"
             loading={loading}
             scroll={{ x: 'max-content' }}
-            pagination={{ pageSize: 10, showSizeChanger: true, pageSizeOptions: ['10', '25', '50', '100'] }}
             dataSource={filteredAccounts}
         columns={[
           { title: 'Sender Name', dataIndex: 'label', render: (v) => <Text strong>{v}</Text> },
@@ -480,10 +482,10 @@ export default function WhatsAppPage() {
             dataIndex: 'status',
             render: (s, rec) => {
               const label = getAccountStatusLabel(s, rec.live_status);
-              if (label === 'ACTIVE') return <Tag color="green">ACTIVE</Tag>;
-              if (label === 'QR READY') return <Tag color="processing">QR READY</Tag>;
-              if (label === 'CONNECTING') return <Tag color="blue">CONNECTING</Tag>;
-              return <Tag color="default">OFFLINE</Tag>;
+              if (label === 'ACTIVE') return <StatusDot status="ACTIVE" color="green" />;
+              if (label === 'QR READY') return <StatusDot status="QR READY" color="processing" />;
+              if (label === 'CONNECTING') return <StatusDot status="CONNECTING" color="blue" />;
+              return <StatusDot status="OFFLINE" color="default" />;
             },
           },
           { title: 'Sent Today', render: (_, rec) => `${rec.messages_sent_today} / ${rec.daily_cap}` },
@@ -500,21 +502,21 @@ export default function WhatsAppPage() {
               const isOnlineOrPending =
                 live === 'active' || rec.status === 'connected' || live === 'qr_ready' || live === 'connecting';
               return (
-                <Space wrap>
+                <Space wrap size={6}>
                   {live === 'qr_ready' && rec.status !== 'connected' && (
-                    <Button size="small" type="primary" icon={<QrcodeOutlined />} onClick={() => handleOpenQrModal(rec)}>
+                    <ActionButton size="small" icon={<QrcodeOutlined />} onClick={() => handleOpenQrModal(rec)}>
                       Show QR / Code
-                    </Button>
+                    </ActionButton>
                   )}
                   {live !== 'active' && rec.status !== 'connected' && (
-                    <Button
+                    <AppButton
                       size="small"
                       type={live === 'qr_ready' ? 'default' : 'primary'}
                       icon={<LinkOutlined />}
                       onClick={() => handleReconnect(rec)}
                     >
                       Reconnect
-                    </Button>
+                    </AppButton>
                   )}
                   {isOnlineOrPending && (
                     <ConfirmDeleteButton
@@ -528,9 +530,9 @@ export default function WhatsAppPage() {
                     </ConfirmDeleteButton>
                   )}
                   {canAssignStaff && (
-                    <Button size="small" icon={<TeamOutlined />} aria-label={`Assign staff to ${rec.label}`} onClick={() => openStaffAssignModal(rec)}>
+                    <AppButton size="small" icon={<TeamOutlined />} aria-label={`Assign staff to ${rec.label}`} onClick={() => openStaffAssignModal(rec)}>
                       Staff
-                    </Button>
+                    </AppButton>
                   )}
                   {live !== 'active' && rec.status !== 'connected' && (
                     <ConfirmDeleteButton
@@ -558,12 +560,12 @@ export default function WhatsAppPage() {
       {/* Left: conversation list */}
       <Col xs={24} md={8} lg={7} style={{ borderRight: '1px solid rgba(208,208,208,0.5)', minWidth: 0 }}>
         <div style={{ padding: '10px 12px' }}>
-          <Input
+          <SearchInput
             size="small"
-            allowClear
             placeholder="Search contacts..."
             value={msgSearch}
             onChange={(e) => setMsgSearch(e.target.value)}
+            style={{ width: '100%' }}
           />
         </div>
         <div style={{ maxHeight: 560, overflowY: 'auto' }}>
@@ -684,34 +686,36 @@ export default function WhatsAppPage() {
       {!whatsappEnabled ? (
         <ModuleDisabledState featureName="WhatsApp" />
       ) : (
-        <Space direction="vertical" size={20} style={{ width: '100%' }}>
-          <PageHeader icon={<MessageOutlined />} title={<>WhatsApp</>} subtitle={<>Link your sender phone and review sent message history.</>}>
-            <Space wrap>
-              <ExportDataButton
-                filename="whatsapp-accounts"
-                title="WhatsApp Accounts"
-                columns={[
-                  { key: 'label', header: 'Sender Name' },
-                  { key: 'phone_number', header: 'Sender Number' },
-                  { key: 'status', header: 'Status' },
-                  { key: 'messages_sent_today', header: 'Sent Today' },
-                  { key: 'daily_cap', header: 'Daily Cap' },
-                ]}
-                rows={accounts.map((a) => ({
-                  label: a.label,
-                  phone_number: formatSenderNumberDisplay(a).text,
-                  status: getAccountStatusLabel(a.status, a.live_status),
-                  messages_sent_today: a.messages_sent_today ?? 0,
-                  daily_cap: a.daily_cap ?? 0,
-                }))}
-              />
-              {user && canWaAdd && (
-                <Button type="primary" icon={<QrcodeOutlined />} loading={connectingLoading} onClick={() => handleQuickConnect()}>
-                  Connect WhatsApp
-                </Button>
-              )}
-            </Space>
-          </PageHeader>
+        <PageContainer scrollMode="table">
+          <PageToolbar
+            right={
+              <>
+                <ExportDataButton
+                  filename="whatsapp-accounts"
+                  title="WhatsApp Accounts"
+                  columns={[
+                    { key: 'label', header: 'Sender Name' },
+                    { key: 'phone_number', header: 'Sender Number' },
+                    { key: 'status', header: 'Status' },
+                    { key: 'messages_sent_today', header: 'Sent Today' },
+                    { key: 'daily_cap', header: 'Daily Cap' },
+                  ]}
+                  rows={accounts.map((a) => ({
+                    label: a.label,
+                    phone_number: formatSenderNumberDisplay(a).text,
+                    status: getAccountStatusLabel(a.status, a.live_status),
+                    messages_sent_today: a.messages_sent_today ?? 0,
+                    daily_cap: a.daily_cap ?? 0,
+                  }))}
+                />
+                {user && canWaAdd && (
+                  <ActionButton icon={<QrcodeOutlined />} loading={connectingLoading} onClick={() => handleQuickConnect()}>
+                    Connect WhatsApp
+                  </ActionButton>
+                )}
+              </>
+            }
+          />
 
           {authReady && !user && (
             <Alert
@@ -720,15 +724,13 @@ export default function WhatsAppPage() {
               message="Sign in to manage WhatsApp accounts"
               action={
                 <Link href="/login">
-                  <Button size="small" type="primary">Sign In</Button>
+                  <ActionButton size="small">Sign In</ActionButton>
                 </Link>
               }
             />
           )}
 
-
-          <Card className="neu-card" variant="borderless">
-            <Tabs
+            <SettingsTabs
               activeKey={activeTab}
               onChange={setActiveTab}
               items={[
@@ -756,22 +758,21 @@ export default function WhatsAppPage() {
                   : []),
               ]}
             />
-          </Card>
-        </Space>
+        </PageContainer>
       )}
 
       {/* QR / pairing modal */}
-      <Modal
+      <FormModal
         open={Boolean(qrInfo)}
         onCancel={() => setQrInfo(null)}
         footer={[
-          <Button
+          <AppButton
             key="refresh"
             icon={<ReloadOutlined />}
             onClick={() => qrInfo && handleOpenQrModal({ id: qrInfo.accountId, label: qrInfo.label })}
           >
             Refresh QR / Status
-          </Button>,
+          </AppButton>,
         ]}
         title={qrInfo ? `WhatsApp Link — ${qrInfo.label}` : 'WhatsApp Pairing'}
       >
@@ -782,7 +783,7 @@ export default function WhatsAppPage() {
               <Text type="secondary" style={{ fontSize: 12.5, display: 'block', marginBottom: 4 }}>
                 Account name (shown in your WhatsApp list — edit anytime)
               </Text>
-              <Input
+              <AppInput
                 value={qrLabelDraft}
                 onChange={(e) => setQrLabelDraft(e.target.value)}
                 onBlur={handleQrLabelBlur}
@@ -795,14 +796,13 @@ export default function WhatsAppPage() {
               {qrInfo.status === 'qr_expired' ? (
                 <div style={{ padding: '20px 0', textAlign: 'center' }}>
                   <Paragraph style={{ marginBottom: 12 }}>QR expired.</Paragraph>
-                  <Button
-                    type="primary"
+                  <ActionButton
                     onClick={() =>
                       handleReconnect({ id: qrInfo.accountId, label: qrInfo.label, phone_number: qrInfo.phoneNumber })
                     }
                   >
                     Get new QR
-                  </Button>
+                  </ActionButton>
                 </div>
               ) : qrInfo.qrDataUrl ? (
                 <>
@@ -842,17 +842,17 @@ export default function WhatsAppPage() {
             </Space>
           </Space>
         )}
-      </Modal>
+      </FormModal>
 
       {/* Staff assign modal */}
-      <Modal
+      <FormModal
         open={Boolean(staffModalAccount)}
         onCancel={() => setStaffModalAccount(null)}
         onOk={handleSaveStaffAssignment}
         title={staffModalAccount ? `Assign Staff — ${staffModalAccount.label}` : 'Assign Staff'}
         okText="Save Assignments"
       >
-        <Select
+        <AppSelect
           mode="multiple"
           style={{ width: '100%' }}
           placeholder="Select staff members..."
@@ -862,7 +862,7 @@ export default function WhatsAppPage() {
             .filter((u) => u.is_active && u.user_type === 'client_staff')
             .map((u) => ({ value: Number(u.id), label: `${u.full_name} (${u.email})` }))}
         />
-      </Modal>
+      </FormModal>
     </AppShell>
   );
 }
