@@ -1620,7 +1620,7 @@ export default function MessageCampaignsPage() {
         </SectionErrorBoundary>
       </Space>
       )}
-      <Modal open={campaignModalOpen} onCancel={() => setCampaignModalOpen(false)} onOk={() => campaignForm.submit()} title="Send a WhatsApp Campaign" okText="Create Campaign">
+      <Modal forceRender open={campaignModalOpen} onCancel={() => setCampaignModalOpen(false)} onOk={() => campaignForm.submit()} title="Send a WhatsApp Campaign" okText="Create Campaign">
         <Form form={campaignForm} layout="vertical" onFinish={handleCreateCampaign}>
           <Form.Item label="Campaign Name" name="name" rules={[{ required: true, message: 'Enter a campaign name' }]}>
             <Input placeholder="e.g. Voter Reminder" />

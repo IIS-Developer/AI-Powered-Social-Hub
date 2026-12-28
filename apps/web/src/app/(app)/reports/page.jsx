@@ -450,11 +450,6 @@ export default function ReportsPage() {
                         </Space>
                       ),
                     },
-                    {
-                      key: 'error-logs',
-                      label: 'Error Logs',
-                      children: <AdminErrorLogsTab />,
-                    },
                   ]
                 : []),
               ...(isSuperAdmin || (data?.failedJobs || []).length >= 0
@@ -504,11 +499,6 @@ export default function ReportsPage() {
                           ]}
                         />
                       ),
-                    },
-                    {
-                      key: 'error-logs',
-                      label: 'Error Logs',
-                      children: <AdminErrorLogsTab />,
                     },
                   ]
                 : []),
@@ -602,6 +592,10 @@ export default function ReportsPage() {
                         );
                       })(),
                     },
+                  ]
+                : []),
+              ...(isSuperAdmin
+                ? [
                     {
                       key: 'error-logs',
                       label: 'Error Logs',

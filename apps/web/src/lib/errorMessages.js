@@ -14,7 +14,7 @@ const ERROR_CODE_MAP = {
   },
   INVALID_CREDENTIALS: {
     title: 'Invalid credentials',
-    message: 'The email, password, or workspace code you entered is incorrect.',
+    message: 'The email or password you entered is incorrect.',
   },
   SEND_VERIFY_TOKEN_REQUIRED: {
     title: 'Verification required',

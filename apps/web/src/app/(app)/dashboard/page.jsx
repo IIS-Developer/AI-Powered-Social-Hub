@@ -100,12 +100,13 @@ export default function DashboardPage() {
       setClientOverview(null);
     } else {
       setAdminDashboard(null);
+      const canViewReports = Boolean(user?.permissions?.includes('*') || user?.permissions?.includes('reports:view'));
       const [sessOutcome, ovOutcome] = await Promise.allSettled([
         apiRequest('/auth/sessions', { auth: true }),
-        apiRequest('/reports/overview', { auth: true }),
+        canViewReports ? apiRequest('/reports/overview', { auth: true }) : Promise.resolve({ data: null }),
       ]);
       setSessions(sessOutcome.status === 'fulfilled' ? sessOutcome.value.data || [] : []);
-      setClientOverview(ovOutcome.status === 'fulfilled' ? ovOutcome.value.data || null : null);
+      setClientOverview(ovOutcome.status === 'fulfilled' ? ovOutcome.value?.data || null : null);
     }
   }, [authReady, user]);
 
@@ -511,6 +512,7 @@ export default function DashboardPage() {
                                 pdf_delivery: 'Send PDFs',
                                 reports: 'Reports & Delivery Logs',
                                 users: 'Team & Permissions',
+                                whats_new: "What's New",
                               };
                               const list = (user.enabledModules || []).filter((m) => m !== 'dashboard');
                               if (list.length === 0) return <Tag color="blue">Standard Workspace</Tag>;
