@@ -40,7 +40,7 @@ import {
 import { PERMISSIONS, PLATFORM_MODULES } from '@social-hub/shared';
 import AppShell from '../../../components/AppShell';
 import { useAuth } from '../../../context/AuthContext';
-import { apiRequest } from '../../../services/apiClient';
+import { apiRequest, getCachedResponse } from '../../../services/apiClient';
 import { CLIENT_ROLE_OPTIONS, MODULE_LABELS } from '../../../lib/permissions';
 import { applyFieldErrors, notifyApiError, notifySuccess, notifyWarning } from '../../../lib/notify';
 import { resolveErrorInfo } from '../../../lib/errorMessages';
@@ -146,16 +146,29 @@ export default function SuperAdminPage() {
 
   const loadClients = useCallback(async () => {
     if (!user || user.role !== 'super_admin') return;
-    setLoading(true);
+    const cachedClients = getCachedResponse('/admin/clients', { auth: true, clientId: false, allowStale: true });
+    const cachedReleases = getCachedResponse('/admin/releases', { auth: true, allowStale: true });
+    if (cachedClients) {
+      setClients(cachedClients.data?.data || []);
+    }
+    if (cachedReleases) {
+      setReleases(cachedReleases.data?.data || []);
+    }
+    if (cachedClients && cachedReleases) {
+      setLoading(false);
+      if (!cachedClients.isStale && !cachedReleases.isStale) return;
+    } else {
+      setLoading(true);
+    }
     try {
       const [list, relRes] = await Promise.all([
         refreshClientsForSuperAdmin(),
-        apiRequest('/admin/releases', { auth: true }),
+        apiRequest('/admin/releases', { auth: true, fresh: Boolean(cachedReleases?.isStale) }),
       ]);
       setClients(list);
       setReleases(relRes.data || []);
     } catch (err) {
-      notifyApiError(err);
+      if (!cachedClients) notifyApiError(err);
     } finally {
       setLoading(false);
     }

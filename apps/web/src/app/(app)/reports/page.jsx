@@ -15,7 +15,7 @@ import {Alert, Button, Card, Col, Input, Row, Segmented, Select, Space, Statisti
 import AppShell from '../../../components/AppShell';
 import ModuleDisabledState, { useIsModuleEnabled } from '../../../components/ModuleDisabledState';
 import { useAuth } from '../../../context/AuthContext';
-import { apiRequest } from '../../../services/apiClient';
+import { apiRequest, getCachedResponse } from '../../../services/apiClient';
 import { formatDateTime } from '../../../lib/format';
 import { activeStatusColor } from '../../../lib/statusColors';
 import { notifyApiError } from '../../../lib/notify';
@@ -44,24 +44,56 @@ export default function ReportsPage() {
 
   const loadReports = useCallback(async () => {
     if (!user) return;
-    setLoading(true);
+    let hasAllFresh = false;
+    let hasAnyCache = false;
+    if (user.role === 'super_admin') {
+      const cachedAdmin = getCachedResponse('/admin/reports', { auth: true, allowStale: true });
+      if (cachedAdmin) {
+        hasAnyCache = true;
+        const d = cachedAdmin.data?.data;
+        setAdminReport(d);
+        setDeliveryLogs(d?.deliveryLogs || []);
+        setData({ campaigns: d?.campaigns || [], auditLogs: d?.auditLogs || [] });
+        hasAllFresh = !cachedAdmin.isStale;
+      }
+    } else {
+      const cachedOv = getCachedResponse('/reports/overview', { auth: true, allowStale: true });
+      const cachedDl = getCachedResponse('/reports/delivery-logs', { auth: true, allowStale: true });
+      if (cachedOv) {
+        hasAnyCache = true;
+        setData(cachedOv.data?.data);
+      }
+      if (cachedDl) {
+        hasAnyCache = true;
+        setDeliveryLogs(cachedDl.data?.data || []);
+      }
+      hasAllFresh = Boolean(cachedOv && !cachedOv.isStale && cachedDl && !cachedDl.isStale);
+    }
+
+    if (hasAnyCache) {
+      setLoading(false);
+      if (hasAllFresh) return;
+    } else {
+      setLoading(true);
+    }
+
     try {
       const promises = [];
       if (user.role === 'super_admin') {
         promises.push(
-          apiRequest('/admin/reports', { auth: true }).then((r) => {
+          apiRequest('/admin/reports', { auth: true, fresh: hasAnyCache }).then((r) => {
             setAdminReport(r.data);
             setDeliveryLogs(r.data?.deliveryLogs || []);
             setData({ campaigns: r.data?.campaigns || [], auditLogs: r.data?.auditLogs || [] });
           })
         );
       } else {
-        promises.push(apiRequest('/reports/overview', { auth: true }).then((r) => setData(r.data)));
-        promises.push(apiRequest('/reports/delivery-logs', { auth: true }).then((r) => setDeliveryLogs(r.data || [])));
+        promises.push(apiRequest('/reports/overview', { auth: true, fresh: hasAnyCache }).then((r) => setData(r.data)));
+        promises.push(apiRequest('/reports/delivery-logs', { auth: true, fresh: hasAnyCache }).then((r) => setDeliveryLogs(r.data || [])));
       }
       await Promise.all(promises);
     } catch (err) {
-      notifyApiError(err);
+      if (!hasAnyCache) notifyApiError(err);
     } finally {
       setLoading(false);
     }

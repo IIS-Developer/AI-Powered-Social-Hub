@@ -31,7 +31,7 @@ import {
 import AppShell from '../../../components/AppShell';
 import LandingPageEditor from '../../../components/LandingPageEditor';
 import { useAuth } from '../../../context/AuthContext';
-import { apiRequest } from '../../../services/apiClient';
+import { apiRequest, getCachedResponse } from '../../../services/apiClient';
 import { hasPermission } from '../../../lib/permissions';
 import { applyFieldErrors, notifyApiError, notifySuccess, notifyWarning } from '../../../lib/notify';
 import { PERMISSIONS } from '@social-hub/shared';
@@ -99,25 +99,51 @@ export default function SettingsPage() {
 
   const loadData = useCallback(async () => {
     if (!user) return;
-    setLoading(true);
+    const tplOpts = { auth: true, ...(isSuperAdmin ? { clientId: false } : {}) };
+    const cachedTpl = getCachedResponse('/message-templates?includeInactive=true', { ...tplOpts, allowStale: true });
+    const cachedFld = isSuperAdmin ? null : getCachedResponse('/config/fields', { auth: true, allowStale: true });
+    const cachedCt = isSuperAdmin ? null : getCachedResponse('/contacts', { auth: true, allowStale: true });
+
+    if (cachedTpl) {
+      setTemplates(cachedTpl.data?.data || []);
+    }
+    if (cachedFld) {
+      setDynamicFields((cachedFld.data?.data || []).filter((f) => f.is_active !== false));
+    }
+    if (cachedCt) {
+      setSampleContact((cachedCt.data?.data || [])[0] || null);
+    }
+
+    const allFresh = Boolean(
+      cachedTpl &&
+        !cachedTpl.isStale &&
+        (isSuperAdmin || (cachedFld && !cachedFld.isStale && cachedCt && !cachedCt.isStale))
+    );
+    if (cachedTpl) {
+      setLoading(false);
+      if (allFresh) return;
+    } else {
+      setLoading(true);
+    }
+
     try {
       const [tplRes, fldRes, ctRes] = await Promise.all([
         apiRequest('/message-templates?includeInactive=true', {
-          auth: true,
-          ...(isSuperAdmin ? { clientId: false } : {}),
+          ...tplOpts,
+          fresh: Boolean(cachedTpl?.isStale),
         }),
         isSuperAdmin
           ? Promise.resolve({ data: [] })
-          : apiRequest('/config/fields', { auth: true }).catch(() => ({ data: [] })),
+          : apiRequest('/config/fields', { auth: true, fresh: Boolean(cachedFld?.isStale) }).catch(() => ({ data: [] })),
         isSuperAdmin
           ? Promise.resolve({ data: [] })
-          : apiRequest('/contacts', { auth: true }).catch(() => ({ data: [] })),
+          : apiRequest('/contacts', { auth: true, fresh: Boolean(cachedCt?.isStale) }).catch(() => ({ data: [] })),
       ]);
       setTemplates(tplRes.data || []);
       setDynamicFields((fldRes.data || []).filter((f) => f.is_active !== false));
       setSampleContact((ctRes.data || [])[0] || null);
     } catch (err) {
-      notifyApiError(err);
+      if (!cachedTpl) notifyApiError(err);
     } finally {
       setLoading(false);
     }

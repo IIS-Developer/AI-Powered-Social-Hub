@@ -3,7 +3,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { CopyOutlined, DeleteOutlined, EyeOutlined, ReloadOutlined, SearchOutlined } from '@ant-design/icons';
 import { Button, Input, Modal, Popconfirm, Select, Space, Tag, Tooltip, Typography } from 'antd';
-import { apiRequest } from '../../services/apiClient';
+import { apiRequest, getCachedResponse } from '../../services/apiClient';
 import { notifyApiError, notifySuccess } from '../../lib/notify';
 import { AppTable, ExportDataButton, StatusTag } from '../shared';
 
@@ -43,21 +43,31 @@ export default function AdminErrorLogsTab() {
   const [selectedLog, setSelectedLog] = useState(null);
 
   const loadLogs = useCallback(async () => {
-    setLoading(true);
+    const qs = new URLSearchParams({
+      page: String(page),
+      limit: String(limit),
+    });
+    if (q.trim()) qs.set('q', q.trim());
+    if (errorType !== 'all') qs.set('errorType', errorType);
+    if (severity !== 'all') qs.set('severity', severity);
+    const reqPath = `/admin/error-logs?${qs.toString()}`;
+    const cached = getCachedResponse(reqPath, { auth: true, allowStale: true });
+    if (cached) {
+      setRows(cached.data?.data || []);
+      setTotal(Number(cached.data?.meta?.total || 0));
+      setSummary(cached.data?.meta?.summary || {});
+      setLoading(false);
+      if (!cached.isStale) return;
+    } else {
+      setLoading(true);
+    }
     try {
-      const qs = new URLSearchParams({
-        page: String(page),
-        limit: String(limit),
-      });
-      if (q.trim()) qs.set('q', q.trim());
-      if (errorType !== 'all') qs.set('errorType', errorType);
-      if (severity !== 'all') qs.set('severity', severity);
-      const res = await apiRequest(`/admin/error-logs?${qs.toString()}`, { auth: true });
+      const res = await apiRequest(reqPath, { auth: true, fresh: Boolean(cached?.isStale) });
       setRows(res.data || []);
       setTotal(Number(res.meta?.total || 0));
       setSummary(res.meta?.summary || {});
     } catch (err) {
-      notifyApiError(err);
+      if (!cached) notifyApiError(err);
     } finally {
       setLoading(false);
     }

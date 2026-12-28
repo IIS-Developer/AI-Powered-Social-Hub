@@ -68,7 +68,7 @@ export default function AppShell({ children }) {
 function AppShellInner({ children }) {
   const pathname = usePathname();
   const router = useRouter();
-  const { user, authReady, logout } = useAuth();
+  const { user, authReady, activeClientId, logout } = useAuth();
   // Always start expanded so SSR and the first client render match;
   // the saved preference is applied in an effect after hydration.
   const [collapsed, setCollapsedState] = useState(false);
@@ -189,33 +189,104 @@ function AppShellInner({ children }) {
   }, [routeDenied, pathname]);
   
   const preloadedChunksRef = React.useRef(new Set());
-  const preloadRouteData = React.useCallback(
+  const getRouteEndpoints = React.useCallback(
     (route) => {
-      if (!user) return;
+      if (!user) return [];
       const isSuper = user.role === 'super_admin';
       const hasClientScope =
-        !isSuper || (typeof window !== 'undefined' && Boolean(window.sessionStorage?.getItem('sh_active_client_id')));
-      if (route === '/whatsapp') {
-        prefetchGet('/whatsapp/accounts', { auth: true, ...(isSuper ? { clientId: false } : {}) });
-        return;
+        !isSuper ||
+        Boolean(activeClientId) ||
+        (typeof window !== 'undefined' && Boolean(window.sessionStorage?.getItem('sh_active_client_id')));
+
+      const list = [];
+      if (route === '/dashboard') {
+        list.push({ path: '/foundation/blueprint', opts: { auth: false } });
+        list.push({ path: '/auth/sessions', opts: { auth: true } });
+        if (isSuper) {
+          list.push({ path: '/admin/dashboard', opts: { auth: true } });
+        } else {
+          list.push({ path: '/reports/overview', opts: { auth: true } });
+        }
+        return list;
       }
       if (route === '/super-admin' && isSuper) {
-        prefetchGet('/admin/clients', { auth: true, clientId: false });
-        return;
+        list.push({ path: '/admin/clients', opts: { auth: true, clientId: false } });
+        list.push({ path: '/admin/releases', opts: { auth: true } });
+        return list;
       }
-      if (!hasClientScope) return;
-      const routeEndpointMap = {
-        '/contacts': '/contacts?page=1&limit=20&paginated=1',
-        '/dynamic-fields': '/config/fields',
-        '/users': '/users',
-        '/campaigns': '/campaigns',
-        '/template-studio': '/pdf/templates',
-        '/reports': '/reports/overview',
-      };
-      const ep = routeEndpointMap[route];
-      if (ep) prefetchGet(ep, { auth: true });
+      if (route === '/whatsapp') {
+        const waOpts = isSuper ? { auth: true, clientId: false } : { auth: true };
+        list.push({ path: '/whatsapp/accounts', opts: waOpts });
+        list.push({ path: '/whatsapp/messages?limit=100', opts: waOpts });
+        if (user.role === 'client_admin') {
+          list.push({ path: '/users', opts: { auth: true } });
+        }
+        return list;
+      }
+      if (route === '/reports') {
+        if (isSuper) {
+          list.push({ path: '/admin/reports', opts: { auth: true } });
+          list.push({ path: '/admin/error-logs?page=1&limit=25', opts: { auth: true } });
+        } else if (hasClientScope) {
+          list.push({ path: '/reports/overview', opts: { auth: true } });
+          list.push({ path: '/reports/delivery-logs', opts: { auth: true } });
+        }
+        return list;
+      }
+      if (route === '/settings') {
+        list.push({
+          path: '/message-templates?includeInactive=true',
+          opts: isSuper ? { auth: true, clientId: false } : { auth: true },
+        });
+        if (!isSuper && hasClientScope) {
+          list.push({ path: '/config/fields', opts: { auth: true } });
+          list.push({ path: '/contacts', opts: { auth: true } });
+        }
+        return list;
+      }
+
+      if (!hasClientScope) return list;
+
+      if (route === '/contacts') {
+        list.push({ path: '/contacts?page=1&limit=20&paginated=1', opts: { auth: true } });
+        list.push({ path: '/contacts', opts: { auth: true } });
+        list.push({ path: '/contact-groups', opts: { auth: true } });
+        list.push({ path: '/config/fields', opts: { auth: true } });
+      } else if (route === '/dynamic-fields') {
+        list.push({ path: '/config/fields', opts: { auth: true } });
+      } else if (route === '/users') {
+        list.push({ path: '/users', opts: { auth: true } });
+      } else if (route === '/campaigns') {
+        list.push({ path: '/campaigns', opts: { auth: true } });
+        list.push({ path: '/message-templates', opts: { auth: true } });
+        list.push({ path: '/contact-groups', opts: { auth: true } });
+        list.push({ path: '/contacts', opts: { auth: true } });
+        list.push({
+          path: '/whatsapp/accounts',
+          opts: isSuper ? { auth: true, clientId: false } : { auth: true },
+        });
+      } else if (route === '/template-studio') {
+        list.push({ path: '/pdf/templates', opts: { auth: true } });
+        list.push({ path: '/config/fields', opts: { auth: true } });
+        list.push({ path: '/contact-groups', opts: { auth: true } });
+        list.push({
+          path: '/whatsapp/accounts',
+          opts: isSuper ? { auth: true, clientId: false } : { auth: true },
+        });
+      }
+      return list;
     },
-    [user]
+    [user, activeClientId]
+  );
+
+  const preloadRouteData = React.useCallback(
+    (route) => {
+      const endpoints = getRouteEndpoints(route);
+      for (const { path, opts } of endpoints) {
+        prefetchGet(path, opts);
+      }
+    },
+    [getRouteEndpoints]
   );
 
   const preloadRouteChunk = React.useCallback((route) => {
@@ -243,27 +314,71 @@ function AppShellInner({ children }) {
   const isSuperAdmin = user?.role === 'super_admin';
 
   useEffect(() => {
-    if (!user) return undefined;
+    if (!authReady || !user || !getAccessToken()) return undefined;
+    let cancelled = false;
     const allowedRoutes = isSuperAdmin
       ? ['/dashboard', '/super-admin', '/contacts', '/dynamic-fields', '/whatsapp', '/campaigns', '/template-studio', '/reports', '/settings']
       : ['/dashboard', ...NAV_ITEMS.filter((item) => canAccessNavItem(user, item)).map((item) => item.key)];
 
-    const runPrefetch = () => {
+    const runPrefetch = async () => {
       for (const route of allowedRoutes) {
+        if (cancelled) return;
         if (route !== pathname) {
           router.prefetch(route);
           preloadRouteChunk(route);
         }
       }
+
+      // Deduplicate all endpoints across allowed routes and warm the cache in small batches
+      // so traversing pages after entering the site is instant.
+      const seen = new Set();
+      const tasks = [];
+      for (const route of allowedRoutes) {
+        for (const item of getRouteEndpoints(route)) {
+          const key = `${item.opts?.clientId === false ? 'p' : 'c'}:${item.path}`;
+          if (!seen.has(key)) {
+            seen.add(key);
+            tasks.push(item);
+          }
+        }
+      }
+
+      const BATCH_SIZE = 3;
+      for (let i = 0; i < tasks.length; i += BATCH_SIZE) {
+        if (cancelled) return;
+        if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
+          break;
+        }
+        const batch = tasks.slice(i, i + BATCH_SIZE);
+        await Promise.allSettled(batch.map(({ path, opts }) => prefetchGet(path, opts)));
+        if (i + BATCH_SIZE < tasks.length && !cancelled) {
+          await new Promise((r) => setTimeout(r, 80));
+        }
+      }
     };
 
+    let idleId = null;
+    let timer = null;
     if (typeof window !== 'undefined' && typeof window.requestIdleCallback === 'function') {
-      const id = window.requestIdleCallback(runPrefetch, { timeout: 2000 });
-      return () => window.cancelIdleCallback(id);
+      idleId = window.requestIdleCallback(() => {
+        runPrefetch();
+      }, { timeout: 1200 });
+    } else {
+      timer = setTimeout(() => {
+        runPrefetch();
+      }, 250);
     }
-    const timer = setTimeout(runPrefetch, 800);
-    return () => clearTimeout(timer);
-  }, [user, isSuperAdmin, pathname, router, preloadRouteChunk]);
+
+    return () => {
+      cancelled = true;
+      if (idleId !== null && typeof window !== 'undefined' && typeof window.cancelIdleCallback === 'function') {
+        window.cancelIdleCallback(idleId);
+      }
+      if (timer !== null) {
+        clearTimeout(timer);
+      }
+    };
+  }, [authReady, user, isSuperAdmin, activeClientId, pathname, router, preloadRouteChunk, getRouteEndpoints]);
 
   const handleMenuClick = ({ key, domEvent }) => {
     if (domEvent?.target?.closest('a')) return;

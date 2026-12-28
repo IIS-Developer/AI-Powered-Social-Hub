@@ -35,7 +35,7 @@ import { FIELD_TYPES, PERMISSIONS } from '@social-hub/shared';
 import AppShell from '../../../components/AppShell';
 import ModuleDisabledState, { useIsModuleEnabled } from '../../../components/ModuleDisabledState';
 import { useAuth } from '../../../context/AuthContext';
-import { apiDownloadBlob, apiRequest } from '../../../services/apiClient';
+import { apiDownloadBlob, apiRequest, getCachedResponse } from '../../../services/apiClient';
 import { hasPermission } from '../../../lib/permissions';
 import { normalizeKey } from '../../../lib/format';
 import { applyFieldErrors, notifyApiError } from '../../../lib/notify';
@@ -84,15 +84,23 @@ export default function DynamicFieldsPage() {
   const loadFields = useCallback(async () => {
     if (!user) return;
     if (isSuperAdmin && !selectedClientId) return;
-    setLoading(true);
+    const opts = {
+      auth: true,
+      ...(isSuperAdmin && selectedClientId ? { clientId: selectedClientId } : {}),
+    };
+    const cached = getCachedResponse('/config/fields', { ...opts, allowStale: true });
+    if (cached) {
+      setFields(cached.data?.data || []);
+      setLoading(false);
+      if (!cached.isStale) return;
+    } else {
+      setLoading(true);
+    }
     try {
-      const res = await apiRequest('/config/fields', {
-        auth: true,
-        ...(isSuperAdmin && selectedClientId ? { clientId: selectedClientId } : {}),
-      });
+      const res = await apiRequest('/config/fields', { ...opts, fresh: Boolean(cached?.isStale) });
       setFields(res.data || []);
     } catch (err) {
-      notifyApiError(err);
+      if (!cached) notifyApiError(err);
     } finally {
       setLoading(false);
     }
