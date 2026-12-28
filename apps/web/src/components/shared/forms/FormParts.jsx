@@ -6,6 +6,7 @@ import {
   DatePicker,
   Drawer,
   Dropdown,
+  Form,
   Input,
   Modal,
   Popconfirm,
@@ -18,6 +19,9 @@ import { CheckOutlined, CopyOutlined, InboxOutlined, SearchOutlined } from '@ant
 
 const { Text } = Typography;
 const { RangePicker } = DatePicker;
+
+/** Standard form wrapper re-exporting Ant Design Form (incl. Form.Item, Form.List, Form.useForm). */
+export const AppForm = Form;
 
 /** Standard button wrapper forwarding refs and all Ant Design Button props. */
 export const AppButton = forwardRef(function AppButton(props, ref) {

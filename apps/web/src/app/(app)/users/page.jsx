@@ -7,23 +7,12 @@ import {
   EditOutlined,
   KeyOutlined,
   PlusOutlined,
-  SearchOutlined,
-  TeamOutlined,
 } from '@ant-design/icons';
 import {
   Alert,
-  Button,
-  Card,
   Checkbox,
-  Form,
-  Input,
-  Modal,
-  Select,
   Space,
   Switch,
-  Table,
-  Tabs,
-  Tag,
   Tooltip,
   Typography,
 } from 'antd';
@@ -35,7 +24,24 @@ import { hasPermission, CLIENT_ROLE_OPTIONS, ROLE_LABELS } from '../../../lib/pe
 import { applyFieldErrors, notifyApiError, notifySuccess } from '../../../lib/notify';
 import { PERMISSIONS, STAFF_PERMISSION_MATRIX } from '@social-hub/shared';
 
-import { AppTable, ExportDataButton, PageHeader, PhoneNumberInput, validatePhoneValue } from '../../../components/shared';
+import {
+  ActionButton,
+  AppButton,
+  AppForm,
+  AppInput,
+  AppSelect,
+  AppTable,
+  ExportDataButton,
+  FieldRow,
+  FilterBar,
+  FormModal,
+  PageContainer,
+  PageToolbar,
+  PhoneNumberInput,
+  SearchInput,
+  StatusTag,
+  validatePhoneValue,
+} from '../../../components/shared';
 const { Title, Text } = Typography;
 
 const CRUD_ACTIONS = ['view', 'add', 'edit', 'delete'];
@@ -59,8 +65,8 @@ export default function UsersRolesPage() {
   const [userSearch, setUserSearch] = useState('');
   const [userRoleFilter, setUserRoleFilter] = useState('all');
   const [userStatusFilter, setUserStatusFilter] = useState('all');
-  const [form] = Form.useForm();
-  const [editUserForm] = Form.useForm();
+  const [form] = AppForm.useForm();
+  const [editUserForm] = AppForm.useForm();
 
   // Is the row being edited the logged-in user themselves?
   const isSelf = (rec) => user && Number(rec.id) === Number(user.id);
@@ -392,44 +398,79 @@ export default function UsersRolesPage() {
       {!usersEnabled ? (
         <ModuleDisabledState featureName="Team & Permissions" />
       ) : (
-      <Space direction="vertical" size={20} style={{ width: '100%' }}>
-        <PageHeader icon={<TeamOutlined />} title={<>Team &amp; Permissions</>} subtitle={<>Add staff members and grant per-feature access. Anything not allowed is blocked.</>}>
-          <Space wrap>
-            {user?.role === 'super_admin' && clientsList.length > 0 && (
-              <Select
-                style={{ minWidth: 230 }}
-                aria-label="Select client workspace"
-                value={activeClientId ? Number(activeClientId) : undefined}
-                onChange={(val) => selectClientContext(val)}
-                options={clientsList.map((c) => ({
-                  value: Number(c.id),
-                  label: c.name,
+      <PageContainer scrollMode="table">
+        <PageToolbar
+          left={
+            <FilterBar>
+              <SearchInput
+                placeholder="Search name or email..."
+                value={userSearch}
+                onChange={(e) => setUserSearch(e.target.value)}
+              />
+              <AppSelect
+                value={userRoleFilter}
+                onChange={setUserRoleFilter}
+                style={{ width: 150 }}
+                options={[
+                  { label: 'All Roles', value: 'all' },
+                  ...CLIENT_ROLE_OPTIONS,
+                ]}
+              />
+              <AppSelect
+                value={userStatusFilter}
+                onChange={setUserStatusFilter}
+                style={{ width: 135 }}
+                options={[
+                  { label: 'All Statuses', value: 'all' },
+                  { label: 'Active', value: 'active' },
+                  { label: 'Inactive', value: 'inactive' },
+                ]}
+              />
+              <Tooltip title={`Quota counts all active users (admin + staff). Active: ${adminCount} admin, ${staffCount} staff.`}>
+                <Text type="secondary" style={{ fontSize: 12.5 }}>
+                  {users.length} members ({adminCount} admin · {staffCount} staff)
+                </Text>
+              </Tooltip>
+            </FilterBar>
+          }
+          right={
+            <>
+              {user?.role === 'super_admin' && clientsList.length > 0 && (
+                <AppSelect
+                  style={{ minWidth: 200 }}
+                  aria-label="Select client workspace"
+                  value={activeClientId ? Number(activeClientId) : undefined}
+                  onChange={(val) => selectClientContext(val)}
+                  options={clientsList.map((c) => ({
+                    value: Number(c.id),
+                    label: c.name,
+                  }))}
+                />
+              )}
+              <ExportDataButton
+                filename="team-users"
+                title="Team & Staff"
+                columns={[
+                  { key: 'full_name', header: 'Full Name' },
+                  { key: 'email', header: 'Email' },
+                  { key: 'mobile', header: 'Mobile' },
+                  { key: 'user_type', header: 'Role' },
+                  { key: 'status', header: 'Status' },
+                ]}
+                rows={users.map((u) => ({
+                  full_name: u.full_name,
+                  email: u.email,
+                  mobile: u.mobile || '',
+                  user_type: u.user_type,
+                  status: u.is_active ? 'Active' : 'Inactive',
                 }))}
               />
-            )}
-            <ExportDataButton
-              filename="team-users"
-              title="Team & Staff"
-              columns={[
-                { key: 'full_name', header: 'Full Name' },
-                { key: 'email', header: 'Email' },
-                { key: 'mobile', header: 'Mobile' },
-                { key: 'user_type', header: 'Role' },
-                { key: 'status', header: 'Status' },
-              ]}
-              rows={users.map((u) => ({
-                full_name: u.full_name,
-                email: u.email,
-                mobile: u.mobile || '',
-                user_type: u.user_type,
-                status: u.is_active ? 'Active' : 'Inactive',
-              }))}
-            />
-            <Button type="primary" icon={<PlusOutlined />} onClick={() => setModalOpen(true)} disabled={!user || !canAdd}>
-              Add User
-            </Button>
-          </Space>
-        </PageHeader>
+              <ActionButton icon={<PlusOutlined />} onClick={() => setModalOpen(true)} disabled={!user || !canAdd}>
+                Add User
+              </ActionButton>
+            </>
+          }
+        />
 
         {authReady && !user && (
           <Alert
@@ -438,205 +479,160 @@ export default function UsersRolesPage() {
             message="Sign in to manage team members"
             action={
               <Link href="/login">
-                <Button size="small" type="primary">Sign In</Button>
+                <ActionButton size="small">Sign In</ActionButton>
               </Link>
             }
           />
         )}
 
-
-        <Card className="neu-card" variant="borderless">
-          <Tabs
-            items={[
-              {
-                key: 'members',
-                label: (
-                  <Tooltip title={`Quota counts all active users (admin + staff). Active: ${adminCount} admin, ${staffCount} staff.`}>
-                    <span>Team Members ({users.length})</span>
-                  </Tooltip>
-                ),
-                children: (
-                  <Space direction="vertical" size={12} style={{ width: '100%' }}>
-                    <Space wrap size={8}>
-                      <Input
-                        allowClear
-                        prefix={<SearchOutlined />}
-                        placeholder="Search name or email..."
-                        value={userSearch}
-                        onChange={(e) => setUserSearch(e.target.value)}
-                        style={{ width: 240 }}
-                      />
-                      <Select
-                        value={userRoleFilter}
-                        onChange={setUserRoleFilter}
-                        style={{ width: 165 }}
-                        options={[
-                          { label: 'All Roles', value: 'all' },
-                          ...CLIENT_ROLE_OPTIONS,
-                        ]}
-                      />
-                      <Select
-                        value={userStatusFilter}
-                        onChange={setUserStatusFilter}
-                        style={{ width: 145 }}
-                        options={[
-                          { label: 'All Statuses', value: 'all' },
-                          { label: 'Active', value: 'active' },
-                          { label: 'Inactive', value: 'inactive' },
-                        ]}
-                      />
-                    </Space>
-                      <AppTable
-                        tableId="users-members"
+        <AppTable
+          tableId="users-members"
+          autoHeight
+          size="small"
+          rowKey="id"
+          loading={loading}
+          dataSource={users.filter((u) => {
+            const q = userSearch.trim().toLowerCase();
+            if (q) {
+              const hay = `${u.full_name || ''} ${u.email || ''}`.toLowerCase();
+              if (!hay.includes(q)) return false;
+            }
+            if (userRoleFilter !== 'all' && u.user_type !== userRoleFilter) return false;
+            if (userStatusFilter === 'active' && u.is_active === false) return false;
+            if (userStatusFilter === 'inactive' && u.is_active !== false) return false;
+            return true;
+          })}
+          columns={[
+            {
+              title: 'Member',
+              dataIndex: 'full_name',
+              render: (name, rec) => (
+                <Space size={6} wrap>
+                  <div>
+                    <Text strong>{name}</Text>
+                    <div style={{ fontSize: 12, color: 'var(--neu-muted)' }}>{rec.email}</div>
+                  </div>
+                  <StatusTag
+                    value={ROLE_LABELS[rec.user_type] || 'Staff'}
+                    label={ROLE_LABELS[rec.user_type] || 'Staff'}
+                    color={rec.user_type === 'client_admin' ? 'gold' : 'blue'}
+                  />
+                  {isSelf(rec) && (
+                    <StatusTag value="You" label="You" color="purple" />
+                  )}
+                </Space>
+              ),
+            },
+            {
+              title: 'Active',
+              dataIndex: 'is_active',
+              sorter: false,
+              width: 90,
+              render: (active, rec) => (
+                <Switch
+                  size="small"
+                  aria-label={`Toggle user ${rec.full_name} active`}
+                  checked={active}
+                  disabled={!canEdit || isActiveToggleDisabled(rec)}
+                  onChange={(c) => toggleUserActive(rec, c)}
+                />
+              ),
+            },
+            {
+              title: 'Actions',
+              width: 220,
+              render: (_, rec) => (
+                <Space size={6}>
+                  <AppButton
+                    size="small"
+                    aria-label={`Edit ${rec.full_name}`}
+                    icon={<EditOutlined />}
+                    disabled={!canEdit}
+                    onClick={() => {
+                      setEditingUser(rec);
+                      editUserForm.setFieldsValue({
+                        fullName: rec.full_name,
+                        mobile: rec.mobile || '',
+                        userType: rec.user_type,
+                        isActive: rec.is_active,
+                      });
+                    }}
+                  >
+                    Edit
+                  </AppButton>
+                  {(rec.user_type !== 'client_admin' || user?.role === 'super_admin') && (
+                    <AppButton
+                      size="small"
+                      aria-label={`Set permissions for ${rec.full_name}`}
+                      icon={<KeyOutlined />}
+                      disabled={!canEdit || isSelf(rec)}
+                      onClick={() => openPermModal(rec)}
+                    >
+                      Access
+                    </AppButton>
+                  )}
+                  {isSelf(rec) ? null : rec.user_type === 'client_admin' && user?.role !== 'super_admin' ? (
+                    <Tooltip title="Client Admin accounts can only be deactivated by Platform Super Admin">
+                      <AppButton
                         size="small"
-                        rowKey="id"
-                        loading={loading}
-                        pagination={{ pageSize: 10, showSizeChanger: true, pageSizeOptions: ['10', '25', '50', '100'] }}
-                        dataSource={users.filter((u) => {
-                          const q = userSearch.trim().toLowerCase();
-                          if (q) {
-                            const hay = `${u.full_name || ''} ${u.email || ''}`.toLowerCase();
-                            if (!hay.includes(q)) return false;
-                          }
-                          if (userRoleFilter !== 'all' && u.user_type !== userRoleFilter) return false;
-                          if (userStatusFilter === 'active' && u.is_active === false) return false;
-                          if (userStatusFilter === 'inactive' && u.is_active !== false) return false;
-                          return true;
-                        })}
-                      columns={[
-                        {
-                          title: 'Member',
-                          dataIndex: 'full_name',
-                          render: (name, rec) => (
-                            <Space size={6} wrap>
-                              <div>
-                                <Text strong>{name}</Text>
-                                <div style={{ fontSize: 12, color: 'var(--neu-muted)' }}>{rec.email}</div>
-                              </div>
-                              {/* Role badge */}
-                              <Tag
-                                color={rec.user_type === 'client_admin' ? 'gold' : 'blue'}
-                                style={{ margin: 0, fontSize: 11 }}
-                              >
-                                {ROLE_LABELS[rec.user_type] || 'Staff'}
-                              </Tag>
-                              {/* You badge for logged-in user */}
-                              {isSelf(rec) && (
-                                <Tag color="purple" style={{ margin: 0, fontSize: 11 }}>You</Tag>
-                              )}
-                            </Space>
-                          ),
-                        },
-                        {
-                          title: 'Active',
-                          dataIndex: 'is_active',
-                          sorter: false,
-                          render: (active, rec) => (
-                            <Switch
-                              size="small"
-                              aria-label={`Toggle user ${rec.full_name} active`}
-                              checked={active}
-                              disabled={!canEdit || isActiveToggleDisabled(rec)}
-                              onChange={(c) => toggleUserActive(rec, c)}
-                            />
-                          ),
-                        },
-                        {
-                          title: 'Actions',
-                          render: (_, rec) => (
-                            <Space>
-                              <Button
-                                size="small"
-                                aria-label={`Edit ${rec.full_name}`}
-                                icon={<EditOutlined />}
-                                disabled={!canEdit}
-                                onClick={() => {
-                                  setEditingUser(rec);
-                                  editUserForm.setFieldsValue({
-                                    fullName: rec.full_name,
-                                    mobile: rec.mobile || '',
-                                    userType: rec.user_type,
-                                    isActive: rec.is_active,
-                                  });
-                                }}
-                              >
-                                Edit
-                              </Button>
-                              {(rec.user_type !== 'client_admin' || user?.role === 'super_admin') && (
-                                <Button
-                                  size="small"
-                                  aria-label={`Set permissions for ${rec.full_name}`}
-                                  icon={<KeyOutlined />}
-                                  disabled={!canEdit || isSelf(rec)}
-                                  onClick={() => openPermModal(rec)}
-                                >
-                                  Access
-                                </Button>
-                              )}
-                              {/* Delete button: hidden for self; shown but tooltipped for client_admin rows when actor is not super_admin */}
-                              {isSelf(rec) ? null : rec.user_type === 'client_admin' && user?.role !== 'super_admin' ? (
-                                <Tooltip title="Client Admin accounts can only be deactivated by Platform Super Admin">
-                                  <Button
-                                    size="small"
-                                    danger
-                                    aria-label={`Deactivate ${rec.full_name} (restricted)`}
-                                    icon={<DeleteOutlined />}
-                                    disabled
-                                  />
-                                </Tooltip>
-                              ) : (
-                                <Button
-                                  size="small"
-                                  danger
-                                  aria-label={`Deactivate ${rec.full_name}`}
-                                  icon={<DeleteOutlined />}
-                                  disabled={!canDelete}
-                                  onClick={() => deactivateUser(rec.id)}
-                                />
-                              )}
-                            </Space>
-                          ),
-                        },
-                      ]}
+                        danger
+                        aria-label={`Deactivate ${rec.full_name} (restricted)`}
+                        icon={<DeleteOutlined />}
+                        disabled
+                      />
+                    </Tooltip>
+                  ) : (
+                    <AppButton
+                      size="small"
+                      danger
+                      aria-label={`Deactivate ${rec.full_name}`}
+                      icon={<DeleteOutlined />}
+                      disabled={!canDelete}
+                      onClick={() => deactivateUser(rec.id)}
                     />
-                  </Space>
-                ),
-              },
-            ]}
-          />
-        </Card>
-      </Space>
+                  )}
+                </Space>
+              ),
+            },
+          ]}
+        />
+      </PageContainer>
       )}
 
-      <Modal open={modalOpen} onCancel={() => setModalOpen(false)} onOk={() => form.submit()} title="Add Team Member">
-        <Form form={form} layout="vertical" onFinish={handleAddStaff} initialValues={{ userType: 'client_staff' }}>
-          <Form.Item label="Full Name" name="fullName" rules={[{ required: true }]}>
-            <Input />
-          </Form.Item>
-          <Form.Item label="Email" name="email" rules={[{ required: true, type: 'email' }]}>
-            <Input />
-          </Form.Item>
-          <Form.Item
-            label="Mobile"
-            name="mobile"
-            rules={[{ validator: (_, val) => validatePhoneValue(val, { required: false }) }]}
-          >
-            <PhoneNumberInput placeholder="Optional 10-digit mobile" />
-          </Form.Item>
-          <Form.Item label="Password" name="password" rules={[{ required: true, min: 6 }]}>
-            <Input.Password />
-          </Form.Item>
+      <FormModal open={modalOpen} onCancel={() => setModalOpen(false)} onOk={() => form.submit()} title="Add Team Member" width={560}>
+        <AppForm form={form} layout="vertical" onFinish={handleAddStaff} initialValues={{ userType: 'client_staff' }}>
+          <FieldRow>
+            <AppForm.Item label="Full Name" name="fullName" rules={[{ required: true }]}>
+              <AppInput />
+            </AppForm.Item>
+            <AppForm.Item label="Email" name="email" rules={[{ required: true, type: 'email' }]}>
+              <AppInput />
+            </AppForm.Item>
+          </FieldRow>
+          <FieldRow>
+            <AppForm.Item
+              label="Mobile"
+              name="mobile"
+              rules={[{ validator: (_, val) => validatePhoneValue(val, { required: false }) }]}
+            >
+              <PhoneNumberInput placeholder="Optional 10-digit mobile" />
+            </AppForm.Item>
+            <AppForm.Item label="Password" name="password" rules={[{ required: true, min: 6 }]}>
+              <AppInput.Password />
+            </AppForm.Item>
+          </FieldRow>
           <Alert type="info" showIcon message="New accounts are created as Client Staff. Grant access via the Access button after creation." />
-        </Form>
-      </Modal>
+        </AppForm>
+      </FormModal>
 
-      <Modal
+      <FormModal
         open={Boolean(editingUser)}
         onCancel={() => setEditingUser(null)}
         onOk={() => editUserForm.submit()}
         title={editingUser ? `Edit User: ${editingUser.full_name}` : 'Edit User'}
+        width={540}
       >
-        <Form form={editUserForm} layout="vertical" onFinish={async (values) => {
+        <AppForm form={editUserForm} layout="vertical" onFinish={async (values) => {
           if (!editingUser) return;
           try {
             const res = await apiRequest(`/users/${editingUser.id}`, {
@@ -658,23 +654,25 @@ export default function UsersRolesPage() {
             }
           }
         }}>
-          <Form.Item label="Full Name" name="fullName" rules={[{ required: true }]}>
-            <Input />
-          </Form.Item>
-          <Form.Item
-            label="Mobile"
-            name="mobile"
-            rules={[{ validator: (_, val) => validatePhoneValue(val, { required: false }) }]}
-          >
-            <PhoneNumberInput placeholder="Optional 10-digit mobile" />
-          </Form.Item>
-          <Form.Item
+          <FieldRow>
+            <AppForm.Item label="Full Name" name="fullName" rules={[{ required: true }]}>
+              <AppInput />
+            </AppForm.Item>
+            <AppForm.Item
+              label="Mobile"
+              name="mobile"
+              rules={[{ validator: (_, val) => validatePhoneValue(val, { required: false }) }]}
+            >
+              <PhoneNumberInput placeholder="Optional 10-digit mobile" />
+            </AppForm.Item>
+          </FieldRow>
+          <AppForm.Item
             label="Account Active"
             name="isActive"
             valuePropName="checked"
           >
             <Switch disabled={isActiveToggleDisabled(editingUser)} />
-          </Form.Item>
+          </AppForm.Item>
           {isActiveToggleDisabled(editingUser) && (
             <Text type="secondary" style={{ fontSize: 12, display: 'block', marginTop: -12, marginBottom: 8 }}>
               {isSelf(editingUser)
@@ -682,10 +680,10 @@ export default function UsersRolesPage() {
                 : 'Client Admin accounts can only be deactivated by Platform Super Admin.'}
             </Text>
           )}
-        </Form>
-      </Modal>
+        </AppForm>
+      </FormModal>
 
-      <Modal
+      <FormModal
         open={Boolean(permUser)}
         width={960}
         onCancel={() => setPermUser(null)}
@@ -712,18 +710,18 @@ export default function UsersRolesPage() {
                 <Space direction="vertical" size={8} style={{ width: '100%' }}>
                   <Text strong style={{ fontSize: 13 }}>Quick Role Presets:</Text>
                   <Space size={[8, 8]} wrap>
-                    <Button size="small" onClick={() => applyPreset('whatsapp_ops')}>
+                    <AppButton size="small" onClick={() => applyPreset('whatsapp_ops')}>
                       WhatsApp &amp; Campaign Operator
-                    </Button>
-                    <Button size="small" onClick={() => applyPreset('pdf_ops')}>
+                    </AppButton>
+                    <AppButton size="small" onClick={() => applyPreset('pdf_ops')}>
                       PDF Studio Operator
-                    </Button>
-                    <Button size="small" onClick={() => applyPreset('shop_manager')}>
+                    </AppButton>
+                    <AppButton size="small" onClick={() => applyPreset('shop_manager')}>
                       Full Shop Manager
-                    </Button>
-                    <Button size="small" onClick={() => applyPreset('viewer')}>
+                    </AppButton>
+                    <AppButton size="small" onClick={() => applyPreset('viewer')}>
                       Read-Only Viewer
-                    </Button>
+                    </AppButton>
                   </Space>
                 </Space>
               </div>
@@ -830,7 +828,7 @@ export default function UsersRolesPage() {
             Team &amp; Permissions and WhatsApp account linking/assignment are managed exclusively by Client Admin.
           </Text>
         </Space>
-      </Modal>
+      </FormModal>
     </AppShell>
   );
 }
