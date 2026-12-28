@@ -6,35 +6,25 @@ import {
   AppstoreOutlined,
   CheckOutlined,
   CopyOutlined,
-  CrownOutlined,
   EditOutlined,
   EyeOutlined,
   FormOutlined,
   PlusOutlined,
   RocketOutlined,
-  SearchOutlined,
   SafetyCertificateOutlined,
+  SearchOutlined,
   UserAddOutlined,
 } from '@ant-design/icons';
 import {
   Alert,
-  Button,
   Card,
   Checkbox,
   Col,
-  Dropdown,
-  Form,
-  Input,
   InputNumber,
-  Modal,
   Row,
   Segmented,
-  Select,
   Space,
   Switch,
-  Table,
-  Tabs,
-  Tag,
   Typography,
 } from 'antd';
 import { PERMISSIONS, PLATFORM_MODULES } from '@social-hub/shared';
@@ -46,7 +36,23 @@ import { CLIENT_ROLE_OPTIONS, MODULE_LABELS } from '../../../lib/permissions';
 import { applyFieldErrors, notifyApiError, notifySuccess, notifyWarning } from '../../../lib/notify';
 import { resolveErrorInfo } from '../../../lib/errorMessages';
 
-import { AppTable, ExportDataButton, PageHeader, PhoneNumberInput, validatePhoneValue } from '../../../components/shared';
+import {
+  ActionButton,
+  AppButton,
+  AppDropdown,
+  AppForm,
+  AppInput,
+  AppSelect,
+  AppTable,
+  ExportDataButton,
+  FormModal,
+  PageContainer,
+  PageToolbar,
+  PhoneNumberInput,
+  SettingsTabs,
+  StatusTag,
+  validatePhoneValue,
+} from '../../../components/shared';
 const { Title, Text } = Typography;
 
 const INDUSTRY_OPTIONS = [
@@ -139,11 +145,11 @@ export default function SuperAdminPage() {
   const [createIndustryCustom, setCreateIndustryCustom] = useState(false);
   const [editIndustryCustom, setEditIndustryCustom] = useState(false);
 
-  const [clientForm] = Form.useForm();
-  const [editForm] = Form.useForm();
-  const [assignForm] = Form.useForm();
-  const [limitsForm] = Form.useForm();
-  const [releaseForm] = Form.useForm();
+  const [clientForm] = AppForm.useForm();
+  const [editForm] = AppForm.useForm();
+  const [assignForm] = AppForm.useForm();
+  const [limitsForm] = AppForm.useForm();
+  const [releaseForm] = AppForm.useForm();
 
   const loadClients = useCallback(async () => {
     if (!user || user.role !== 'super_admin') return;
@@ -497,41 +503,42 @@ export default function SuperAdminPage() {
 
   return (
     <AppShell>
-      <Space direction="vertical" size={20} style={{ width: '100%' }}>
-        <PageHeader icon={<CrownOutlined />} chipClassName="chip--peach" title={<>Clients &amp; Releases</>} subtitle={<>Create organizations, toggle modules, set limits, and publish product updates.</>}>
-          <Space wrap>
-            <Button
-              icon={<RocketOutlined style={{ color: '#D97706' }} />}
-              disabled={user?.role !== 'super_admin'}
-              onClick={() => {
-                setModalError(null);
-                setEditingRelease(null);
-                releaseForm.resetFields();
-                releaseForm.setFieldsValue({
-                  targetType: 'all_clients',
-                  status: 'published',
-                  targetClientIds: [],
-                  targetRoleNames: [],
-                });
-                setReleaseTargetType('all_clients');
-                setReleaseModalOpen(true);
-              }}
-            >
-              Publish Release
-            </Button>
-            <Button
-              type="primary"
-              icon={<PlusOutlined />}
-              disabled={user?.role !== 'super_admin'}
-              onClick={() => {
-                setModalError(null);
-                setClientModalOpen(true);
-              }}
-            >
-              Create Client
-            </Button>
-          </Space>
-        </PageHeader>
+      <PageContainer scrollMode="table">
+        <PageToolbar
+          right={
+            <>
+              <AppButton
+                icon={<RocketOutlined style={{ color: '#D97706' }} />}
+                disabled={user?.role !== 'super_admin'}
+                onClick={() => {
+                  setModalError(null);
+                  setEditingRelease(null);
+                  releaseForm.resetFields();
+                  releaseForm.setFieldsValue({
+                    targetType: 'all_clients',
+                    status: 'published',
+                    targetClientIds: [],
+                    targetRoleNames: [],
+                  });
+                  setReleaseTargetType('all_clients');
+                  setReleaseModalOpen(true);
+                }}
+              >
+                Publish Release
+              </AppButton>
+              <ActionButton
+                icon={<PlusOutlined />}
+                disabled={user?.role !== 'super_admin'}
+                onClick={() => {
+                  setModalError(null);
+                  setClientModalOpen(true);
+                }}
+              >
+                Create Client
+              </ActionButton>
+            </>
+          }
+        />
 
         {user?.role !== 'super_admin' && (
           <Alert
@@ -540,15 +547,13 @@ export default function SuperAdminPage() {
             message="Super Admin Sign-In Required"
             action={
               <Link href="/admin/login">
-                <Button size="small" type="primary">Sign In</Button>
+                <ActionButton size="small">Sign In</ActionButton>
               </Link>
             }
           />
         )}
 
-
-        <Card className="neu-card" variant="borderless">
-          <Tabs
+          <SettingsTabs
             activeKey={activeTab}
             onChange={setActiveTab}
             items={[
@@ -558,7 +563,7 @@ export default function SuperAdminPage() {
                 children: (
                   <Space direction="vertical" size={12} style={{ width: '100%' }}>
                     <Space wrap size={8}>
-                      <Input
+                      <AppInput
                         allowClear
                         prefix={<SearchOutlined />}
                         placeholder="Search organization, slug, or industry..."
@@ -566,7 +571,7 @@ export default function SuperAdminPage() {
                         onChange={(e) => setClientSearch(e.target.value)}
                         style={{ width: 280 }}
                       />
-                      <Select
+                      <AppSelect
                         value={clientIndustryFilter}
                         onChange={setClientIndustryFilter}
                         style={{ width: 185 }}
@@ -578,7 +583,7 @@ export default function SuperAdminPage() {
                           })),
                         ]}
                       />
-                      <Select
+                      <AppSelect
                         value={clientStatusFilter}
                         onChange={setClientStatusFilter}
                         style={{ width: 155 }}
@@ -667,7 +672,7 @@ export default function SuperAdminPage() {
                         {
                           title: 'Actions',
                           render: (_, rec) => (
-                            <Dropdown
+                            <AppDropdown
                               menu={{
                                 items: [
                                   {
@@ -732,10 +737,10 @@ export default function SuperAdminPage() {
                                 ],
                               }}
                             >
-                              <Button size="small" aria-label={`Manage ${rec.name}`}>
+                              <AppButton size="small" aria-label={`Manage ${rec.name}`}>
                                 Manage ▾
-                              </Button>
-                            </Dropdown>
+                              </AppButton>
+                            </AppDropdown>
                           ),
                         },
                       ]}
@@ -749,7 +754,7 @@ export default function SuperAdminPage() {
                 children: (
                   <Space direction="vertical" size={12} style={{ width: '100%' }}>
                     <Space wrap size={8}>
-                      <Input
+                      <AppInput
                         allowClear
                         prefix={<SearchOutlined />}
                         placeholder="Search version, title, or module..."
@@ -757,7 +762,7 @@ export default function SuperAdminPage() {
                         onChange={(e) => setReleaseSearch(e.target.value)}
                         style={{ width: 260 }}
                       />
-                      <Select
+                      <AppSelect
                         value={releaseModuleFilter}
                         onChange={setReleaseModuleFilter}
                         style={{ width: 185 }}
@@ -769,7 +774,7 @@ export default function SuperAdminPage() {
                           })),
                         ]}
                       />
-                      <Select
+                      <AppSelect
                         value={releaseStatusFilter}
                         onChange={setReleaseStatusFilter}
                         style={{ width: 165 }}
@@ -797,13 +802,13 @@ export default function SuperAdminPage() {
                           return true;
                         })}
                       columns={[
-                        { title: 'Version', dataIndex: 'version', render: (v) => <Tag color="purple">v{v}</Tag> },
+                        { title: 'Version', dataIndex: 'version', render: (v) => <StatusTag value={`v${v}`} label={`v${v}`} color="purple" /> },
                         { title: 'Title', dataIndex: 'title' },
                         { title: 'Module', dataIndex: 'module_key', render: (m) => m || 'All' },
                         {
                           title: 'Targets',
                           dataIndex: 'targets',
-                          render: (ts) => (ts || []).map((t, idx) => <Tag key={idx}>{t.targetType}</Tag>),
+                          render: (ts) => (ts || []).map((t, idx) => <StatusTag key={idx} value={t.targetType} label={t.targetType} />),
                         },
                         { title: 'Views', dataIndex: 'view_count' },
                         {
@@ -818,13 +823,13 @@ export default function SuperAdminPage() {
                                 checked={s === 'published'}
                                 onChange={() => toggleReleaseStatus(rec)}
                               />
-                              <Button
+                              <AppButton
                                 size="small"
                                 icon={<EditOutlined />}
                                 aria-label={`Edit release v${rec.version}`}
                                 onClick={() => openEditReleaseModal(rec)}
                               />
-                              <Button
+                              <AppButton
                                 size="small"
                                 icon={<EyeOutlined />}
                                 aria-label={`Preview release v${rec.version}`}
@@ -840,11 +845,10 @@ export default function SuperAdminPage() {
               },
             ]}
           />
-        </Card>
-      </Space>
+      </PageContainer>
 
       {/* Create Client */}
-      <Modal
+      <FormModal
         open={clientModalOpen}
         width={680}
         confirmLoading={submitting}
@@ -860,7 +864,7 @@ export default function SuperAdminPage() {
         title="Create Shop (1-Step Provisioning)"
       >
         {modalError && <Alert type="error" showIcon message={modalError} style={{ marginBottom: 12 }} />}
-        <Form
+        <AppForm
           form={clientForm}
           layout="vertical"
           onFinish={handleCreateClient}
@@ -888,12 +892,12 @@ export default function SuperAdminPage() {
         >
           <Row gutter={12}>
             <Col xs={24} sm={12}>
-              <Form.Item label="Shop Name" name="name" rules={[{ required: true, whitespace: true, message: 'Enter shop name' }]}>
-                <Input placeholder="e.g. Royal Celebrations" />
-              </Form.Item>
+              <AppForm.Item label="Shop Name" name="name" rules={[{ required: true, whitespace: true, message: 'Enter shop name' }]}>
+                <AppInput placeholder="e.g. Royal Celebrations" />
+              </AppForm.Item>
             </Col>
             <Col xs={24} sm={12}>
-              <Form.Item
+              <AppForm.Item
                 label="Shop Slug (subdomain)"
                 name="code"
                 rules={[
@@ -901,11 +905,11 @@ export default function SuperAdminPage() {
                   { pattern: /^[a-z0-9][a-z0-9-]{2,40}$/, message: '3–41 lowercase letters, numbers, or hyphens' },
                 ]}
               >
-                <Input
+                <AppInput
                   placeholder="e.g. royalcelebrations"
                   onChange={() => setSlugTouched(true)}
                 />
-              </Form.Item>
+              </AppForm.Item>
             </Col>
           </Row>
 
@@ -933,39 +937,39 @@ export default function SuperAdminPage() {
 
           <Row gutter={12}>
             <Col xs={24} sm={8}>
-              <Form.Item label="Industry" name="industry">
-                <Select
+              <AppForm.Item label="Industry" name="industry">
+                <AppSelect
                   options={INDUSTRY_OPTIONS}
                   onChange={(val) => setCreateIndustryCustom(val === 'Other (Custom)')}
                 />
-              </Form.Item>
+              </AppForm.Item>
               {createIndustryCustom && (
-                <Form.Item
+                <AppForm.Item
                   name="industryCustom"
                   rules={[{ required: true, whitespace: true, message: 'Enter custom industry name' }]}
                   style={{ marginTop: -16 }}
                 >
-                  <Input placeholder="Enter custom industry name" maxLength={100} autoComplete="off" />
-                </Form.Item>
+                  <AppInput placeholder="Enter custom industry name" maxLength={100} autoComplete="off" />
+                </AppForm.Item>
               )}
             </Col>
             <Col xs={24} sm={8}>
-              <Form.Item label="Contact Email" name="contactEmail" rules={[{ type: 'email', message: 'Valid email required' }]}>
-                <Input placeholder="Optional" autoComplete="off" />
-              </Form.Item>
+              <AppForm.Item label="Contact Email" name="contactEmail" rules={[{ type: 'email', message: 'Valid email required' }]}>
+                <AppInput placeholder="Optional" autoComplete="off" />
+              </AppForm.Item>
             </Col>
             <Col xs={24} sm={8}>
-              <Form.Item
+              <AppForm.Item
                 label="Contact Phone"
                 name="contactPhone"
                 rules={[{ validator: (_, val) => validatePhoneValue(val, { required: false }) }]}
               >
                 <PhoneNumberInput placeholder="Optional" />
-              </Form.Item>
+              </AppForm.Item>
             </Col>
           </Row>
 
-          <Form.Item label="Services to Enable" name="enabledModules">
+          <AppForm.Item label="Services to Enable" name="enabledModules">
             <Checkbox.Group style={{ width: '100%' }}>
               <Row gutter={[8, 6]}>
                 {PLATFORM_MODULES.map((m) => (
@@ -975,36 +979,36 @@ export default function SuperAdminPage() {
                 ))}
               </Row>
             </Checkbox.Group>
-          </Form.Item>
+          </AppForm.Item>
 
           <Row gutter={10}>
             <Col xs={24} sm={8}>
-              <Form.Item label="Client Admin Name" name="adminFullName">
-                <Input placeholder="e.g. Aarav Mehta" />
-              </Form.Item>
+              <AppForm.Item label="Client Admin Name" name="adminFullName">
+                <AppInput placeholder="e.g. Aarav Mehta" />
+              </AppForm.Item>
             </Col>
             <Col xs={24} sm={8}>
-              <Form.Item label="Client Admin Email" name="adminEmail" rules={[{ type: 'email', message: 'Valid email required' }]}>
-                <Input placeholder="owner@shop.com" autoComplete="new-password" />
-              </Form.Item>
+              <AppForm.Item label="Client Admin Email" name="adminEmail" rules={[{ type: 'email', message: 'Valid email required' }]}>
+                <AppInput placeholder="owner@shop.com" autoComplete="new-password" />
+              </AppForm.Item>
             </Col>
             <Col xs={24} sm={8}>
-              <Form.Item label="Password" name="adminPassword" rules={[{ min: 6, message: 'Min 6 characters' }]}>
-                <Input.Password placeholder="Auto-generated if blank" autoComplete="new-password" />
-              </Form.Item>
+              <AppForm.Item label="Password" name="adminPassword" rules={[{ min: 6, message: 'Min 6 characters' }]}>
+                <AppInput.Password placeholder="Auto-generated if blank" autoComplete="new-password" />
+              </AppForm.Item>
             </Col>
           </Row>
-        </Form>
-      </Modal>
+        </AppForm>
+      </FormModal>
 
       {/* Welcome Kit Modal */}
-      <Modal
+      <FormModal
         open={Boolean(welcomeKit)}
         width={560}
         onCancel={() => setWelcomeKit(null)}
         title={welcomeKit ? `Shop Ready — ${welcomeKit.name}` : 'Welcome Kit'}
         footer={[
-          <Button
+          <AppButton
             key="copy"
             type="primary"
             icon={kitCopied ? <CheckOutlined /> : <CopyOutlined />}
@@ -1028,10 +1032,10 @@ export default function SuperAdminPage() {
             }}
           >
             {kitCopied ? 'Copied!' : 'Copy Welcome Kit'}
-          </Button>,
-          <Button key="close" onClick={() => setWelcomeKit(null)}>
+          </AppButton>,
+          <AppButton key="close" onClick={() => setWelcomeKit(null)}>
             Done
-          </Button>,
+          </AppButton>,
         ]}
       >
         {welcomeKit && (
@@ -1064,10 +1068,10 @@ export default function SuperAdminPage() {
             </div>
           </Space>
         )}
-      </Modal>
+      </FormModal>
 
       {/* Edit Client */}
-      <Modal
+      <FormModal
         open={Boolean(editingClient)}
         confirmLoading={submitting}
         onCancel={() => {
@@ -1079,36 +1083,36 @@ export default function SuperAdminPage() {
         title="Edit Client Details"
       >
         {modalError && <Alert type="error" showIcon message={modalError} style={{ marginBottom: 12 }} />}
-        <Form form={editForm} layout="vertical" onFinish={handleEditClient}>
-          <Form.Item label="Organization Name" name="name" rules={[{ required: true, whitespace: true, message: 'Organization name required' }]}><Input /></Form.Item>
-          <Form.Item label="Industry" name="industryType">
-            <Select
+        <AppForm form={editForm} layout="vertical" onFinish={handleEditClient}>
+          <AppForm.Item label="Organization Name" name="name" rules={[{ required: true, whitespace: true, message: 'Organization name required' }]}><AppInput /></AppForm.Item>
+          <AppForm.Item label="Industry" name="industryType">
+            <AppSelect
               options={INDUSTRY_OPTIONS}
               onChange={(val) => setEditIndustryCustom(val === 'Other (Custom)')}
             />
-          </Form.Item>
+          </AppForm.Item>
           {editIndustryCustom && (
-            <Form.Item
+            <AppForm.Item
               name="industryTypeCustom"
               rules={[{ required: true, whitespace: true, message: 'Enter custom industry name' }]}
               style={{ marginTop: -16 }}
             >
-              <Input placeholder="Enter custom industry name" maxLength={100} autoComplete="off" />
-            </Form.Item>
+              <AppInput placeholder="Enter custom industry name" maxLength={100} autoComplete="off" />
+            </AppForm.Item>
           )}
-          <Form.Item label="Contact Email" name="contactEmail" rules={[{ type: 'email', message: 'Valid email required' }]}><Input /></Form.Item>
-          <Form.Item
+          <AppForm.Item label="Contact Email" name="contactEmail" rules={[{ type: 'email', message: 'Valid email required' }]}><AppInput /></AppForm.Item>
+          <AppForm.Item
             label="Contact Phone"
             name="contactPhone"
             rules={[{ validator: (_, val) => validatePhoneValue(val, { required: false }) }]}
           >
             <PhoneNumberInput placeholder="Optional" />
-          </Form.Item>
-        </Form>
-      </Modal>
+          </AppForm.Item>
+        </AppForm>
+      </FormModal>
 
       {/* Toggle Modules */}
-      <Modal
+      <FormModal
         open={Boolean(modulesClient)}
         confirmLoading={submitting}
         onCancel={() => {
@@ -1130,10 +1134,10 @@ export default function SuperAdminPage() {
             </Checkbox>
           ))}
         </Checkbox.Group>
-      </Modal>
+      </FormModal>
 
       {/* Assign Client Admin */}
-      <Modal
+      <FormModal
         open={Boolean(assignAdminClient)}
         confirmLoading={submitting}
         onCancel={() => {
@@ -1145,15 +1149,15 @@ export default function SuperAdminPage() {
         title={assignAdminClient ? `Assign Client Admin: ${assignAdminClient.name}` : 'Assign Admin'}
       >
         {modalError && <Alert type="error" showIcon message={modalError} style={{ marginBottom: 12 }} />}
-        <Form form={assignForm} layout="vertical" onFinish={handleAssignAdmin}>
-          <Form.Item label="Full Name" name="fullName" rules={[{ required: true, whitespace: true }]}><Input /></Form.Item>
-          <Form.Item label="Email" name="email" rules={[{ required: true, type: 'email' }]}><Input /></Form.Item>
-          <Form.Item label="Password" name="password" rules={[{ required: true, min: 6 }]}><Input.Password /></Form.Item>
-        </Form>
-      </Modal>
+        <AppForm form={assignForm} layout="vertical" onFinish={handleAssignAdmin}>
+          <AppForm.Item label="Full Name" name="fullName" rules={[{ required: true, whitespace: true }]}><AppInput /></AppForm.Item>
+          <AppForm.Item label="Email" name="email" rules={[{ required: true, type: 'email' }]}><AppInput /></AppForm.Item>
+          <AppForm.Item label="Password" name="password" rules={[{ required: true, min: 6 }]}><AppInput.Password /></AppForm.Item>
+        </AppForm>
+      </FormModal>
 
       {/* Edit Quotas */}
-      <Modal
+      <FormModal
         open={Boolean(limitsModalClient)}
         confirmLoading={submitting}
         onCancel={() => {
@@ -1164,20 +1168,20 @@ export default function SuperAdminPage() {
         title={limitsModalClient ? `Edit Quotas: ${limitsModalClient.name}` : 'Edit Quotas'}
       >
         {modalError && <Alert type="error" showIcon message={modalError} style={{ marginBottom: 12 }} />}
-        <Form form={limitsForm} layout="vertical" onFinish={handleSaveLimits}>
+        <AppForm form={limitsForm} layout="vertical" onFinish={handleSaveLimits}>
           <Row gutter={12}>
-            <Col span={12}><Form.Item label="Max Users" name="maxUsers" rules={[{ required: true }]}><InputNumber min={1} style={{ width: '100%' }} /></Form.Item></Col>
-            <Col span={12}><Form.Item label="Max Devices / User" name="maxDevicesPerUser" rules={[{ required: true }]}><InputNumber min={1} style={{ width: '100%' }} /></Form.Item></Col>
-            <Col span={12}><Form.Item label="Max WhatsApp Accounts" name="maxWhatsappAccounts" rules={[{ required: true }]}><InputNumber min={0} style={{ width: '100%' }} /></Form.Item></Col>
-            <Col span={12}><Form.Item label="Max Monthly Messages" name="maxMonthlyMessages" rules={[{ required: true }]}><InputNumber min={0} style={{ width: '100%' }} /></Form.Item></Col>
-            <Col span={12}><Form.Item label="Max Monthly PDFs" name="maxMonthlyPdfs" rules={[{ required: true }]}><InputNumber min={0} style={{ width: '100%' }} /></Form.Item></Col>
-            <Col span={12}><Form.Item label="Max Storage (MB)" name="maxStorageMb" rules={[{ required: true }]}><InputNumber min={10} style={{ width: '100%' }} /></Form.Item></Col>
+            <Col span={12}><AppForm.Item label="Max Users" name="maxUsers" rules={[{ required: true }]}><InputNumber min={1} style={{ width: '100%' }} /></AppForm.Item></Col>
+            <Col span={12}><AppForm.Item label="Max Devices / User" name="maxDevicesPerUser" rules={[{ required: true }]}><InputNumber min={1} style={{ width: '100%' }} /></AppForm.Item></Col>
+            <Col span={12}><AppForm.Item label="Max WhatsApp Accounts" name="maxWhatsappAccounts" rules={[{ required: true }]}><InputNumber min={0} style={{ width: '100%' }} /></AppForm.Item></Col>
+            <Col span={12}><AppForm.Item label="Max Monthly Messages" name="maxMonthlyMessages" rules={[{ required: true }]}><InputNumber min={0} style={{ width: '100%' }} /></AppForm.Item></Col>
+            <Col span={12}><AppForm.Item label="Max Monthly PDFs" name="maxMonthlyPdfs" rules={[{ required: true }]}><InputNumber min={0} style={{ width: '100%' }} /></AppForm.Item></Col>
+            <Col span={12}><AppForm.Item label="Max Storage (MB)" name="maxStorageMb" rules={[{ required: true }]}><InputNumber min={10} style={{ width: '100%' }} /></AppForm.Item></Col>
           </Row>
-        </Form>
-      </Modal>
+        </AppForm>
+      </FormModal>
 
       {/* Publish / Edit Release */}
-      <Modal
+      <FormModal
         open={releaseModalOpen}
         confirmLoading={submitting}
         onCancel={() => {
@@ -1189,26 +1193,26 @@ export default function SuperAdminPage() {
         title={editingRelease ? `Edit Release — v${editingRelease.version}` : "Create What's New Release"}
       >
         {modalError && <Alert type="error" showIcon message={modalError} style={{ marginBottom: 12 }} />}
-        <Form form={releaseForm} layout="vertical" onFinish={handleSaveRelease} initialValues={{ targetType: 'all_clients', status: 'published' }}>
+        <AppForm form={releaseForm} layout="vertical" onFinish={handleSaveRelease} initialValues={{ targetType: 'all_clients', status: 'published' }}>
           <Row gutter={10}>
-            <Col span={8}><Form.Item label="Semantic Version" name="version" rules={[{ required: true }]}><Input placeholder="e.g. 1.4.0" /></Form.Item></Col>
+            <Col span={8}><AppForm.Item label="Semantic Version" name="version" rules={[{ required: true }]}><AppInput placeholder="e.g. 1.4.0" /></AppForm.Item></Col>
             <Col span={8}>
-              <Form.Item label="Status" name="status">
-                <Select options={[
+              <AppForm.Item label="Status" name="status">
+                <AppSelect options={[
                   { value: 'published', label: 'Publish Now' },
                   { value: 'draft', label: 'Save as Draft' },
                 ]} />
-              </Form.Item>
+              </AppForm.Item>
             </Col>
             <Col span={8}>
-              <Form.Item label="Related Module" name="moduleKey">
-                <Select allowClear showSearch optionFilterProp="label" options={PLATFORM_MODULES.map((m) => ({ value: m.key, label: m.label }))} />
-              </Form.Item>
+              <AppForm.Item label="Related Module" name="moduleKey">
+                <AppSelect allowClear showSearch optionFilterProp="label" options={PLATFORM_MODULES.map((m) => ({ value: m.key, label: m.label }))} />
+              </AppForm.Item>
             </Col>
           </Row>
-          <Form.Item label="Title" name="title" rules={[{ required: true }]}><Input /></Form.Item>
-          <Form.Item label="Target Audience" name="targetType">
-            <Select
+          <AppForm.Item label="Title" name="title" rules={[{ required: true }]}><AppInput /></AppForm.Item>
+          <AppForm.Item label="Target Audience" name="targetType">
+            <AppSelect
               onChange={(v) => setReleaseTargetType(v)}
               options={[
                 { value: 'all_clients', label: 'All Clients' },
@@ -1216,24 +1220,24 @@ export default function SuperAdminPage() {
                 { value: 'role', label: 'Specific Role' },
               ]}
             />
-          </Form.Item>
+          </AppForm.Item>
           {releaseTargetType === 'client' && (
-            <Form.Item label="Select Clients" name="targetClientIds" rules={[{ required: true }]}>
-              <Select mode="multiple" showSearch optionFilterProp="label" options={clients.map((c) => ({ value: Number(c.id), label: c.name }))} />
-            </Form.Item>
+            <AppForm.Item label="Select Clients" name="targetClientIds" rules={[{ required: true }]}>
+              <AppSelect mode="multiple" showSearch optionFilterProp="label" options={clients.map((c) => ({ value: Number(c.id), label: c.name }))} />
+            </AppForm.Item>
           )}
           {releaseTargetType === 'role' && (
-            <Form.Item label="Select Roles" name="targetRoleNames" rules={[{ required: true }]}>
-              <Select mode="multiple" options={CLIENT_ROLE_OPTIONS} />
-            </Form.Item>
+            <AppForm.Item label="Select Roles" name="targetRoleNames" rules={[{ required: true }]}>
+              <AppSelect mode="multiple" options={CLIENT_ROLE_OPTIONS} />
+            </AppForm.Item>
           )}
-          <Form.Item label="Highlights (one bullet per line)" name="notesMarkdown" rules={[{ required: true }]}>
-            <Input.TextArea rows={3} />
-          </Form.Item>
-        </Form>
-      </Modal>
+          <AppForm.Item label="Highlights (one bullet per line)" name="notesMarkdown" rules={[{ required: true }]}>
+            <AppInput.TextArea rows={3} />
+          </AppForm.Item>
+        </AppForm>
+      </FormModal>
 
-      <Modal
+      <FormModal
         open={Boolean(adminAccessClient)}
         width={760}
         confirmLoading={submitting}
@@ -1269,7 +1273,7 @@ export default function SuperAdminPage() {
               >
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
                   {adminAccessUsers.length > 1 ? (
-                    <Select
+                    <AppSelect
                       style={{ minWidth: 260 }}
                       value={selectedAdminUserId}
                       onChange={(uid) => {
@@ -1289,15 +1293,15 @@ export default function SuperAdminPage() {
                   )}
                 </div>
                 <Space size={8} wrap>
-                  <Tag color={adminDeniedCodes.length === 0 ? 'green' : 'orange'} style={{ margin: 0 }}>
-                    {adminDeniedCodes.length === 0
-                      ? 'Full Access'
-                      : `${adminDeniedCodes.length} restricted`}
-                  </Tag>
+                  <StatusTag
+                    color={adminDeniedCodes.length === 0 ? 'green' : 'orange'}
+                    value={adminDeniedCodes.length === 0 ? 'Full Access' : `${adminDeniedCodes.length} restricted`}
+                    label={adminDeniedCodes.length === 0 ? 'Full Access' : `${adminDeniedCodes.length} restricted`}
+                  />
                   {adminDeniedCodes.length > 0 && (
-                    <Button size="small" onClick={() => setAdminDeniedCodes([])}>
+                    <AppButton size="small" onClick={() => setAdminDeniedCodes([])}>
                       Reset All
-                    </Button>
+                    </AppButton>
                   )}
                 </Space>
               </div>
@@ -1323,9 +1327,7 @@ export default function SuperAdminPage() {
                             <Space size={6}>
                               <Text strong style={{ fontSize: 14 }}>{group.title}</Text>
                               {deniedInGroup > 0 && (
-                                <Tag color="orange" style={{ margin: 0, fontSize: 11 }}>
-                                  {deniedInGroup} denied
-                                </Tag>
+                                <StatusTag color="orange" value={`${deniedInGroup} denied`} label={`${deniedInGroup} denied`} />
                               )}
                             </Space>
                             <Switch
@@ -1388,19 +1390,19 @@ export default function SuperAdminPage() {
             </>
           )}
         </Space>
-      </Modal>
+      </FormModal>
 
-      <Modal
+      <FormModal
         open={Boolean(previewRelease)}
         onCancel={() => setPreviewRelease(null)}
-        footer={[<Button key="ok" type="primary" onClick={() => setPreviewRelease(null)}>Close Preview</Button>]}
+        footer={[<AppButton key="ok" type="primary" onClick={() => setPreviewRelease(null)}>Close Preview</AppButton>]}
         title={previewRelease ? `Release Preview — v${previewRelease.version}` : 'Release Preview'}
       >
         {previewRelease && (
           <div className="inset">
             <Space style={{ marginBottom: 8 }}>
-              <Tag color="purple">v{previewRelease.version}</Tag>
-              <Tag color={previewRelease.status === 'published' ? 'green' : 'gold'}>{String(previewRelease.status).toUpperCase()}</Tag>
+              <StatusTag color="purple" value={`v${previewRelease.version}`} label={`v${previewRelease.version}`} />
+              <StatusTag color={previewRelease.status === 'published' ? 'green' : 'gold'} value={previewRelease.status} />
               <Text type="secondary">{String(previewRelease.release_date || '').slice(0, 10)}</Text>
             </Space>
             <Title level={5} style={{ margin: '0 0 8px 0' }}>{previewRelease.title}</Title>
@@ -1412,6 +1414,6 @@ export default function SuperAdminPage() {
             ))}
           </div>
         )}
-      </Modal>    </AppShell>
+      </FormModal>    </AppShell>
   );
 }

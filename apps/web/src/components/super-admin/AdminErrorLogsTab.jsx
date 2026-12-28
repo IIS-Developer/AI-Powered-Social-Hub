@@ -1,11 +1,11 @@
 'use client';
 
 import React, { useCallback, useEffect, useState } from 'react';
-import { CopyOutlined, DeleteOutlined, EyeOutlined, ReloadOutlined, SearchOutlined } from '@ant-design/icons';
-import { Button, Input, Modal, Popconfirm, Select, Space, Tag, Tooltip, Typography } from 'antd';
+import { CopyOutlined, DeleteOutlined, EyeOutlined, ReloadOutlined } from '@ant-design/icons';
+import { Popconfirm, Space, Tooltip, Typography } from 'antd';
 import { apiRequest, getCachedResponse } from '../../services/apiClient';
 import { notifyApiError, notifySuccess } from '../../lib/notify';
-import { AppTable, ExportDataButton, StatusTag } from '../shared';
+import { ActionButton, AppButton, AppSelect, AppTable, ExportDataButton, FormModal, SearchInput, StatusTag } from '../shared';
 
 const { Text } = Typography;
 
@@ -118,19 +118,17 @@ export default function AdminErrorLogsTab() {
   return (
     <Space direction="vertical" size={12} style={{ width: '100%' }}>
       <Space wrap size={8}>
-        <Tag>Total: {summary.total ?? total}</Tag>
-        <Tag color="purple">Frontend: {summary.frontend_count ?? 0}</Tag>
-        <Tag color="red">Backend: {summary.backend_count ?? 0}</Tag>
-        <Tag color="orange">Worker: {summary.worker_count ?? 0}</Tag>
-        <Tag color="green">WhatsApp: {summary.whatsapp_count ?? 0}</Tag>
-        <Tag color="volcano">DB: {summary.database_count ?? 0}</Tag>
+        <StatusTag value={`Total: ${summary.total ?? total}`} label={`Total: ${summary.total ?? total}`} />
+        <StatusTag color="purple" value={`Frontend: ${summary.frontend_count ?? 0}`} label={`Frontend: ${summary.frontend_count ?? 0}`} />
+        <StatusTag color="red" value={`Backend: ${summary.backend_count ?? 0}`} label={`Backend: ${summary.backend_count ?? 0}`} />
+        <StatusTag color="orange" value={`Worker: ${summary.worker_count ?? 0}`} label={`Worker: ${summary.worker_count ?? 0}`} />
+        <StatusTag color="green" value={`WhatsApp: ${summary.whatsapp_count ?? 0}`} label={`WhatsApp: ${summary.whatsapp_count ?? 0}`} />
+        <StatusTag color="volcano" value={`DB: ${summary.database_count ?? 0}`} label={`DB: ${summary.database_count ?? 0}`} />
       </Space>
 
       <Space wrap size={8} style={{ justifyContent: 'space-between', width: '100%' }}>
         <Space wrap size={8}>
-          <Input
-            allowClear
-            prefix={<SearchOutlined />}
+          <SearchInput
             placeholder="Search Error ID, message, route, email..."
             value={q}
             onChange={(e) => {
@@ -139,7 +137,7 @@ export default function AdminErrorLogsTab() {
             }}
             style={{ width: 260 }}
           />
-          <Select
+          <AppSelect
             value={errorType}
             onChange={(v) => {
               setPage(1);
@@ -155,7 +153,7 @@ export default function AdminErrorLogsTab() {
               { label: 'Database', value: 'database' },
             ]}
           />
-          <Select
+          <AppSelect
             value={severity}
             onChange={(v) => {
               setPage(1);
@@ -169,9 +167,9 @@ export default function AdminErrorLogsTab() {
               { label: 'Warning', value: 'warning' },
             ]}
           />
-          <Button icon={<ReloadOutlined />} onClick={loadLogs} loading={loading}>
+          <AppButton icon={<ReloadOutlined />} onClick={loadLogs} loading={loading}>
             Refresh
-          </Button>
+          </AppButton>
         </Space>
 
         <Space wrap size={8}>
@@ -197,9 +195,9 @@ export default function AdminErrorLogsTab() {
             okText="Prune"
             onConfirm={handlePrune}
           >
-            <Button danger icon={<DeleteOutlined />}>
+            <AppButton danger icon={<DeleteOutlined />}>
               Prune &gt; 90d
-            </Button>
+            </AppButton>
           </Popconfirm>
         </Space>
       </Space>
@@ -231,7 +229,7 @@ export default function AdminErrorLogsTab() {
           {
             title: 'Type',
             dataIndex: 'error_type',
-            render: (v) => <Tag color={TYPE_COLORS[v] || 'default'}>{String(v || '').toUpperCase()}</Tag>,
+            render: (v) => <StatusTag value={v} color={TYPE_COLORS[v] || 'default'} />,
           },
           {
             title: 'Severity',
@@ -279,19 +277,19 @@ export default function AdminErrorLogsTab() {
           {
             title: 'Details',
             render: (_, rec) => (
-              <Button size="small" icon={<EyeOutlined />} onClick={() => setSelectedLog(rec)}>
+              <AppButton size="small" icon={<EyeOutlined />} onClick={() => setSelectedLog(rec)}>
                 View
-              </Button>
+              </AppButton>
             ),
           },
         ]}
       />
 
-      <Modal
+      <FormModal
         open={Boolean(selectedLog)}
         onCancel={() => setSelectedLog(null)}
         footer={[
-          <Button
+          <AppButton
             key="copy"
             icon={<CopyOutlined />}
             onClick={() => {
@@ -302,10 +300,10 @@ export default function AdminErrorLogsTab() {
             }}
           >
             Copy Error ID
-          </Button>,
-          <Button key="close" type="primary" onClick={() => setSelectedLog(null)}>
+          </AppButton>,
+          <ActionButton key="close" onClick={() => setSelectedLog(null)}>
             Close
-          </Button>,
+          </ActionButton>,
         ]}
         width={700}
         title={selectedLog ? `Error ${selectedLog.error_id} — ${selectedLog.error_name}` : 'Error Details'}
@@ -313,9 +311,9 @@ export default function AdminErrorLogsTab() {
         {selectedLog && (
           <Space direction="vertical" size={10} style={{ width: '100%' }}>
             <Space wrap>
-              <Tag color={TYPE_COLORS[selectedLog.error_type] || 'default'}>{selectedLog.error_type}</Tag>
-              <Tag color={SEVERITY_COLORS[selectedLog.severity] || 'default'}>{selectedLog.severity}</Tag>
-              {selectedLog.http_status && <Tag>HTTP {selectedLog.http_status}</Tag>}
+              <StatusTag value={selectedLog.error_type} color={TYPE_COLORS[selectedLog.error_type] || 'default'} />
+              <StatusTag value={selectedLog.severity} color={SEVERITY_COLORS[selectedLog.severity] || 'default'} />
+              {selectedLog.http_status && <StatusTag value={`HTTP ${selectedLog.http_status}`} label={`HTTP ${selectedLog.http_status}`} />}
               <Text type="secondary">{formatIst(selectedLog.created_at)}</Text>
             </Space>
             <div>
@@ -342,7 +340,7 @@ export default function AdminErrorLogsTab() {
             )}
           </Space>
         )}
-      </Modal>
+      </FormModal>
     </Space>
   );
 }
