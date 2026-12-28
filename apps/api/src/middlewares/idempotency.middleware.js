@@ -90,7 +90,7 @@ export function idempotency({ ttl = 86400 } = {}) {
       if (!finalized) {
         finalized = true;
         const statusCode = res.statusCode || 200;
-        if (statusCode < 500) {
+        if (statusCode >= 200 && statusCode < 400) {
           redis
             .set(redisKey, JSON.stringify({ state: 'done', statusCode, body }), 'EX', ttl)
             .catch(() => {});

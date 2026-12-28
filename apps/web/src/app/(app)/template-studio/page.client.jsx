@@ -1033,8 +1033,8 @@ export default function TemplateStudioPage() {
       setQrConnectOpen(true);
       return;
     }
-    if (pdfScheduleMode === 'later' && (!pdfScheduledAt || pdfScheduledAt.valueOf() < Date.now() + 30_000)) {
-      notifyWarning('Invalid schedule time', 'Please pick a future date and time at least 1 minute ahead.');
+    if (pdfScheduleMode === 'later' && (!pdfScheduledAt || pdfScheduledAt.valueOf() < Date.now() + 5_000)) {
+      notifyWarning('Invalid schedule time', 'Please pick a future date and time.');
       return;
     }
     if (studioLockRef.current) return;
@@ -1095,6 +1095,9 @@ export default function TemplateStudioPage() {
         notifySuccess('Sent', res.message || 'PDFs queued for WhatsApp delivery!');
       }
     } catch (err) {
+      if (err?.status >= 400 && err?.status < 500) {
+        deliverIdemKeyRef.current = null;
+      }
       triggerFromError(err);
       if (err.code === 'WHATSAPP_NOT_CONNECTED') {
         notifyApiError(err, { onConnectWhatsApp: () => setQrConnectOpen(true) });
@@ -2760,11 +2763,20 @@ export default function TemplateStudioPage() {
         </Row>
 
         {bulkResult && (
-          <Card
-            className="neu-card"
-            variant="borderless"
-            title={`Generated PDFs — Job #${bulkResult.jobId} (${bulkResult.completedCount}/${bulkResult.totalCount})`}
-            extra={
+          <Card className="neu-card" variant="borderless">
+            <div
+              style={{
+                display: 'flex',
+                flexWrap: 'wrap',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                gap: 12,
+                marginBottom: 14,
+              }}
+            >
+              <Title level={5} style={{ margin: 0, whiteSpace: 'nowrap' }}>
+                {`Generated PDFs — Job #${bulkResult.jobId} (${bulkResult.completedCount}/${bulkResult.totalCount})`}
+              </Title>
               <Space wrap>
                 <Select
                   style={{ minWidth: 210 }}
@@ -2780,6 +2792,7 @@ export default function TemplateStudioPage() {
                 {pdfScheduleMode === 'later' && (
                   <DatePicker
                     showTime
+                    needConfirm={false}
                     value={pdfScheduledAt}
                     onChange={setPdfScheduledAt}
                     disabledDate={(cur) => cur && cur.valueOf() < Date.now() - 86_400_000}
@@ -2806,8 +2819,7 @@ export default function TemplateStudioPage() {
                   Download All (.ZIP)
                 </Button>
               </Space>
-            }
-          >
+            </div>
             <Input
               allowClear
               prefix={<SearchOutlined style={{ color: 'var(--neu-muted)' }} />}

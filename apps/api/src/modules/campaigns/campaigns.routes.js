@@ -39,7 +39,7 @@ const MEDIA_MIMES = {
 function parseScheduledAt(raw) {
   if (raw === undefined || raw === null || raw === '') return null;
   const d = new Date(raw);
-  if (Number.isNaN(d.getTime()) || d.getTime() < Date.now() + 30_000) {
+  if (Number.isNaN(d.getTime()) || d.getTime() < Date.now() + 5_000) {
     throw new AppError('Scheduled time must be in the future.', {
       statusCode: 400,
       code: 'VALIDATION_ERROR',

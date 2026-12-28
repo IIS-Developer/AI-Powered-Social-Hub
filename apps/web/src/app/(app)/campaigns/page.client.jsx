@@ -150,6 +150,7 @@ export default function MessageCampaignsPage() {
   const mediaInputRef = useRef(null);
   const [sendingExcel, setSendingExcel] = useState(false);
   const [uploadingExcel, setUploadingExcel] = useState(false);
+  const draftLoadedKeyRef = useRef(null);
   const actionLockRef = useRef(false);
   const sendIdemKeyRef = useRef(null);
   const { isCoolingDown, triggerFromError } = useRetryAfterCountdown();
@@ -244,6 +245,77 @@ export default function MessageCampaignsPage() {
       active = false;
     };
   }, [loadData]);
+
+  // Restore Message Campaigns draft from sessionStorage across page refreshes
+  const draftStorageKey = user ? `campaigns_draft_${user.id}_${activeClientId || 'platform'}` : null;
+  useEffect(() => {
+    if (!draftStorageKey || typeof window === 'undefined') return;
+    if (draftLoadedKeyRef.current === draftStorageKey) return;
+    draftLoadedKeyRef.current = draftStorageKey;
+    try {
+      const raw = window.sessionStorage.getItem(draftStorageKey);
+      if (!raw) return;
+      const d = JSON.parse(raw);
+      queueMicrotask(() => {
+        if (d.activeTab) setActiveTab(d.activeTab);
+        if (d.excelSheet) setExcelSheet(d.excelSheet);
+        if (d.excelMobileCol !== undefined) setExcelMobileCol(d.excelMobileCol);
+        if (typeof d.allowUnresolvedPlaceholders === 'boolean') {
+          setAllowUnresolvedPlaceholders(d.allowUnresolvedPlaceholders);
+        }
+        if (Array.isArray(d.selectedExcelRowNums)) setSelectedExcelRowNums(d.selectedExcelRowNums);
+        if (typeof d.excelCampaignName === 'string') setExcelCampaignName(d.excelCampaignName);
+        if (d.excelSenderId) setExcelSenderId(d.excelSenderId);
+        if (typeof d.excelMessage === 'string') setExcelMessage(d.excelMessage);
+        if (d.excelMessageMode) setExcelMessageMode(d.excelMessageMode);
+        if (d.excelMessageColumn !== undefined) setExcelMessageColumn(d.excelMessageColumn);
+        if (d.scheduleMode) setScheduleMode(d.scheduleMode);
+        if (d.mediaAttachment !== undefined) setMediaAttachment(d.mediaAttachment);
+      });
+    } catch {
+      // ignore storage error
+    }
+  }, [draftStorageKey]);
+
+  useEffect(() => {
+    if (!draftStorageKey || typeof window === 'undefined') return;
+    if (draftLoadedKeyRef.current !== draftStorageKey) return;
+    try {
+      window.sessionStorage.setItem(
+        draftStorageKey,
+        JSON.stringify({
+          activeTab,
+          excelSheet,
+          excelMobileCol,
+          allowUnresolvedPlaceholders,
+          selectedExcelRowNums,
+          excelCampaignName,
+          excelSenderId,
+          excelMessage,
+          excelMessageMode,
+          excelMessageColumn,
+          scheduleMode,
+          mediaAttachment,
+        })
+      );
+    } catch {
+      // ignore quota exceeded for oversized spreadsheets
+    }
+  }, [
+    draftStorageKey,
+    activeTab,
+    excelSheet,
+    excelMobileCol,
+    allowUnresolvedPlaceholders,
+    selectedExcelRowNums,
+    excelCampaignName,
+    excelSenderId,
+    excelMessage,
+    excelMessageMode,
+    excelMessageColumn,
+    scheduleMode,
+    mediaAttachment,
+  ]);
 
   // Refresh campaign data when WhatsApp link status or campaign progress changes.
   useEffect(() => {
@@ -485,9 +557,9 @@ export default function MessageCampaignsPage() {
 
     let scheduledIso = null;
     if (scheduleMode === 'later') {
-      const minScheduleMs = new Date().getTime() + 30_000;
+      const minScheduleMs = new Date().getTime() + 5_000;
       if (!scheduledAtValue || scheduledAtValue.valueOf() < minScheduleMs) {
-        notifyWarning('Invalid schedule time', 'Please pick a future date and time at least 1 minute ahead.');
+        notifyWarning('Invalid schedule time', 'Please pick a future date and time.');
         return;
       }
       scheduledIso = scheduledAtValue.toISOString();
@@ -666,6 +738,9 @@ export default function MessageCampaignsPage() {
       await loadData();
       if (isSend) pollCampaignOutcome(id);
     } catch (err) {
+      if (isSend && err?.status >= 400 && err?.status < 500) {
+        sendIdemKeyRef.current = null;
+      }
       triggerFromError(err);
       if (err?.code === 'WHATSAPP_NOT_CONNECTED') {
         modal.warning({
@@ -1396,6 +1471,7 @@ export default function MessageCampaignsPage() {
                               <Space direction="vertical" size={4} style={{ width: '100%' }}>
                                 <DatePicker
                                   showTime
+                                  needConfirm={false}
                                   style={{ width: '100%' }}
                                   value={scheduledAtValue}
                                   onChange={setScheduledAtValue}
@@ -1862,7 +1938,7 @@ export default function MessageCampaignsPage() {
         onCancel={() => setRescheduleTarget(null)}
         okText="Save Schedule"
         onOk={async () => {
-          if (!rescheduleAtValue || rescheduleAtValue.valueOf() < Date.now() + 30_000) {
+          if (!rescheduleAtValue || rescheduleAtValue.valueOf() < Date.now() + 5_000) {
             notifyWarning('Invalid schedule time', 'Please pick a future date and time.');
             return;
           }
@@ -1897,6 +1973,7 @@ export default function MessageCampaignsPage() {
           </Text>
           <DatePicker
             showTime
+            needConfirm={false}
             style={{ width: '100%' }}
             value={rescheduleAtValue}
             onChange={setRescheduleAtValue}
