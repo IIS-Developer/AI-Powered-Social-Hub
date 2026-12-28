@@ -3,10 +3,12 @@
 import React, { useId, useState } from 'react';
 import { Skeleton, Typography } from 'antd';
 
+import { CHART_SERIES_PALETTE } from '../../../lib/themeTokens';
+
 const { Text } = Typography;
 
 // Colour-blind-safe Okabe-Ito inspired palette harmonized with Social Hub tokens
-export const CHART_PALETTE = ['#7B68EE', '#0D9488', '#D97706', '#2563EB', '#BE123C', '#64748B'];
+export const CHART_PALETTE = CHART_SERIES_PALETTE;
 
 const SR_ONLY_STYLE = {
   position: 'absolute',
@@ -36,12 +38,12 @@ function ChartShell({ title, summary, action, loading, height = 210, empty, chil
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 }}>
         <div style={{ minWidth: 0 }}>
           {title && (
-            <Text strong style={{ fontSize: 13.5, color: 'var(--neu-heading)', display: 'block', lineHeight: 1.25 }}>
+            <Text strong style={{ fontSize: 15, color: 'var(--neu-heading)', display: 'block', lineHeight: 1.3 }}>
               {title}
             </Text>
           )}
           {summary && (
-            <Text style={{ fontSize: 12, color: 'var(--neu-muted)', display: 'block', marginTop: 2 }}>
+            <Text style={{ fontSize: 13.5, color: 'var(--neu-muted)', display: 'block', marginTop: 2 }}>
               {summary}
             </Text>
           )}

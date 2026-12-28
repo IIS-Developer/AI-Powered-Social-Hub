@@ -173,7 +173,7 @@ export function TopBar({ left, right, title, description, className = '', style 
             <Text
               strong
               ellipsis
-              style={{ fontSize: 15, color: 'var(--neu-heading)', lineHeight: 1.2, maxWidth: 260 }}
+              style={{ fontSize: 16, color: 'var(--neu-heading)', lineHeight: 1.2, maxWidth: 280 }}
             >
               {title}
             </Text>
@@ -186,12 +186,12 @@ export function TopBar({ left, right, title, description, className = '', style 
                     display: 'inline-flex',
                     alignItems: 'center',
                     justifyContent: 'center',
-                    width: 16,
-                    height: 16,
+                    width: 18,
+                    height: 18,
                     borderRadius: '50%',
-                    fontSize: 11,
+                    fontSize: 12,
                     color: 'var(--neu-muted)',
-                    border: '1px solid rgba(87, 87, 98, 0.35)',
+                    border: '1px solid var(--neu-muted)',
                     cursor: 'help',
                     flexShrink: 0,
                   }}

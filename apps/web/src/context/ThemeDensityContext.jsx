@@ -2,11 +2,12 @@
 
 import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
 import { App as AntdApp, ConfigProvider } from 'antd';
+import { NEU_TOKENS } from '../lib/themeTokens';
 
-const STORAGE_KEY = 'sh_ui_density';
+const STORAGE_KEY = 'sh_ui_density_v2';
 
 const ThemeDensityContext = createContext({
-  density: 'compact',
+  density: 'comfortable',
   setDensity: () => {},
   toggleDensity: () => {},
 });
@@ -16,7 +17,7 @@ export function useThemeDensity() {
 }
 
 export function ThemeDensityProvider({ children }) {
-  const [density, setDensityState] = useState('compact');
+  const [density, setDensityState] = useState('comfortable');
 
   useEffect(() => {
     try {
@@ -30,7 +31,7 @@ export function ThemeDensityProvider({ children }) {
   }, []);
 
   const setDensity = (next) => {
-    const val = next === 'comfortable' ? 'comfortable' : 'compact';
+    const val = next === 'compact' ? 'compact' : 'comfortable';
     setDensityState(val);
     try {
       window.localStorage.setItem(STORAGE_KEY, val);
@@ -40,7 +41,7 @@ export function ThemeDensityProvider({ children }) {
   };
 
   const toggleDensity = () => {
-    setDensity(density === 'compact' ? 'comfortable' : 'compact');
+    setDensity(density === 'comfortable' ? 'compact' : 'comfortable');
   };
 
   useEffect(() => {
@@ -54,24 +55,30 @@ export function ThemeDensityProvider({ children }) {
   const theme = useMemo(
     () => ({
       token: {
-        colorPrimary: '#7B68EE',
-        colorBgLayout: '#E8E8E8',
-        colorBgContainer: '#ECECEF',
-        colorTextHeading: '#27272A',
-        colorText: '#3F3F46',
-        fontSize: 14,
-        fontSizeLG: 16,
-        fontSizeSM: 12.5,
-        fontSizeHeading1: 26,
-        fontSizeHeading2: 20,
-        fontSizeHeading3: 16,
-        fontSizeHeading4: 14.5,
-        controlHeight: isCompact ? 32 : 38,
-        controlHeightLG: isCompact ? 36 : 42,
-        controlHeightSM: isCompact ? 26 : 30,
-        borderRadius: 10,
-        borderRadiusLG: 14,
-        borderRadiusSM: 8,
+        colorPrimary: NEU_TOKENS.accent,
+        colorBgLayout: NEU_TOKENS.base,
+        colorBgContainer: NEU_TOKENS.surface,
+        colorBgElevated: NEU_TOKENS.surface,
+        colorTextHeading: NEU_TOKENS.heading,
+        colorText: NEU_TOKENS.text,
+        colorTextSecondary: NEU_TOKENS.muted,
+        colorSuccess: NEU_TOKENS.success,
+        colorWarning: NEU_TOKENS.warning,
+        colorInfo: NEU_TOKENS.info,
+        colorError: NEU_TOKENS.danger,
+        fontSize: isCompact ? 14 : NEU_TOKENS.font.base,
+        fontSizeLG: NEU_TOKENS.font.md,
+        fontSizeSM: NEU_TOKENS.font.sm,
+        fontSizeHeading1: NEU_TOKENS.font.xl,
+        fontSizeHeading2: NEU_TOKENS.font.lg,
+        fontSizeHeading3: NEU_TOKENS.font.md,
+        fontSizeHeading4: NEU_TOKENS.font.base,
+        controlHeight: isCompact ? 36 : NEU_TOKENS.controlHeight,
+        controlHeightLG: isCompact ? 40 : 46,
+        controlHeightSM: isCompact ? 30 : NEU_TOKENS.controlHeightSm,
+        borderRadius: NEU_TOKENS.radii.sm,
+        borderRadiusLG: NEU_TOKENS.radii.md,
+        borderRadiusSM: 10,
         marginLG: isCompact ? 16 : 20,
         marginMD: isCompact ? 12 : 16,
         marginSM: isCompact ? 8 : 12,
@@ -81,27 +88,26 @@ export function ThemeDensityProvider({ children }) {
       },
       components: {
         Table: {
-          cellPaddingBlock: isCompact ? 7 : 10,
+          cellPaddingBlock: isCompact ? 8 : 11,
           cellPaddingInline: isCompact ? 10 : 14,
-          headerBg: '#E4E5E9',
-          rowHoverBg: 'rgba(123, 104, 238, 0.04)',
-          fontSize: 13.5,
+          headerBg: '#F8F8FA',
+          rowHoverBg: 'rgba(123, 104, 238, 0.05)',
+          fontSize: isCompact ? 13.5 : 14,
         },
         Form: {
-          itemMarginBottom: isCompact ? 12 : 16,
-          verticalLabelPadding: '0 0 4px',
+          itemMarginBottom: isCompact ? 14 : 18,
+          verticalLabelPadding: '0 0 6px',
         },
         Card: {
-          paddingLG: isCompact ? 14 : 18,
-          headerHeight: isCompact ? 42 : 48,
+          paddingLG: isCompact ? 16 : 22,
+          headerHeight: isCompact ? 46 : 52,
         },
         Modal: {
-          paddingContentHorizontalLG: 16,
-          paddingMD: 16,
-          boxShadow: 'none',
+          paddingContentHorizontalLG: 20,
+          paddingMD: 18,
         },
         Drawer: {
-          paddingLG: 16,
+          paddingLG: 20,
         },
         Tabs: {
           horizontalMargin: isCompact ? '0 0 12px 0' : '0 0 16px 0',

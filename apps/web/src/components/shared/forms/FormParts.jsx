@@ -109,20 +109,20 @@ export function UploadDropzone({ title = 'Click or drag file to upload', hint, c
           <p className="ant-upload-drag-icon" style={{ marginBottom: 6 }}>
             <InboxOutlined style={{ color: 'var(--neu-accent)' }} />
           </p>
-          <p className="ant-upload-text" style={{ fontSize: 13.5, marginBottom: 2 }}>{title}</p>
-          {hint && <p className="ant-upload-hint" style={{ fontSize: 12 }}>{hint}</p>}
+          <p className="ant-upload-text" style={{ fontSize: 14.5, marginBottom: 4, color: 'var(--neu-heading)' }}>{title}</p>
+          {hint && <p className="ant-upload-hint" style={{ fontSize: 13.5, color: 'var(--neu-muted)' }}>{hint}</p>}
         </div>
       )}
     </Upload.Dragger>
   );
 }
 
-/** Flat Ant Design v5 modal (no dark shadow/mask, compact padding). */
+/** Soft neumorphic Ant Design v5 modal (calm light mask, raised clay surface). */
 export function FormModal({ children, styles, ...props }) {
   return (
     <Modal
       styles={{
-        body: { paddingTop: 8 },
+        body: { paddingTop: 10 },
         ...styles,
       }}
       {...props}
@@ -132,13 +132,13 @@ export function FormModal({ children, styles, ...props }) {
   );
 }
 
-/** Flat Ant Design v5 drawer with compact padding. */
-export function FormDrawer({ children, width = 460, styles, ...props }) {
+/** Soft neumorphic Ant Design v5 drawer. */
+export function FormDrawer({ children, width = 480, styles, ...props }) {
   return (
     <Drawer
       width={width}
       styles={{
-        body: { padding: 16 },
+        body: { padding: 20 },
         ...styles,
       }}
       {...props}
@@ -151,12 +151,12 @@ export function FormDrawer({ children, width = 460, styles, ...props }) {
 /** Logical grouping inside multi-column forms without nested cards. */
 export function FormSection({ title, description, children, style }) {
   return (
-    <div style={{ marginBottom: 14, ...style }}>
+    <div style={{ marginBottom: 16, ...style }}>
       {title && (
-        <div style={{ marginBottom: 8, paddingBottom: 4, borderBottom: '1px solid rgba(0, 0, 0, 0.06)' }}>
-          <Text strong style={{ fontSize: 13.5, color: 'var(--neu-heading)', display: 'block' }}>{title}</Text>
+        <div style={{ marginBottom: 10, paddingBottom: 6, borderBottom: '1px solid rgba(0, 0, 0, 0.06)' }}>
+          <Text strong style={{ fontSize: 15, color: 'var(--neu-heading)', display: 'block' }}>{title}</Text>
           {description && (
-            <Text style={{ fontSize: 12, color: 'var(--neu-muted)' }}>{description}</Text>
+            <Text style={{ fontSize: 13.5, color: 'var(--neu-muted)' }}>{description}</Text>
           )}
         </div>
       )}

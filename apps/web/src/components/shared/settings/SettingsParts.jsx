@@ -6,42 +6,35 @@ import { Switch, Tabs, Typography } from 'antd';
 const { Text } = Typography;
 
 /**
- * Clean settings section separated by a heading and hairline divider instead of stacked cards.
+ * Clean settings section separated by a heading and subtle divider inside a raised surface.
  */
 export function SettingsSection({ title, description, extra, children, style }) {
   return (
-    <section
-      className="sh-settings-section"
-      style={{
-        padding: '14px 0',
-        borderBottom: '1px solid rgba(0, 0, 0, 0.07)',
-        ...style,
-      }}
-    >
+    <section className="sh-settings-section" style={style}>
       {(title || extra) && (
         <div
           style={{
             display: 'flex',
             alignItems: 'flex-start',
             justifyContent: 'space-between',
-            gap: 12,
-            marginBottom: 10,
+            gap: 14,
+            marginBottom: 12,
           }}
         >
           <div style={{ minWidth: 0 }}>
             {title && (
-              <Text strong style={{ fontSize: 15, color: 'var(--neu-heading)', display: 'block' }}>
+              <Text strong style={{ fontSize: 16, color: 'var(--neu-heading)', display: 'block' }}>
                 {title}
               </Text>
             )}
             {description && (
-              <Text style={{ fontSize: 12.5, color: 'var(--neu-muted)' }}>{description}</Text>
+              <Text style={{ fontSize: 13.5, color: 'var(--neu-muted)' }}>{description}</Text>
             )}
           </div>
           {extra && <div style={{ flexShrink: 0 }}>{extra}</div>}
         </div>
       )}
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>{children}</div>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>{children}</div>
     </section>
   );
 }
@@ -58,17 +51,17 @@ export function SettingRow({ label, description, control, children, style }) {
         alignItems: 'center',
         justifyContent: 'space-between',
         flexWrap: 'wrap',
-        gap: 12,
-        padding: '6px 0',
+        gap: 14,
+        padding: '8px 0',
         ...style,
       }}
     >
-      <div style={{ minWidth: 200, flex: '1 1 260px' }}>
-        <Text strong style={{ fontSize: 13.5, color: 'var(--neu-heading)', display: 'block' }}>
+      <div style={{ minWidth: 220, flex: '1 1 280px' }}>
+        <Text strong style={{ fontSize: 14.5, color: 'var(--neu-heading)', display: 'block' }}>
           {label}
         </Text>
         {description && (
-          <Text style={{ fontSize: 12, color: 'var(--neu-muted)' }}>{description}</Text>
+          <Text style={{ fontSize: 13.5, color: 'var(--neu-muted)' }}>{description}</Text>
         )}
       </div>
       <div style={{ flexShrink: 0 }}>{control ?? children}</div>

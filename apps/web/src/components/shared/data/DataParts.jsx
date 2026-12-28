@@ -5,8 +5,15 @@ import { Card, Empty, Skeleton, Space, Typography } from 'antd';
 
 const { Text } = Typography;
 
+const PASTEL_TONES = ['blue', 'lavender', 'mint', 'peach', 'pink'];
+
+function getChipClass(tone) {
+  if (!tone || tone === 'blue') return 'chip chip--sm';
+  return `chip chip--sm chip--${tone}`;
+}
+
 /**
- * Compact toolbar directly above an AppTable: search/filters on the left,
+ * Comfortable toolbar directly above an AppTable: search/filters on the left,
  * export/bulk actions on the right.
  */
 export function TableToolbar({ left, right, children, className = '', style }) {
@@ -18,18 +25,18 @@ export function TableToolbar({ left, right, children, className = '', style }) {
         alignItems: 'center',
         justifyContent: 'space-between',
         flexWrap: 'wrap',
-        gap: 8,
-        marginBottom: 8,
+        gap: 10,
+        marginBottom: 10,
         ...style,
       }}
     >
       {children || (
         <>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', flex: '1 1 auto', minWidth: 0 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', flex: '1 1 auto', minWidth: 0 }}>
             {left}
           </div>
           {right && (
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', flexShrink: 0 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', flexShrink: 0 }}>
               {right}
             </div>
           )}
@@ -40,14 +47,22 @@ export function TableToolbar({ left, right, children, className = '', style }) {
 }
 
 /**
- * Consistent empty state with optional action node.
+ * Consistent empty state with soft pastel icon chip and optional action node.
  */
-export function EmptyState({ description = 'No records found', icon, action, style }) {
+export function EmptyState({ description = 'No records found', icon, action, tone = 'lavender', style }) {
   return (
-    <div style={{ padding: '24px 12px', textAlign: 'center', ...style }}>
+    <div style={{ padding: '28px 16px', textAlign: 'center', ...style }}>
       <Empty
-        image={icon ?? Empty.PRESENTED_IMAGE_SIMPLE}
-        description={<Text type="secondary" style={{ fontSize: 13 }}>{description}</Text>}
+        image={
+          icon ? (
+            <span className={getChipClass(tone)} style={{ width: 52, height: 52, fontSize: 22 }} aria-hidden="true">
+              {icon}
+            </span>
+          ) : (
+            Empty.PRESENTED_IMAGE_SIMPLE
+          )
+        }
+        description={<Text style={{ fontSize: 14.5, color: 'var(--neu-muted)' }}>{description}</Text>}
       >
         {action}
       </Empty>
@@ -60,7 +75,7 @@ export function EmptyState({ description = 'No records found', icon, action, sty
  */
 export function TableSkeleton({ rows = 6, minHeight = 280 }) {
   return (
-    <div className="neu-table-surface" style={{ minHeight, padding: 14 }}>
+    <div className="neu-table-surface" style={{ minHeight, padding: 16 }}>
       <Skeleton active title={{ width: '35%' }} paragraph={{ rows, width: '100%' }} />
     </div>
   );
@@ -78,9 +93,9 @@ export function CardSkeleton({ rows = 3, minHeight = 140 }) {
 }
 
 /**
- * Compact KPI metric tile without heavy nested card chrome.
+ * Raised neumorphic KPI metric tile with multi-hue pastel icon chip.
  */
-export function StatTile({ label, value, suffix, hint, icon, trend, onClick, style }) {
+export function StatTile({ label, value, suffix, hint, icon, trend, tone = 'blue', onClick, style }) {
   const interactive = typeof onClick === 'function';
   return (
     <div
@@ -97,44 +112,40 @@ export function StatTile({ label, value, suffix, hint, icon, trend, onClick, sty
             }
           : undefined
       }
-      className="sh-stat-tile"
+      className={`sh-stat-tile${interactive ? ' sh-stat-tile--interactive' : ''}`}
       style={{
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'space-between',
-        gap: 10,
-        padding: '10px 12px',
-        borderRadius: 'var(--neu-radius-md)',
-        background: 'var(--neu-surface)',
-        border: '1px solid var(--neu-surface-card-border)',
+        gap: 12,
         cursor: interactive ? 'pointer' : 'default',
         minWidth: 0,
         ...style,
       }}
     >
       <div style={{ minWidth: 0 }}>
-        <Text style={{ fontSize: 12, color: 'var(--neu-muted)', display: 'block', lineHeight: 1.25 }}>
+        <Text style={{ fontSize: 13.5, color: 'var(--neu-muted)', display: 'block', lineHeight: 1.3 }}>
           {label}
         </Text>
-        <div style={{ display: 'flex', alignItems: 'baseline', gap: 4, marginTop: 2 }}>
-          <Text strong style={{ fontSize: 19, color: 'var(--neu-heading)', lineHeight: 1.15 }}>
+        <div style={{ display: 'flex', alignItems: 'baseline', gap: 6, marginTop: 4 }}>
+          <Text strong style={{ fontSize: 22, color: 'var(--neu-heading)', lineHeight: 1.15 }}>
             {value ?? '—'}
           </Text>
           {suffix && (
-            <Text style={{ fontSize: 12, color: 'var(--neu-muted)' }}>{suffix}</Text>
+            <Text style={{ fontSize: 13.5, color: 'var(--neu-muted)' }}>{suffix}</Text>
           )}
         </div>
         {hint && (
-          <Text style={{ fontSize: 11.5, color: 'var(--neu-muted)', display: 'block', marginTop: 2 }} ellipsis>
+          <Text style={{ fontSize: 13, color: 'var(--neu-muted)', display: 'block', marginTop: 3 }} ellipsis>
             {hint}
           </Text>
         )}
       </div>
       {(icon || trend) && (
-        <Space size={6} style={{ flexShrink: 0 }}>
+        <Space size={8} style={{ flexShrink: 0 }}>
           {trend}
           {icon && (
-            <span className="chip chip--sm" aria-hidden="true">
+            <span className={getChipClass(tone)} aria-hidden="true">
               {icon}
             </span>
           )}
@@ -145,7 +156,7 @@ export function StatTile({ label, value, suffix, hint, icon, trend, onClick, sty
 }
 
 /**
- * Responsive single-row KPI strip replacing grids of heavy StatCards.
+ * Responsive single-row KPI strip with automatic multi-hue pastel variety.
  */
 export function KpiStrip({ items = [], children, columns, className = '', style }) {
   const count = columns || Math.max(items.length, 1);
@@ -153,16 +164,20 @@ export function KpiStrip({ items = [], children, columns, className = '', style 
     <div
       className={`sh-kpi-strip${className ? ` ${className}` : ''}`}
       style={{
-        display: 'grid',
         gridTemplateColumns: children
-          ? `repeat(auto-fit, minmax(170px, 1fr))`
-          : `repeat(auto-fit, minmax(${count > 4 ? 150 : 180}px, 1fr))`,
-        gap: 10,
-        flexShrink: 0,
+          ? 'repeat(auto-fit, minmax(190px, 1fr))'
+          : `repeat(auto-fit, minmax(${count > 4 ? 175 : 200}px, 1fr))`,
         ...style,
       }}
     >
-      {children || items.map((item, idx) => <StatTile key={item.key || item.label || idx} {...item} />)}
+      {children ||
+        items.map((item, idx) => (
+          <StatTile
+            key={item.key || item.label || idx}
+            tone={item.tone || PASTEL_TONES[idx % PASTEL_TONES.length]}
+            {...item}
+          />
+        ))}
     </div>
   );
 }

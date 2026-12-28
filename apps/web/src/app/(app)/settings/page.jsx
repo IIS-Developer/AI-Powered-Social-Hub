@@ -64,7 +64,7 @@ function renderHighlightedBody(text) {
         key={idx}
         style={{
           background: 'rgba(123, 104, 238, 0.14)',
-          color: '#5B46D6',
+          color: 'var(--neu-accent)',
           fontWeight: 600,
           borderRadius: 4,
           padding: '0 4px',

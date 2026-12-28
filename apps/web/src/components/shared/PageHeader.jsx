@@ -30,7 +30,7 @@ export default function PageHeader({ subtitle, children }) {
           <Tooltip title={subtitle}>
             <Text
               ellipsis
-              style={{ fontSize: 12.5, color: 'var(--neu-muted)', maxWidth: 520, cursor: 'help' }}
+              style={{ fontSize: 13.5, color: 'var(--neu-muted)', maxWidth: 560, cursor: 'help' }}
             >
               {subtitle}
             </Text>

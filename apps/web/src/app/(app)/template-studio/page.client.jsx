@@ -1776,9 +1776,20 @@ export default function TemplateStudioPage() {
         title="Quick Edit Card Details"
       >
         {!selectedTemplateId ? (
-          <Text type="secondary">
-            Upload your own PDF on the left to start editing and mapping fields.
-          </Text>
+          <div className="neu-inset" style={{ padding: 16 }}>
+            <Space direction="vertical" size={10} style={{ width: '100%' }}>
+              <Text strong style={{ fontSize: 15, color: 'var(--neu-heading)' }}>
+                How to create personalized PDFs
+              </Text>
+              <Text style={{ fontSize: 14.5, color: 'var(--neu-text)', lineHeight: 1.6 }}>
+                1. Upload a PDF template on the left
+                <br />
+                2. Add guest names or pick a contact group
+                <br />
+                3. Click or drag on the PDF to place fields
+              </Text>
+            </Space>
+          </div>
         ) : (
           <Space direction="vertical" size={14} style={{ width: '100%' }}>
             {mappings.length === 0 && (
@@ -2040,7 +2051,6 @@ export default function TemplateStudioPage() {
         <PageToolbar
           left={
             <Segmented
-              size="small"
               value={studioView}
               onChange={(v) => setStudioView(v)}
               options={[
@@ -2086,7 +2096,7 @@ export default function TemplateStudioPage() {
 
         {/* Step 1 (Your Uploaded PDF Templates) & Step 2 (Guest Names Source) Clean Bar */}
         <Card className="neu-card" variant="borderless">
-          <Row gutter={[20, 16]} align="middle">
+          <Row gutter={[24, 16]} align="top">
             <Col xs={24} xl={13} style={{ minWidth: 0 }}>
               <div
                 style={{
@@ -2263,7 +2273,6 @@ export default function TemplateStudioPage() {
                     return (
                       <AppButton
                         key={pgNum}
-                        size="small"
                         type={currentPage === pgNum ? 'primary' : 'default'}
                         onClick={() => setCurrentPage(pgNum)}
                       >

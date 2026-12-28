@@ -2,27 +2,28 @@
 
 import React from 'react';
 import { Alert, Typography } from 'antd';
+import { NEU_TOKENS } from '../../../lib/themeTokens';
 
 const { Text } = Typography;
 
 const DOT_COLORS = {
-  success: '#15803D',
-  green: '#15803D',
-  active: '#15803D',
-  connected: '#15803D',
-  warning: '#B45309',
-  gold: '#B45309',
-  processing: '#1D4ED8',
-  blue: '#1D4ED8',
-  purple: '#7B68EE',
-  error: '#BE123C',
-  red: '#BE123C',
-  failed: '#BE123C',
-  default: '#71717A',
+  success: NEU_TOKENS.success,
+  green: NEU_TOKENS.success,
+  active: NEU_TOKENS.success,
+  connected: NEU_TOKENS.success,
+  warning: NEU_TOKENS.warning,
+  gold: NEU_TOKENS.warning,
+  processing: NEU_TOKENS.info,
+  blue: NEU_TOKENS.info,
+  purple: NEU_TOKENS.accent,
+  error: NEU_TOKENS.danger,
+  red: NEU_TOKENS.danger,
+  failed: NEU_TOKENS.danger,
+  default: NEU_TOKENS.muted,
 };
 
 /**
- * Lightweight status indicator dot + text label (replaces heavy coloured chips in dense rows).
+ * Lightweight status indicator dot + readable text label.
  */
 export function StatusDot({ status = 'default', color, label, style }) {
   const key = String(color || status || 'default').toLowerCase();
@@ -34,25 +35,25 @@ export function StatusDot({ status = 'default', color, label, style }) {
       : String(status).replace(/_/g, ' '));
 
   return (
-    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, ...style }}>
+    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7, ...style }}>
       <span
         aria-hidden="true"
         style={{
-          width: 7,
-          height: 7,
+          width: 8,
+          height: 8,
           borderRadius: '50%',
           backgroundColor: dotColor,
           flexShrink: 0,
         }}
       />
-      <Text style={{ fontSize: 13, color: 'var(--neu-text)', textTransform: 'capitalize' }}>{text}</Text>
+      <Text style={{ fontSize: 13.5, color: 'var(--neu-text)', textTransform: 'capitalize' }}>{text}</Text>
     </span>
   );
 }
 
 /**
- * Compact inline alert wrapper passing through all Ant Design Alert props.
+ * Inline alert wrapper passing through all Ant Design Alert props.
  */
 export function InlineAlert({ showIcon = true, style, ...props }) {
-  return <Alert showIcon={showIcon} style={{ borderRadius: 'var(--neu-radius-sm)', ...style }} {...props} />;
+  return <Alert showIcon={showIcon} style={{ borderRadius: 'var(--neu-radius-md)', ...style }} {...props} />;
 }
