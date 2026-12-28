@@ -189,8 +189,12 @@ export async function me(req, res, next) {
     return sendSuccess(res, {
       message: 'Current user profile.',
       data: {
-        user: req.auth,
+        user: {
+          ...req.auth,
+          requireSendVerification: Boolean(env.requireSendVerification),
+        },
         limits,
+        requireSendVerification: Boolean(env.requireSendVerification),
       },
     });
   } catch (err) {

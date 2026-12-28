@@ -60,6 +60,8 @@ import { apiDownloadBlob, apiRequest, apiUpload, newIdempotencyKey } from '../..
 import { downloadSpreadsheetSample, uploadAndParseExcel } from '../../../lib/excel';
 import { useBeforeUnload } from '../../../hooks/useBeforeUnload';
 import { useRetryAfterCountdown } from '../../../hooks/useRetryAfterCountdown';
+import { useSendVerification } from '../../../hooks/useSendVerification';
+import SendVerifyModal from '../../../components/SendVerifyModal';
 import { socketClient } from '../../../services/socketClient';
 import { hasPermission } from '../../../lib/permissions';
 import { normalizeKey } from '../../../lib/format';
@@ -306,6 +308,7 @@ export default function TemplateStudioPage() {
   const generateIdemKeyRef = useRef(null);
   const deliverIdemKeyRef = useRef(null);
   const { triggerFromError } = useRetryAfterCountdown();
+  const { withSendVerification, modalProps: sendVerifyModalProps } = useSendVerification();
   useBeforeUnload(Boolean(busyMsg));
 
 
@@ -1041,17 +1044,32 @@ export default function TemplateStudioPage() {
       deliverIdemKeyRef.current = newIdempotencyKey();
     }
     try {
-      const res = await apiRequest('/pdf/delivery/send', {
-        method: 'POST',
-        auth: true,
-        idempotencyKey: deliverIdemKeyRef.current,
-        body: {
-          jobId: Number(bulkResult.jobId),
+      const targetCount = selectedDocIds.length > 0 ? selectedDocIds.length : (bulkResult.documents?.length || 0);
+      const { cancelled, result: res } = await withSendVerification(
+        {
+          purpose: 'pdf_delivery_send',
+          targetId: Number(bulkResult.jobId),
           whatsappAccountId: Number(selectedSenderId),
-          ...(selectedDocIds.length > 0 ? { documentIds: selectedDocIds } : {}),
-          ...(pdfScheduleMode === 'later' && pdfScheduledAt ? { scheduledAt: pdfScheduledAt.toISOString() } : {}),
+          actionLabel: `${pdfScheduleMode === 'later' ? 'Schedule' : 'Send'} ${targetCount} generated PDF(s) via WhatsApp`,
         },
-      });
+        (sendVerifyToken) =>
+          apiRequest('/pdf/delivery/send', {
+            method: 'POST',
+            auth: true,
+            sendVerifyToken,
+            idempotencyKey: deliverIdemKeyRef.current,
+            body: {
+              jobId: Number(bulkResult.jobId),
+              whatsappAccountId: Number(selectedSenderId),
+              ...(selectedDocIds.length > 0 ? { documentIds: selectedDocIds } : {}),
+              ...(pdfScheduleMode === 'later' && pdfScheduledAt ? { scheduledAt: pdfScheduledAt.toISOString() } : {}),
+            },
+          })
+      );
+      if (cancelled || !res) {
+        deliverIdemKeyRef.current = null;
+        return;
+      }
       deliverIdemKeyRef.current = null;
       const resultList = res.data?.results || [];
       if (resultList.length > 0) {
@@ -3099,6 +3117,7 @@ export default function TemplateStudioPage() {
           await loadWorkspaceData();
         }}
       />
+      <SendVerifyModal {...sendVerifyModalProps} />
     </AppShell>
   );
 }

@@ -16,6 +16,22 @@ const ERROR_CODE_MAP = {
     title: 'Invalid credentials',
     message: 'The email, password, or workspace code you entered is incorrect.',
   },
+  SEND_VERIFY_TOKEN_REQUIRED: {
+    title: 'Verification required',
+    message: 'Please confirm your email and password before sending.',
+  },
+  SEND_VERIFY_TOKEN_INVALID: {
+    title: 'Verification expired',
+    message: 'Your send verification expired or is no longer valid. Please verify again.',
+  },
+  TOO_MANY_ATTEMPTS: {
+    title: 'Too many attempts',
+    message: 'Too many failed verification attempts. Please wait for the cooldown timer before trying again.',
+  },
+  WHATSAPP_ACCOUNT_MISMATCH: {
+    title: 'Sender mismatch',
+    message: 'The selected WhatsApp account does not match this campaign.',
+  },
   INVALID_TOKEN: {
     title: 'Session invalid',
     message: 'Your session is no longer valid. Please sign in again.',

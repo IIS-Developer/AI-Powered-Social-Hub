@@ -61,6 +61,8 @@ import { apiRequest, apiUpload, getCachedResponse, newIdempotencyKey } from '../
 import { findPlaceholderIssues, uploadAndParseExcel } from '../../../lib/excel';
 import { useBeforeUnload } from '../../../hooks/useBeforeUnload';
 import { useRetryAfterCountdown } from '../../../hooks/useRetryAfterCountdown';
+import { computeFileTargetScope, useSendVerification } from '../../../hooks/useSendVerification';
+import SendVerifyModal from '../../../components/SendVerifyModal';
 import { socketClient } from '../../../services/socketClient';
 import { hasPermission } from '../../../lib/permissions';
 import { formatDisplayPhone } from '../../../lib/format';
@@ -151,6 +153,7 @@ export default function MessageCampaignsPage() {
   const actionLockRef = useRef(false);
   const sendIdemKeyRef = useRef(null);
   const { isCoolingDown, triggerFromError } = useRetryAfterCountdown();
+  const { withSendVerification, modalProps: sendVerifyModalProps } = useSendVerification();
   useBeforeUnload(uploadingExcel);
   const excelMsgRef = useRef(null);
   const excelCursorRef = useRef({ start: null, end: null });
@@ -505,31 +508,61 @@ export default function MessageCampaignsPage() {
         }))
       : baseTargetRows;
 
+    const excelAccount = accounts.find((a) => Number(a.id) === Number(excelSenderId));
+    const isExcelConnected =
+      excelAccount &&
+      (excelAccount.live_status === 'active' || String(excelAccount.status || '').toLowerCase() === 'connected');
+    if (!isExcelConnected) {
+      modal.warning({
+        title: 'WhatsApp not linked yet',
+        content: 'Your WhatsApp sender is currently offline. Reconnect it on the WhatsApp page before sending campaigns.',
+        okText: 'OK',
+      });
+      return;
+    }
+
     setSendingExcel(true);
     try {
-      const res = await apiRequest('/campaigns/from-excel', {
-        method: 'POST',
-        auth: true,
-        body: {
-          name: excelCampaignName.trim() || 'Excel Broadcast',
+      const targetScope = await computeFileTargetScope(
+        excelSheet?.fileName || excelCampaignName.trim() || 'excel',
+        excelSheet?.rowCount || targetRows.length
+      );
+      const { cancelled, result: res } = await withSendVerification(
+        {
+          purpose: 'campaign_from_excel',
+          targetId: null,
           whatsappAccountId: Number(excelSenderId),
-          ...(excelMessageMode === 'column'
-            ? { messageColumn: excelMessageColumn }
-            : { messageText: excelMessage }),
-          rows: targetRows,
-          sendNow: scheduleMode === 'now',
-          ...(scheduledIso ? { scheduledAt: scheduledIso } : {}),
-          ...(mediaAttachment
-            ? {
-                mediaType: mediaAttachment.mediaType,
-                mediaUrl: mediaAttachment.mediaUrl,
-                mediaMime: mediaAttachment.mediaMime,
-                mediaFilename: mediaAttachment.mediaFilename,
-                mediaDurationSec: mediaAttachment.mediaDurationSec,
-              }
-            : { mediaType: 'none' }),
+          targetScope,
+          actionLabel: `${scheduleMode === 'later' ? 'Schedule' : 'Send'} Excel campaign "${excelCampaignName.trim() || 'Excel Broadcast'}" to ${targetRows.length} recipient(s)`,
         },
-      });
+        (sendVerifyToken) =>
+          apiRequest('/campaigns/from-excel', {
+            method: 'POST',
+            auth: true,
+            sendVerifyToken,
+            body: {
+              name: excelCampaignName.trim() || 'Excel Broadcast',
+              whatsappAccountId: Number(excelSenderId),
+              ...(targetScope ? { targetScope } : {}),
+              ...(excelMessageMode === 'column'
+                ? { messageColumn: excelMessageColumn }
+                : { messageText: excelMessage }),
+              rows: targetRows,
+              sendNow: scheduleMode === 'now',
+              ...(scheduledIso ? { scheduledAt: scheduledIso } : {}),
+              ...(mediaAttachment
+                ? {
+                    mediaType: mediaAttachment.mediaType,
+                    mediaUrl: mediaAttachment.mediaUrl,
+                    mediaMime: mediaAttachment.mediaMime,
+                    mediaFilename: mediaAttachment.mediaFilename,
+                    mediaDurationSec: mediaAttachment.mediaDurationSec,
+                  }
+                : { mediaType: 'none' }),
+            },
+          })
+      );
+      if (cancelled || !res) return;
       const skippedOpted = Number(res.data?.skippedOptedOut || 0);
       const skippedPhone = Number(res.data?.skippedNoPhone || 0);
       if (skippedOpted > 0 || skippedPhone > 0) {
@@ -581,15 +614,43 @@ export default function MessageCampaignsPage() {
     if (actionLockRef.current || isCoolingDown) return;
     actionLockRef.current = true;
     const isSend = action === 'send' || action === 'resume';
+    const requiresVerify = action === 'send' || action === 'retry' || action === 'resume';
     if (isSend && !sendIdemKeyRef.current) {
       sendIdemKeyRef.current = newIdempotencyKey();
     }
     try {
-      const res = await apiRequest(`/campaigns/${id}/${action}`, {
-        method: 'POST',
-        auth: true,
-        ...(isSend ? { idempotencyKey: sendIdemKeyRef.current } : {}),
-      });
+      const camp = campaigns.find((c) => Number(c.id) === Number(id));
+      let res;
+      if (requiresVerify) {
+        const purpose =
+          action === 'send' ? 'campaign_send' : action === 'retry' ? 'campaign_retry' : 'campaign_resume';
+        const actionVerb = action === 'send' ? 'Send' : action === 'retry' ? 'Retry failed recipients for' : 'Resume';
+        const out = await withSendVerification(
+          {
+            purpose,
+            targetId: Number(id),
+            whatsappAccountId: Number(camp?.whatsapp_account_id),
+            actionLabel: `${actionVerb} campaign "${camp?.name || `#${id}`}"`,
+          },
+          (sendVerifyToken) =>
+            apiRequest(`/campaigns/${id}/${action}`, {
+              method: 'POST',
+              auth: true,
+              sendVerifyToken,
+              ...(isSend ? { idempotencyKey: sendIdemKeyRef.current } : {}),
+            })
+        );
+        if (out.cancelled) {
+          if (isSend) sendIdemKeyRef.current = null;
+          return;
+        }
+        res = out.result;
+      } else {
+        res = await apiRequest(`/campaigns/${id}/${action}`, {
+          method: 'POST',
+          auth: true,
+        });
+      }
       if (isSend) sendIdemKeyRef.current = null;
       notifySuccess('Queued', res.message);
       await loadData();
@@ -1796,11 +1857,22 @@ export default function MessageCampaignsPage() {
             return;
           }
           try {
-            await apiRequest(`/campaigns/${rescheduleTarget.id}/schedule`, {
-              method: 'PATCH',
-              auth: true,
-              body: { scheduledAt: rescheduleAtValue.toISOString() },
-            });
+            const { cancelled } = await withSendVerification(
+              {
+                purpose: 'campaign_reschedule',
+                targetId: Number(rescheduleTarget.id),
+                whatsappAccountId: Number(rescheduleTarget.whatsapp_account_id),
+                actionLabel: `Reschedule campaign "${rescheduleTarget.name}"`,
+              },
+              (sendVerifyToken) =>
+                apiRequest(`/campaigns/${rescheduleTarget.id}/schedule`, {
+                  method: 'PATCH',
+                  auth: true,
+                  sendVerifyToken,
+                  body: { scheduledAt: rescheduleAtValue.toISOString() },
+                })
+            );
+            if (cancelled) return;
             notifySuccess('Rescheduled', 'Campaign schedule updated.');
             setRescheduleTarget(null);
             await loadData();
@@ -1822,6 +1894,7 @@ export default function MessageCampaignsPage() {
           />
         </Space>
       </Modal>
+      <SendVerifyModal {...sendVerifyModalProps} />
     </AppShell>
   );
 }

@@ -66,7 +66,7 @@ export function createApp() {
       },
       credentials: true,
       maxAge: 600,
-      allowedHeaders: ['Authorization', 'Content-Type', 'x-client-id', 'x-auth-portal', 'Idempotency-Key'],
+      allowedHeaders: ['Authorization', 'Content-Type', 'x-client-id', 'x-auth-portal', 'Idempotency-Key', 'x-send-verify-token'],
       exposedHeaders: ['X-Request-Id', 'Retry-After', 'Idempotent-Replay'],
     })
   );

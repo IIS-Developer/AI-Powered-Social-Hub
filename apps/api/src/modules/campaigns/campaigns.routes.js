@@ -21,6 +21,7 @@ import { parseListQuery, buildOrderBy, paginatedData, wantsPagination } from '..
 import { enqueueJob, QUEUE_NAMES, removeDelayedJob } from '../../queues/queueFactory.js';
 import { deleteMediaAsset, getMediaUploadSignature, isCloudinaryEnabled, isTrustedCloudinaryUrl, uploadMediaBuffer } from '../../config/cloudinary.js';
 import { idempotency } from '../../middlewares/idempotency.middleware.js';
+import { assertSendVerified } from '../../middlewares/sendVerify.middleware.js';
 import { processCampaignSend, validateCampaignBeforeEnqueue } from './campaignSend.processor.js';
 
 const router = Router();
@@ -111,6 +112,7 @@ const createFromExcelSchema = z.object({
   messageColumn: z.string().trim().max(120).nullable().optional(),
   rows: z.array(z.record(z.any())).min(1).max(5000),
   sendNow: z.boolean().default(true),
+  targetScope: z.string().trim().max(64).nullable().optional(),
   scheduledAt: z.string().trim().nullable().optional(),
   mediaType: z.enum(['none', 'image', 'video', 'audio']).optional().default('none'),
   mediaUrl: z.string().trim().max(1000).nullable().optional(),
@@ -189,6 +191,10 @@ export function renderTemplateBody(templateBody, contact = {}) {
  *         name: id
  *         required: true
  *         schema: { type: integer }
+ *       - in: header
+ *         name: x-send-verify-token
+ *         required: false
+ *         schema: { type: string }
  *     responses:
  *       200: { description: Campaign processed }
  * /campaigns/{id}/pause:
@@ -213,6 +219,10 @@ export function renderTemplateBody(templateBody, contact = {}) {
  *         name: id
  *         required: true
  *         schema: { type: integer }
+ *       - in: header
+ *         name: x-send-verify-token
+ *         required: false
+ *         schema: { type: string }
  *     responses:
  *       200: { description: Campaign resumed }
  * /campaigns/{id}/retry:
@@ -225,8 +235,41 @@ export function renderTemplateBody(templateBody, contact = {}) {
  *         name: id
  *         required: true
  *         schema: { type: integer }
+ *       - in: header
+ *         name: x-send-verify-token
+ *         required: false
+ *         schema: { type: string }
  *     responses:
  *       200: { description: Retried failed messages }
+ * /campaigns/from-excel:
+ *   post:
+ *     tags: [Campaigns]
+ *     summary: Create and optionally send or schedule a campaign from Excel rows
+ *     security: [{ bearerAuth: [] }]
+ *     parameters:
+ *       - in: header
+ *         name: x-send-verify-token
+ *         required: false
+ *         schema: { type: string }
+ *     responses:
+ *       201: { description: Draft Excel campaign created }
+ *       202: { description: Excel campaign queued or scheduled }
+ * /campaigns/{id}/schedule:
+ *   patch:
+ *     tags: [Campaigns]
+ *     summary: Reschedule a campaign
+ *     security: [{ bearerAuth: [] }]
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema: { type: integer }
+ *       - in: header
+ *         name: x-send-verify-token
+ *         required: false
+ *         schema: { type: string }
+ *     responses:
+ *       200: { description: Campaign rescheduled }
  * /campaigns/{id}/cancel:
  *   post:
  *     tags: [Campaigns]
@@ -460,6 +503,13 @@ router.post(
         throw new AppError('WhatsApp account not found.', { statusCode: 404, code: 'WHATSAPP_NOT_FOUND' });
       }
       await assertStaffWhatsappAccountAccess(req, payload.whatsappAccountId);
+
+      if (payload.sendNow || scheduledDate) {
+        await assertSendVerified(req, 'campaign_from_excel', {
+          whatsappAccountId: payload.whatsappAccountId,
+          targetScope: payload.targetScope ?? null,
+        });
+      }
 
       let templateId = payload.messageTemplateId ? Number(payload.messageTemplateId) : null;
       let templateBody = payload.messageText || '';
@@ -777,6 +827,10 @@ router.post(
           code: 'INVALID_CAMPAIGN_STATUS',
         });
       }
+      await assertSendVerified(req, scheduledDate ? 'campaign_schedule' : 'campaign_send', {
+        targetId: campId,
+        whatsappAccountId: campaign.whatsapp_account_id,
+      });
       if (campaign.bullmq_job_id) {
         await removeDelayedJob(QUEUE_NAMES.CAMPAIGN_SEND, campaign.bullmq_job_id);
       }
@@ -854,6 +908,10 @@ router.post('/:id/resume', authenticate, requireTenant, requireModule(MODULE_KEY
     const campId = Number(req.params.id);
     const { campaign, pendingCount } = await validateCampaignBeforeEnqueue({ campId, tenantId: req.tenantId });
     await assertStaffWhatsappAccountAccess(req, campaign.whatsapp_account_id);
+    await assertSendVerified(req, 'campaign_resume', {
+      targetId: campId,
+      whatsappAccountId: campaign.whatsapp_account_id,
+    });
     await query(
       `UPDATE campaigns SET status = 'processing', updated_at = NOW() WHERE id = $1 AND client_id = $2`,
       [campId, req.tenantId]
@@ -902,6 +960,10 @@ router.post('/:id/retry', authenticate, requireTenant, requireModule(MODULE_KEYS
     if (campRes.rowCount === 0) throw new AppError('Campaign not found.', { statusCode: 404, code: 'CAMPAIGN_NOT_FOUND' });
     const campaign = campRes.rows[0];
     await assertStaffWhatsappAccountAccess(req, campaign.whatsapp_account_id);
+    await assertSendVerified(req, 'campaign_resume', {
+      targetId: campId,
+      whatsappAccountId: campaign.whatsapp_account_id,
+    });
     await query(`UPDATE whatsapp_accounts SET messages_sent_today = 0 WHERE id = $1 AND last_activity_at IS NOT NULL AND last_activity_at::date < CURRENT_DATE`, [campaign.whatsapp_account_id]);
     const failedRes = await query(
       `SELECT COUNT(*)::int AS cnt
@@ -916,6 +978,10 @@ router.post('/:id/retry', authenticate, requireTenant, requireModule(MODULE_KEYS
     }
 
     const { pendingCount } = await validateCampaignBeforeEnqueue({ campId, tenantId: req.tenantId });
+    await assertSendVerified(req, 'campaign_retry', {
+      targetId: campId,
+      whatsappAccountId: campaign.whatsapp_account_id,
+    });
     const queueInfo = await enqueueJob({
       queueName: QUEUE_NAMES.CAMPAIGN_SEND,
       jobName: `campaign-retry-${campId}`,
@@ -985,6 +1051,10 @@ router.patch('/:id/schedule', authenticate, requireTenant, requireModule(MODULE_
       throw new AppError('Campaign not found.', { statusCode: 404, code: 'CAMPAIGN_NOT_FOUND' });
     }
     await assertStaffWhatsappAccountAccess(req, curRes.rows[0].whatsapp_account_id);
+    await assertSendVerified(req, 'campaign_reschedule', {
+      targetId: campId,
+      whatsappAccountId: curRes.rows[0].whatsapp_account_id,
+    });
     if (curRes.rows[0].bullmq_job_id) {
       await removeDelayedJob(QUEUE_NAMES.CAMPAIGN_SEND, curRes.rows[0].bullmq_job_id);
     }
