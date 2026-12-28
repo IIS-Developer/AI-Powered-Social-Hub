@@ -28,7 +28,7 @@ import {
   SettingOutlined,
   TeamOutlined,
 } from '@ant-design/icons';
-import { Avatar, Badge, Button, Input, Layout, List, Modal, Menu, Select, Space, Tag, Tooltip, Typography } from 'antd';
+import { Avatar, Badge, Layout, List, Menu, Space, Tooltip, Typography } from 'antd';
 import { useAuth } from '../context/AuthContext';
 import { useThemeDensity } from '../context/ThemeDensityContext';
 import { apiRequest, getAccessToken, prefetchGet, SWAGGER_URL } from '../services/apiClient';
@@ -36,7 +36,7 @@ import { canAccessNavItem, canAccessRoute, hasModule, hasPermission, NAV_ITEMS, 
 import { getNavItemByPath, getPageDocumentTitle } from '../lib/navigation';
 import { PERMISSIONS } from '@social-hub/shared';
 import { getCurrentShopSlug, useRootPlatformUrl } from '../lib/domain';
-import { PageActionsSlot, PageToolbarProvider } from './shared';
+import { AppButton, AppInput, AppSelect, FormModal, PageActionsSlot, PageToolbarProvider, StatusTag } from './shared';
 import SocketStatusChip from './SocketStatusChip';
 
 const { Header, Sider, Content } = Layout;
@@ -682,7 +682,7 @@ function AppShellInner({ children }) {
           }}
         >
           <Space size={10} wrap style={{ minWidth: 0 }}>
-            <Button
+            <AppButton
               size="middle"
               aria-label={collapsed ? 'Expand navigation sidebar' : 'Collapse navigation sidebar'}
               icon={collapsed ? <MenuUnfoldOutlined style={{ color: '#4F46E5' }} /> : <MenuFoldOutlined style={{ color: '#4F46E5' }} />}
@@ -723,14 +723,10 @@ function AppShellInner({ children }) {
               </div>
             )}
             {user?.role === 'super_admin' && (
-              <Tag color="purple" style={{ margin: 0 }}>
-                Super Admin
-              </Tag>
+              <StatusTag color="purple" value="Super Admin" label="Super Admin" />
             )}
             {user && user.role !== 'super_admin' && (
-              <Tag color="blue" style={{ margin: 0 }}>
-                {user.clientName || user.clientCode}
-              </Tag>
+              <StatusTag color="blue" value={user.clientName || user.clientCode} label={user.clientName || user.clientCode} />
             )}
             <SocketStatusChip />
           </Space>
@@ -739,7 +735,7 @@ function AppShellInner({ children }) {
             <div id="sh-topbar-actions" style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }} />
             <PageActionsSlot />
             <Tooltip title={density === 'compact' ? 'Switch to Comfortable spacing' : 'Switch to Compact spacing'}>
-              <Button
+              <AppButton
                 size="small"
                 type="text"
                 aria-label="Toggle UI density"
@@ -748,16 +744,16 @@ function AppShellInner({ children }) {
               />
             </Tooltip>
             <a href={landingHref}>
-              <Button icon={<HomeOutlined style={{ color: '#2563EB' }} />}>Landing</Button>
+              <AppButton icon={<HomeOutlined style={{ color: '#2563EB' }} />}>Landing</AppButton>
             </a>
             <Badge dot={unseenIds.length > 0} offset={[-4, 4]}>
-              <Button
+              <AppButton
                 aria-label="Open What's New release notes"
                 icon={<BellOutlined style={{ color: '#D97706' }} />}
                 onClick={openReleaseHistory}
               >
                 Updates
-              </Button>
+              </AppButton>
             </Badge>
 
             {user ? (
@@ -786,15 +782,15 @@ function AppShellInner({ children }) {
                     </Text>
                   </div>
                 </Space>
-                <Button icon={<LogoutOutlined style={{ color: '#E11D48' }} />} onClick={handleLogout}>
+                <AppButton icon={<LogoutOutlined style={{ color: '#E11D48' }} />} onClick={handleLogout}>
                   Sign Out
-                </Button>
+                </AppButton>
               </>
             ) : authReady ? (
               <Link href="/login">
-                <Button type="primary" icon={<LoginOutlined />}>
+                <AppButton type="primary" icon={<LoginOutlined />}>
                   Sign In
-                </Button>
+                </AppButton>
               </Link>
             ) : (
               <div style={{ height: 34, width: 96 }} aria-hidden="true" />
@@ -814,9 +810,9 @@ function AppShellInner({ children }) {
               <div style={{ color: 'var(--neu-muted)', marginTop: 6, marginBottom: 18, fontSize: 13.5 }}>
                 This platform administration page is restricted to Super Admin accounts.
               </div>
-              <Button type="primary" onClick={() => router.replace('/dashboard')}>
+              <AppButton type="primary" onClick={() => router.replace('/dashboard')}>
                 Back to Dashboard
-              </Button>
+              </AppButton>
             </div>
           ) : routeDenied ? (
             <div className="neu-card" style={{ padding: '48px 24px', textAlign: 'center' }}>
@@ -833,13 +829,13 @@ function AppShellInner({ children }) {
         </Content>
       </Layout>
 
-      <Modal
+      <FormModal
         open={whatsNewOpen}
         onCancel={closeWhatsNew}
         footer={[
-          <Button key="close" type="primary" onClick={closeWhatsNew}>
+          <AppButton key="close" type="primary" onClick={closeWhatsNew}>
             Got it
-          </Button>,
+          </AppButton>,
         ]}
         title="Product Updates"
         width={620}
@@ -847,7 +843,7 @@ function AppShellInner({ children }) {
         <Space direction="vertical" size={14} style={{ width: '100%' }}>
           {releases.length > 0 && (
             <Space wrap size={8} style={{ width: '100%' }}>
-              <Input
+              <AppInput
                 allowClear
                 size="small"
                 prefix={<SearchOutlined />}
@@ -856,7 +852,7 @@ function AppShellInner({ children }) {
                 onChange={(e) => setReleaseSearch(e.target.value)}
                 style={{ width: 280 }}
               />
-              <Select
+              <AppSelect
                 size="small"
                 value={releaseModuleFilter}
                 onChange={setReleaseModuleFilter}
@@ -885,8 +881,8 @@ function AppShellInner({ children }) {
               filteredReleases.map((rel) => (
                 <div key={rel.id || rel.version} className="inset">
                   <Space style={{ marginBottom: 6 }}>
-                    <Tag color="purple">v{rel.version}</Tag>
-                    {rel.module_key && <Tag>{rel.module_key}</Tag>}
+                    <StatusTag color="purple" value={`v${rel.version}`} label={`v${rel.version}`} />
+                    {rel.module_key && <StatusTag value={rel.module_key} label={rel.module_key} />}
                     <Text type="secondary">{String(rel.release_date || '').slice(0, 10)}</Text>
                   </Space>
                   <Title level={5} style={{ margin: '0 0 6px 0' }}>
@@ -910,7 +906,7 @@ function AppShellInner({ children }) {
             );
           })()}
         </Space>
-      </Modal>
+      </FormModal>
       {deniedToast && (
         <div
           role="alert"

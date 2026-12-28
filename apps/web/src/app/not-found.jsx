@@ -1,5 +1,6 @@
 import React from 'react';
-import { Button, Result } from 'antd';
+import { Result } from 'antd';
+import { AppButton } from '../components/shared';
 
 export default function NotFoundPage() {
   return (
@@ -10,9 +11,9 @@ export default function NotFoundPage() {
           title="We couldn't find that page."
           subTitle="The page you requested does not exist or may have been moved."
           extra={
-            <Button type="primary" href="/dashboard">
+            <AppButton type="primary" href="/dashboard">
               Go to Dashboard
-            </Button>
+            </AppButton>
           }
         />
       </div>

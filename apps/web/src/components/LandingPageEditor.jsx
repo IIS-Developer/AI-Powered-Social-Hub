@@ -11,26 +11,24 @@ import {
 } from '@ant-design/icons';
 import {
   Alert,
-  Button,
   Card,
   Col,
   Collapse,
   Divider,
-  Input,
   Popconfirm,
   Row,
   Space,
   Spin,
   Switch,
-  Tag,
   Typography,
 } from 'antd';
 import { DEFAULT_LANDING_CONTENT, mergeLandingContent } from '@social-hub/shared';
 import { apiRequest } from '../services/apiClient';
 import { notifyApiError, notifySuccess } from '../lib/notify';
+import { AppButton, AppInput, StatusTag } from './shared';
 
 const { Text } = Typography;
-const { TextArea } = Input;
+const { TextArea } = AppInput;
 
 function Field({ label, children, span = 12 }) {
   return (
@@ -145,19 +143,19 @@ export default function LandingPageEditor() {
       children: (
         <Row gutter={16}>
           <Field label="Brand Name">
-            <Input
+            <AppInput
               value={content.navbar.brandName}
               onChange={(e) => updateSection('navbar', { brandName: e.target.value })}
             />
           </Field>
           <Field label="Brand Subtitle">
-            <Input
+            <AppInput
               value={content.navbar.brandSubtitle}
               onChange={(e) => updateSection('navbar', { brandSubtitle: e.target.value })}
             />
           </Field>
           <Field label="Nav Link: Features" span={6}>
-            <Input
+            <AppInput
               value={content.navbar.links.features}
               onChange={(e) =>
                 updateSection('navbar', (cur) => ({ ...cur, links: { ...cur.links, features: e.target.value } }))
@@ -165,7 +163,7 @@ export default function LandingPageEditor() {
             />
           </Field>
           <Field label="Nav Link: How it works" span={6}>
-            <Input
+            <AppInput
               value={content.navbar.links.howItWorks}
               onChange={(e) =>
                 updateSection('navbar', (cur) => ({ ...cur, links: { ...cur.links, howItWorks: e.target.value } }))
@@ -173,7 +171,7 @@ export default function LandingPageEditor() {
             />
           </Field>
           <Field label="Nav Link: Plans" span={6}>
-            <Input
+            <AppInput
               value={content.navbar.links.plans}
               onChange={(e) =>
                 updateSection('navbar', (cur) => ({ ...cur, links: { ...cur.links, plans: e.target.value } }))
@@ -181,7 +179,7 @@ export default function LandingPageEditor() {
             />
           </Field>
           <Field label="Nav Link: FAQ" span={6}>
-            <Input
+            <AppInput
               value={content.navbar.links.faq}
               onChange={(e) =>
                 updateSection('navbar', (cur) => ({ ...cur, links: { ...cur.links, faq: e.target.value } }))
@@ -189,7 +187,7 @@ export default function LandingPageEditor() {
             />
           </Field>
           <Field label="Client Login Button" span={8}>
-            <Input
+            <AppInput
               value={content.navbar.buttons.clientLogin}
               onChange={(e) =>
                 updateSection('navbar', (cur) => ({ ...cur, buttons: { ...cur.buttons, clientLogin: e.target.value } }))
@@ -197,7 +195,7 @@ export default function LandingPageEditor() {
             />
           </Field>
           <Field label="Primary CTA Button" span={8}>
-            <Input
+            <AppInput
               value={content.navbar.buttons.primaryCta}
               onChange={(e) =>
                 updateSection('navbar', (cur) => ({ ...cur, buttons: { ...cur.buttons, primaryCta: e.target.value } }))
@@ -205,7 +203,7 @@ export default function LandingPageEditor() {
             />
           </Field>
           <Field label="Logged-in Workspace Button" span={8}>
-            <Input
+            <AppInput
               value={content.navbar.buttons.workspaceButton}
               onChange={(e) =>
                 updateSection('navbar', (cur) => ({ ...cur, buttons: { ...cur.buttons, workspaceButton: e.target.value } }))
@@ -221,13 +219,13 @@ export default function LandingPageEditor() {
       children: (
         <Row gutter={16}>
           <Field label="Top Badge" span={24}>
-            <Input
+            <AppInput
               value={content.hero.badge}
               onChange={(e) => updateSection('hero', { badge: e.target.value })}
             />
           </Field>
           <Field label="Headline" span={24}>
-            <Input
+            <AppInput
               value={content.hero.headline}
               onChange={(e) => updateSection('hero', { headline: e.target.value })}
             />
@@ -240,13 +238,13 @@ export default function LandingPageEditor() {
             />
           </Field>
           <Field label="Primary CTA Label">
-            <Input
+            <AppInput
               value={content.hero.primaryCta}
               onChange={(e) => updateSection('hero', { primaryCta: e.target.value })}
             />
           </Field>
           <Field label="Secondary CTA Label">
-            <Input
+            <AppInput
               value={content.hero.secondaryCta}
               onChange={(e) => updateSection('hero', { secondaryCta: e.target.value })}
             />
@@ -260,13 +258,13 @@ export default function LandingPageEditor() {
       children: (
         <Row gutter={16}>
           <Field label="Card Title">
-            <Input
+            <AppInput
               value={content.workflowCard.title}
               onChange={(e) => updateSection('workflowCard', { title: e.target.value })}
             />
           </Field>
           <Field label="Right Badge">
-            <Input
+            <AppInput
               value={content.workflowCard.rightBadge}
               onChange={(e) => updateSection('workflowCard', { rightBadge: e.target.value })}
             />
@@ -276,7 +274,7 @@ export default function LandingPageEditor() {
               <Card size="small" style={{ marginBottom: 12 }} title={`Step ${step.number || idx + 1}`}>
                 <Row gutter={12}>
                   <Field label="Title" span={12}>
-                    <Input
+                    <AppInput
                       value={step.title}
                       onChange={(e) =>
                         updateSection('workflowCard', (cur) => ({
@@ -287,7 +285,7 @@ export default function LandingPageEditor() {
                     />
                   </Field>
                   <Field label="Role Badge" span={12}>
-                    <Input
+                    <AppInput
                       value={step.roleBadge}
                       onChange={(e) =>
                         updateSection('workflowCard', (cur) => ({
@@ -326,7 +324,7 @@ export default function LandingPageEditor() {
               <Card size="small" style={{ marginBottom: 12 }} title={`Stat #${idx + 1}`}>
                 <Row gutter={12}>
                   <Field label="Value" span={12}>
-                    <Input
+                    <AppInput
                       value={stat.value}
                       onChange={(e) =>
                         updateSection('stats', (cur) =>
@@ -336,7 +334,7 @@ export default function LandingPageEditor() {
                     />
                   </Field>
                   <Field label="Label" span={12}>
-                    <Input
+                    <AppInput
                       value={stat.label}
                       onChange={(e) =>
                         updateSection('stats', (cur) =>
@@ -346,7 +344,7 @@ export default function LandingPageEditor() {
                     />
                   </Field>
                   <Field label="Note" span={24}>
-                    <Input
+                    <AppInput
                       value={stat.note}
                       onChange={(e) =>
                         updateSection('stats', (cur) =>
@@ -368,13 +366,13 @@ export default function LandingPageEditor() {
       children: (
         <Row gutter={16}>
           <Field label="Eyebrow" span={8}>
-            <Input
+            <AppInput
               value={content.features.eyebrow}
               onChange={(e) => updateSection('features', { eyebrow: e.target.value })}
             />
           </Field>
           <Field label="Heading" span={16}>
-            <Input
+            <AppInput
               value={content.features.heading}
               onChange={(e) => updateSection('features', { heading: e.target.value })}
             />
@@ -391,7 +389,7 @@ export default function LandingPageEditor() {
               <Card size="small" style={{ marginBottom: 12 }} title={item.title || `Feature #${idx + 1}`}>
                 <Row gutter={12}>
                   <Field label="Title" span={24}>
-                    <Input
+                    <AppInput
                       value={item.title}
                       onChange={(e) =>
                         updateSection('features', (cur) => ({
@@ -426,13 +424,13 @@ export default function LandingPageEditor() {
       children: (
         <Row gutter={16}>
           <Field label="Eyebrow" span={8}>
-            <Input
+            <AppInput
               value={content.howItWorks.eyebrow}
               onChange={(e) => updateSection('howItWorks', { eyebrow: e.target.value })}
             />
           </Field>
           <Field label="Heading" span={16}>
-            <Input
+            <AppInput
               value={content.howItWorks.heading}
               onChange={(e) => updateSection('howItWorks', { heading: e.target.value })}
             />
@@ -449,7 +447,7 @@ export default function LandingPageEditor() {
               <Card size="small" style={{ marginBottom: 12 }} title={`Step ${step.stepLabel || idx + 1}`}>
                 <Row gutter={12}>
                   <Field label="Title" span={24}>
-                    <Input
+                    <AppInput
                       value={step.title}
                       onChange={(e) =>
                         updateSection('howItWorks', (cur) => ({
@@ -484,13 +482,13 @@ export default function LandingPageEditor() {
       children: (
         <Row gutter={16}>
           <Field label="Eyebrow" span={8}>
-            <Input
+            <AppInput
               value={content.useCases.eyebrow}
               onChange={(e) => updateSection('useCases', { eyebrow: e.target.value })}
             />
           </Field>
           <Field label="Heading" span={16}>
-            <Input
+            <AppInput
               value={content.useCases.heading}
               onChange={(e) => updateSection('useCases', { heading: e.target.value })}
             />
@@ -507,7 +505,7 @@ export default function LandingPageEditor() {
               <Card size="small" style={{ marginBottom: 12 }} title={tab.tabLabel || `Use Case #${idx + 1}`}>
                 <Row gutter={12}>
                   <Field label="Tab Label" span={12}>
-                    <Input
+                    <AppInput
                       value={tab.tabLabel}
                       onChange={(e) =>
                         updateSection('useCases', (cur) => ({
@@ -518,7 +516,7 @@ export default function LandingPageEditor() {
                     />
                   </Field>
                   <Field label="Headline" span={12}>
-                    <Input
+                    <AppInput
                       value={tab.headline}
                       onChange={(e) =>
                         updateSection('useCases', (cur) => ({
@@ -567,13 +565,13 @@ export default function LandingPageEditor() {
       children: (
         <Row gutter={16}>
           <Field label="Eyebrow" span={8}>
-            <Input
+            <AppInput
               value={content.plans.eyebrow}
               onChange={(e) => updateSection('plans', { eyebrow: e.target.value })}
             />
           </Field>
           <Field label="Heading" span={16}>
-            <Input
+            <AppInput
               value={content.plans.heading}
               onChange={(e) => updateSection('plans', { heading: e.target.value })}
             />
@@ -609,7 +607,7 @@ export default function LandingPageEditor() {
               >
                 <Row gutter={12}>
                   <Field label="Plan Name" span={24}>
-                    <Input
+                    <AppInput
                       value={plan.name}
                       onChange={(e) =>
                         updateSection('plans', (cur) => ({
@@ -620,7 +618,7 @@ export default function LandingPageEditor() {
                     />
                   </Field>
                   <Field label="Price" span={12}>
-                    <Input
+                    <AppInput
                       value={plan.price}
                       onChange={(e) =>
                         updateSection('plans', (cur) => ({
@@ -631,7 +629,7 @@ export default function LandingPageEditor() {
                     />
                   </Field>
                   <Field label="Badge" span={12}>
-                    <Input
+                    <AppInput
                       value={plan.badge}
                       onChange={(e) =>
                         updateSection('plans', (cur) => ({
@@ -642,7 +640,7 @@ export default function LandingPageEditor() {
                     />
                   </Field>
                   <Field label="Tagline" span={24}>
-                    <Input
+                    <AppInput
                       value={plan.tagline}
                       onChange={(e) =>
                         updateSection('plans', (cur) => ({
@@ -653,7 +651,7 @@ export default function LandingPageEditor() {
                     />
                   </Field>
                   <Field label="CTA Label" span={24}>
-                    <Input
+                    <AppInput
                       value={plan.ctaLabel}
                       onChange={(e) =>
                         updateSection('plans', (cur) => ({
@@ -690,13 +688,13 @@ export default function LandingPageEditor() {
       children: (
         <Row gutter={16}>
           <Field label="Eyebrow" span={8}>
-            <Input
+            <AppInput
               value={content.faq.eyebrow}
               onChange={(e) => updateSection('faq', { eyebrow: e.target.value })}
             />
           </Field>
           <Field label="Heading" span={16}>
-            <Input
+            <AppInput
               value={content.faq.heading}
               onChange={(e) => updateSection('faq', { heading: e.target.value })}
             />
@@ -716,7 +714,7 @@ export default function LandingPageEditor() {
                 style={{ marginBottom: 12 }}
                 title={`Question #${idx + 1}`}
                 extra={
-                  <Button
+                  <AppButton
                     danger
                     size="small"
                     icon={<DeleteOutlined />}
@@ -728,12 +726,12 @@ export default function LandingPageEditor() {
                     }
                   >
                     Remove
-                  </Button>
+                  </AppButton>
                 }
               >
                 <Row gutter={12}>
                   <Field label="Question" span={24}>
-                    <Input
+                    <AppInput
                       value={item.question}
                       onChange={(e) =>
                         updateSection('faq', (cur) => ({
@@ -758,7 +756,7 @@ export default function LandingPageEditor() {
                 </Row>
               </Card>
             ))}
-            <Button
+            <AppButton
               icon={<PlusOutlined />}
               onClick={() =>
                 updateSection('faq', (cur) => ({
@@ -771,7 +769,7 @@ export default function LandingPageEditor() {
               }
             >
               Add FAQ Item
-            </Button>
+            </AppButton>
           </Col>
         </Row>
       ),
@@ -782,7 +780,7 @@ export default function LandingPageEditor() {
       children: (
         <Row gutter={16}>
           <Field label="CTA Heading" span={24}>
-            <Input
+            <AppInput
               value={content.footerCta.heading}
               onChange={(e) => updateSection('footerCta', { heading: e.target.value })}
             />
@@ -795,7 +793,7 @@ export default function LandingPageEditor() {
             />
           </Field>
           <Field label="Primary Button Label" span={12}>
-            <Input
+            <AppInput
               value={content.footerCta.primaryButton.label}
               onChange={(e) =>
                 updateSection('footerCta', (cur) => ({
@@ -806,7 +804,7 @@ export default function LandingPageEditor() {
             />
           </Field>
           <Field label="Copyright Text" span={12}>
-            <Input
+            <AppInput
               value={content.footerCta.copyrightText}
               onChange={(e) => updateSection('footerCta', { copyrightText: e.target.value })}
             />
@@ -833,11 +831,9 @@ export default function LandingPageEditor() {
               <Text strong style={{ fontSize: 16 }}>
                 Public Landing Page Content
               </Text>
-              {dirty && <Tag color="orange">Unsaved Changes</Tag>}
+              {dirty && <StatusTag color="orange" value="Unsaved Changes" label="Unsaved Changes" />}
               {!dirty && updatedAt && (
-                <Tag color="green">
-                  Published {new Date(updatedAt).toLocaleDateString()}
-                </Tag>
+                <StatusTag color="green" value={`Published ${new Date(updatedAt).toLocaleDateString()}`} label={`Published ${new Date(updatedAt).toLocaleDateString()}`} />
               )}
             </Space>
             <div>
@@ -848,12 +844,12 @@ export default function LandingPageEditor() {
           </div>
 
           <Space wrap>
-            <Button icon={<ReloadOutlined />} onClick={loadContent} disabled={saving || resetting}>
+            <AppButton icon={<ReloadOutlined />} onClick={loadContent} disabled={saving || resetting}>
               Reload
-            </Button>
-            <Button icon={<EyeOutlined />} href="/" target="_blank" rel="noreferrer">
+            </AppButton>
+            <AppButton icon={<EyeOutlined />} href="/" target="_blank" rel="noreferrer">
               View Landing Page
-            </Button>
+            </AppButton>
             <Popconfirm
               title="Reset landing page to factory defaults?"
               description="All custom edits will be replaced by the default marketing copy."
@@ -861,11 +857,11 @@ export default function LandingPageEditor() {
               cancelText="Cancel"
               onConfirm={handleReset}
             >
-              <Button icon={<UndoOutlined />} loading={resetting} disabled={saving}>
+              <AppButton icon={<UndoOutlined />} loading={resetting} disabled={saving}>
                 Reset Defaults
-              </Button>
+              </AppButton>
             </Popconfirm>
-            <Button
+            <AppButton
               type="primary"
               icon={<SaveOutlined />}
               loading={saving}
@@ -873,7 +869,7 @@ export default function LandingPageEditor() {
               onClick={handleSave}
             >
               Save &amp; Publish
-            </Button>
+            </AppButton>
           </Space>
         </div>
 

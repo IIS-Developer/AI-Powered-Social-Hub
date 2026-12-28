@@ -20,7 +20,7 @@ export default defineConfig([
             'react-hooks/set-state-in-effect': 'warn',
             'react-hooks/preserve-manual-memoization': 'warn',
             'no-restricted-imports': [
-                'warn',
+                'error',
                 {
                     paths: [
                         {
@@ -34,7 +34,7 @@ export default defineConfig([
         },
     },
     {
-        files: ['src/components/shared/**/*.{js,jsx}'],
+        files: ['src/components/shared/**/*.{js,jsx}', 'src/components/WhatsappQrConnectModal.jsx'],
         rules: {
             'no-restricted-imports': 'off',
         },

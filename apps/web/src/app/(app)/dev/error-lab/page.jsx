@@ -2,9 +2,9 @@
 
 import React, { useState } from 'react';
 import { BugOutlined, ThunderboltOutlined } from '@ant-design/icons';
-import { Alert, Button, Card, Space, Typography } from 'antd';
+import { Alert, Card, Space, Typography } from 'antd';
 import AppShell from '../../../../components/AppShell';
-import { PageHeader, SectionErrorBoundary } from '../../../../components/shared';
+import { AppButton, PageHeader, SectionErrorBoundary } from '../../../../components/shared';
 import { useAuth } from '../../../../context/AuthContext';
 import { notifyApiError } from '../../../../lib/notify';
 import { apiRequest } from '../../../../services/apiClient';
@@ -63,15 +63,15 @@ export default function DevErrorLabPage() {
           <Card className="neu-card" variant="borderless" title="Client Error Boundaries & Listeners">
             <Space direction="vertical" size={14} style={{ width: '100%' }}>
               <Space wrap>
-                <Button danger icon={<BugOutlined />} onClick={() => setCrashSection(true)}>
+                <AppButton danger icon={<BugOutlined />} onClick={() => setCrashSection(true)}>
                   Throw Render Error
-                </Button>
-                <Button icon={<ThunderboltOutlined />} onClick={triggerChunkError}>
+                </AppButton>
+                <AppButton icon={<ThunderboltOutlined />} onClick={triggerChunkError}>
                   Throw ChunkLoadError
-                </Button>
-                <Button icon={<ThunderboltOutlined />} onClick={triggerUnhandledRejection}>
+                </AppButton>
+                <AppButton icon={<ThunderboltOutlined />} onClick={triggerUnhandledRejection}>
                   Trigger Unhandled Rejection
-                </Button>
+                </AppButton>
               </Space>
 
               <SectionErrorBoundary
@@ -86,13 +86,13 @@ export default function DevErrorLabPage() {
           <Card className="neu-card" variant="borderless" title="Backend Error Simulator (/api/v1/dev/simulate/:type)">
             <Space wrap>
               {SIM_TYPES.map((type) => (
-                <Button
+                <AppButton
                   key={type}
                   loading={busyType === type}
                   onClick={() => runSimulation(type)}
                 >
                   Simulate {type}
-                </Button>
+                </AppButton>
               ))}
             </Space>
           </Card>

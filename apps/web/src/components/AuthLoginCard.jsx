@@ -3,7 +3,8 @@
 import React, { useState } from 'react';
 import Link from 'next/link';
 import { ArrowLeftOutlined, LockOutlined, MailOutlined } from '@ant-design/icons';
-import { Alert, Button, Card, Form, Input, Space, Typography } from 'antd';
+import { Alert, Card, Space, Typography } from 'antd';
+import { AppButton, AppForm, AppInput } from './shared';
 import { useAuth } from '../context/AuthContext';
 import { resolveErrorInfo } from '../lib/errorMessages';
 import { useRetryAfterCountdown } from '../hooks/useRetryAfterCountdown';
@@ -37,7 +38,7 @@ export default function AuthLoginCard({
   children = null,
 }) {
   const { authReady, loading, conflictWarning, clearConflictWarning } = useAuth();
-  const [form] = Form.useForm();
+  const [form] = AppForm.useForm();
   const [errorMsg, setErrorMsg] = useState(null);
   const [errorCode, setErrorCode] = useState(null);
   const { isCoolingDown, cooldownLabel, triggerFromError } = useRetryAfterCountdown();
@@ -73,11 +74,11 @@ export default function AuthLoginCard({
           }}
         >
           <Link href={backHref}>
-            <Button icon={<ArrowLeftOutlined />}>Back to Landing Page</Button>
+            <AppButton icon={<ArrowLeftOutlined />}>Back to Landing Page</AppButton>
           </Link>
           {sideLink && (
             <Link href={sideLink.href}>
-              <Button type="link">{sideLink.label}</Button>
+              <AppButton type="link">{sideLink.label}</AppButton>
             </Link>
           )}
         </div>
@@ -121,20 +122,20 @@ export default function AuthLoginCard({
               style={{ marginBottom: 16 }}
               action={
                 errorCode === 'DEVICE_LIMIT_EXCEEDED' ? (
-                  <Button
+                  <AppButton
                     size="small"
                     danger
                     loading={loading}
                     onClick={() => handleFinish(form.getFieldsValue(), true)}
                   >
                     End Oldest &amp; Sign In
-                  </Button>
+                  </AppButton>
                 ) : null
               }
             />
           )}
 
-          <Form
+          <AppForm
             form={form}
             layout="vertical"
             size="large"
@@ -142,7 +143,7 @@ export default function AuthLoginCard({
             onFinish={handleFinish}
             autoComplete="off"
           >
-            <Form.Item
+            <AppForm.Item
               label={emailLabel}
               name={emailName}
               validateFirst
@@ -151,16 +152,16 @@ export default function AuthLoginCard({
                 { type: 'email', message: 'Please enter a valid email address' },
               ]}
             >
-              <Input
+              <AppInput
                 id={emailName}
                 name={emailName}
                 prefix={<MailOutlined />}
                 placeholder={emailPlaceholder}
                 autoComplete={emailAutoComplete}
               />
-            </Form.Item>
+            </AppForm.Item>
 
-            <Form.Item
+            <AppForm.Item
               label="Password"
               name={passwordName}
               validateFirst
@@ -179,16 +180,16 @@ export default function AuthLoginCard({
                     ]
               }
             >
-              <Input.Password
+              <AppInput.Password
                 id={passwordName}
                 name={passwordName}
                 prefix={<LockOutlined />}
                 placeholder="Enter password"
                 autoComplete={passwordAutoComplete}
               />
-            </Form.Item>
+            </AppForm.Item>
 
-            <Button
+            <AppButton
               type="primary"
               htmlType="submit"
               loading={loading}
@@ -198,8 +199,8 @@ export default function AuthLoginCard({
               style={{ marginTop: 6 }}
             >
               {cooldownLabel || submitLabel}
-            </Button>
-          </Form>
+            </AppButton>
+          </AppForm>
           </>
           )}
         </Card>

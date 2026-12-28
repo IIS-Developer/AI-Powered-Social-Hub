@@ -6,7 +6,8 @@ import {
   SafetyCertificateOutlined,
   StopOutlined,
 } from '@ant-design/icons';
-import { Alert, Button, Space, Tag, Typography } from 'antd';
+import { Alert, Space, Typography } from 'antd';
+import { AppButton, StatusTag } from '../../../components/shared';
 import { useAuth } from '../../../context/AuthContext';
 import { apiRequest } from '../../../services/apiClient';
 import { useRootPlatformUrl } from '../../../lib/domain';
@@ -89,7 +90,7 @@ export default function BrandedShopLoginPage() {
             {wsError || `We couldn't find a shop at "${slug}".`}
           </Text>
           <a href={loginUrl}>
-            <Button type="primary">Go to Client Login</Button>
+            <AppButton type="primary">Go to Client Login</AppButton>
           </a>
         </Space>
       </AuthLoginCard>
@@ -117,7 +118,7 @@ export default function BrandedShopLoginPage() {
     <AuthLoginCard
       icon={<SafetyCertificateOutlined />}
       title={workspace.name}
-      titleExtra={<Tag color="purple" style={{ margin: 0 }}>{workspace.slug}</Tag>}
+      titleExtra={<StatusTag color="purple" value={workspace.slug} label={workspace.slug} />}
       subtitle="Sign in to your organization shop"
       emailName="workspace_email"
       passwordName="workspace_password"

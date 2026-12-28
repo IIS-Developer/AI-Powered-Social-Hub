@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import { SyncOutlined } from '@ant-design/icons';
-import { Tag } from 'antd';
+import { StatusTag } from './shared';
 import { getSocketStatus, subscribeSocketStatus } from '../services/socketClient';
 
 export default function SocketStatusChip() {
@@ -39,14 +39,14 @@ export default function SocketStatusChip() {
   }
 
   return (
-    <Tag
+    <StatusTag
       role="status"
       aria-live="polite"
       color="warning"
       icon={<SyncOutlined spin />}
+      value="Live updates paused - reconnecting..."
+      label="Live updates paused - reconnecting..."
       style={{ margin: 0, fontSize: 12 }}
-    >
-      Live updates paused - reconnecting...
-    </Tag>
+    />
   );
 }

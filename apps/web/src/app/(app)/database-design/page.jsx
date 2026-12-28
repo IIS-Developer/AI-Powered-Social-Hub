@@ -2,12 +2,12 @@
 
 import React, { useEffect, useState } from 'react';
 import { DatabaseOutlined, NodeIndexOutlined, SearchOutlined } from '@ant-design/icons';
-import {Alert, Card, Col, Input, Row, Space, Steps, Tag, Typography} from 'antd';
+import {Alert, Card, Col, Row, Space, Steps, Typography} from 'antd';
 import AppShell from '../../../components/AppShell';
 import { apiRequest } from '../../../services/apiClient';
 import { resolveErrorInfo } from '../../../lib/errorMessages';
 
-import { AppTable, PageHeader } from '../../../components/shared';
+import { AppInput, AppTable, PageHeader, StatusTag } from '../../../components/shared';
 const { Title, Paragraph, Text } = Typography;
 
 export default function DatabaseDesignPage() {
@@ -86,7 +86,7 @@ export default function DatabaseDesignPage() {
                     <Space wrap>
                       <Text strong>{`${wf.step}. ${wf.title}`}</Text>
                       {wf.tables.map((t) => (
-                        <Tag key={t} color="purple">{t}</Tag>
+                        <StatusTag key={t} color="purple" value={t} label={t} />
                       ))}
                     </Space>
                   ),
@@ -105,7 +105,7 @@ export default function DatabaseDesignPage() {
               variant="borderless"
               title={`Schema Table Catalog (${rows.length} tables shown)`}
               extra={
-                <Input
+                <AppInput
                   prefix={<SearchOutlined />}
                   placeholder="Filter tables or area..."
                   aria-label="Filter database tables or area"
@@ -130,16 +130,16 @@ export default function DatabaseDesignPage() {
                     {
                       title: 'Module Area',
                       dataIndex: 'area',
-                      render: (area) => <Tag color="blue">{area}</Tag>,
+                      render: (area) => <StatusTag color="blue" value={area} label={area} />,
                     },
                     {
                       title: 'Multi-Tenant Scope',
                       dataIndex: 'tenantScoped',
                       render: (scoped) =>
                         scoped ? (
-                          <Tag color="green">client_id indexed</Tag>
+                          <StatusTag color="green" value="client_id indexed" label="client_id indexed" />
                         ) : (
-                          <Tag color="purple">Platform / Global</Tag>
+                          <StatusTag color="purple" value="Platform / Global" label="Platform / Global" />
                         ),
                     },
                     {

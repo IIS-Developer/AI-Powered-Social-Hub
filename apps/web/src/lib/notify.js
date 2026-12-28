@@ -1,6 +1,7 @@
 'use client';
 
-import { Button, notification } from 'antd';
+import { notification } from 'antd';
+import { AppButton } from '../components/shared';
 import { resolveErrorInfo } from './errorMessages';
 import { applyFormApiErrors } from './formErrors';
 
@@ -46,7 +47,7 @@ function notify(type, title, description, options = {}) {
       content: { color: 'var(--neu-text, #1e2235)' },
     },
     actions: action ? (
-      <Button
+      <AppButton
         type="primary"
         size="small"
         onClick={() => {
@@ -55,7 +56,7 @@ function notify(type, title, description, options = {}) {
         }}
       >
         {action.label}
-      </Button>
+      </AppButton>
     ) : undefined,
     onClose: () => {
       const idx = openKeys.indexOf(notifyKey);

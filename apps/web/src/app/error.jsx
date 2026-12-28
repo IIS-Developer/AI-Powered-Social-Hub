@@ -1,7 +1,8 @@
 'use client';
 
 import React, { useEffect, useMemo } from 'react';
-import { Button, Result } from 'antd';
+import { Result } from 'antd';
+import { AppButton } from '../components/shared';
 import { clearGetCache, reportClientError } from '../services/apiClient';
 
 function makeLocalRefId() {
@@ -29,7 +30,7 @@ export default function PageError({ error, reset }) {
           title="Something went wrong on this page."
           subTitle={`Ref: ${refId}`}
           extra={[
-            <Button
+            <AppButton
               key="retry"
               type="primary"
               onClick={() => {
@@ -38,10 +39,10 @@ export default function PageError({ error, reset }) {
               }}
             >
               Try again
-            </Button>,
-            <Button key="home" href="/dashboard">
+            </AppButton>,
+            <AppButton key="home" href="/dashboard">
               Go to Dashboard
-            </Button>,
+            </AppButton>,
           ]}
         />
       </div>

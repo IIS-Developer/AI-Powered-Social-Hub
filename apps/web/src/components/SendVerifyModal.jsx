@@ -2,7 +2,8 @@
 
 import React, { useEffect, useRef, useState } from 'react';
 import { LockOutlined, MailOutlined, SafetyCertificateOutlined } from '@ant-design/icons';
-import { Alert, Button, Form, Input, Modal, Space, Typography } from 'antd';
+import { Alert, Space, Typography } from 'antd';
+import { AppButton, AppForm, AppInput, FormModal } from './shared';
 import { apiRequest } from '../services/apiClient';
 import { useRetryAfterCountdown } from '../hooks/useRetryAfterCountdown';
 
@@ -19,7 +20,7 @@ export default function SendVerifyModal({
   onSuccess,
   onCancel,
 }) {
-  const [form] = Form.useForm();
+  const [form] = AppForm.useForm();
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [wakingHint, setWakingHint] = useState(false);
@@ -140,7 +141,7 @@ export default function SendVerifyModal({
   };
 
   return (
-    <Modal
+    <FormModal
       open={open}
       onCancel={handleClose}
       footer={null}
@@ -168,14 +169,14 @@ export default function SendVerifyModal({
           </Text>
         )}
 
-        <Form
+        <AppForm
           form={form}
           layout="vertical"
           onFinish={handleSubmit}
           autoComplete="off"
           requiredMark={false}
         >
-          <Form.Item
+          <AppForm.Item
             label="Account Email"
             name="send_verify_email"
             rules={[
@@ -184,21 +185,21 @@ export default function SendVerifyModal({
             ]}
             style={{ marginBottom: 14 }}
           >
-            <Input
+            <AppInput
               prefix={<MailOutlined style={{ color: '#64748B' }} />}
               placeholder="you@example.com"
               autoComplete="off"
               disabled={submitting || isCoolingDown}
             />
-          </Form.Item>
+          </AppForm.Item>
 
-          <Form.Item
+          <AppForm.Item
             label="Password"
             name="send_verify_password"
             rules={[{ required: true, message: 'Please enter your password.' }]}
             style={{ marginBottom: 8 }}
           >
-            <Input.Password
+            <AppInput.Password
               ref={passwordRef}
               prefix={<LockOutlined style={{ color: '#64748B' }} />}
               placeholder="Enter your password"
@@ -206,7 +207,7 @@ export default function SendVerifyModal({
               disabled={submitting || isCoolingDown}
               onPressEnter={() => form.submit()}
             />
-          </Form.Item>
+          </AppForm.Item>
 
           <div
             aria-live="polite"
@@ -230,10 +231,10 @@ export default function SendVerifyModal({
           </div>
 
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, marginTop: 6 }}>
-            <Button onClick={handleClose} disabled={submitting}>
+            <AppButton onClick={handleClose} disabled={submitting}>
               Cancel
-            </Button>
-            <Button
+            </AppButton>
+            <AppButton
               type="primary"
               htmlType="submit"
               loading={submitting}
@@ -244,10 +245,10 @@ export default function SendVerifyModal({
                 : timedOut
                   ? 'Try again'
                   : 'Verify & Send'}
-            </Button>
+            </AppButton>
           </div>
-        </Form>
+        </AppForm>
       </Space>
-    </Modal>
+    </FormModal>
   );
 }
