@@ -2,6 +2,7 @@
 
 import React, { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
+import dynamic from 'next/dynamic';
 import {
   ContactsOutlined,
   DeleteOutlined,
@@ -28,15 +29,22 @@ import {
   ActionButton,
   AppButton,
   AppTable,
+  CardSkeleton,
   KpiStrip,
   PageContainer,
   PageToolbar,
   SectionErrorBoundary,
   SettingsSection,
   SettingsTabs,
+  Sparkline,
   StatusDot,
   StatusTag,
 } from '../../../components/shared';
+
+const DashboardCharts = dynamic(() => import('../../../components/DashboardCharts'), {
+  ssr: false,
+  loading: () => <CardSkeleton rows={4} minHeight={240} />,
+});
 const { Text } = Typography;
 
 function formatPdfOverlayStatus(rawStatus) {
@@ -55,6 +63,9 @@ export default function DashboardPage() {
   const [sessions, setSessions] = useState([]);
   const [adminDashboard, setAdminDashboard] = useState(null);
   const [clientOverview, setClientOverview] = useState(null);
+  const [chartsData, setChartsData] = useState(null);
+  const [chartsLoading, setChartsLoading] = useState(false);
+  const [chartDays, setChartDays] = useState(30);
   const [apiError, setApiError] = useState(null);
   const [loading, setLoading] = useState(true);
 
@@ -138,6 +149,31 @@ export default function DashboardPage() {
     };
   }, [loadAuthenticatedPanels]);
 
+  useEffect(() => {
+    if (!authReady || !user || !getAccessToken()) {
+      queueMicrotask(() => setChartsData(null));
+      return undefined;
+    }
+    let active = true;
+    const endpoint = user.role === 'super_admin' ? `/admin/charts?days=${chartDays}` : `/reports/charts?days=${chartDays}`;
+    queueMicrotask(() => {
+      if (active) setChartsLoading(true);
+    });
+    apiRequest(endpoint, { auth: true })
+      .then((res) => {
+        if (active) setChartsData(res?.data || null);
+      })
+      .catch(() => {
+        if (active) setChartsData(null);
+      })
+      .finally(() => {
+        if (active) setChartsLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [authReady, user, chartDays]);
+
   const handleRevokeSession = async (sessionId) => {
     try {
       await apiRequest(`/auth/sessions/${sessionId}`, { method: 'DELETE', auth: true });
@@ -196,8 +232,18 @@ export default function DashboardPage() {
             items={[
               { label: 'Active Clients', value: totals.active_clients ?? 0, hint: `${totals.inactive_clients ?? 0} suspended` },
               { label: 'Team Users', value: totals.total_users ?? 0, hint: `${totals.connected_whatsapp_accounts ?? 0} WhatsApp linked` },
-              { label: 'Messages Sent', value: totals.messages_sent ?? 0, hint: `${totals.failed_jobs ?? 0} failed jobs` },
-              { label: 'PDFs Generated', value: totals.pdfs_generated ?? 0, hint: `${Math.round(Number(totals.storage_bytes || 0) / 1024)} KB used` },
+              {
+                label: 'Messages Sent',
+                value: totals.messages_sent ?? 0,
+                hint: `${totals.failed_jobs ?? 0} failed jobs`,
+                trend: chartsData?.platformMessagesPerDay?.sent ? <Sparkline data={chartsData.platformMessagesPerDay.sent} /> : null,
+              },
+              {
+                label: 'PDFs Generated',
+                value: totals.pdfs_generated ?? 0,
+                hint: `${Math.round(Number(totals.storage_bytes || 0) / 1024)} KB used`,
+                trend: chartsData?.platformPdfsPerDay ? <Sparkline data={chartsData.platformPdfsPerDay} color="#0D9488" /> : null,
+              },
             ]}
           />
         )}
@@ -210,6 +256,7 @@ export default function DashboardPage() {
                   label: 'Contacts',
                   value: clientOverview?.summary?.contacts_count ?? 0,
                   hint: limits ? `Team limit: ${limits.max_users ?? 0} users` : undefined,
+                  trend: chartsData?.contactsPerDay ? <Sparkline data={chartsData.contactsPerDay} color="#2563EB" /> : null,
                 },
                 {
                   label: 'WhatsApp Lines',
@@ -223,6 +270,7 @@ export default function DashboardPage() {
                   hint: limits?.max_monthly_messages > 0
                     ? `${Math.min(100, Math.round(((clientOverview?.summary?.messages_sent ?? 0) / limits.max_monthly_messages) * 100))}% of monthly limit`
                     : undefined,
+                  trend: chartsData?.messagesPerDay?.sent ? <Sparkline data={chartsData.messagesPerDay.sent} /> : null,
                 },
                 {
                   label: 'PDFs Generated',
@@ -231,6 +279,7 @@ export default function DashboardPage() {
                   hint: limits?.max_monthly_pdfs > 0
                     ? `${Math.min(100, Math.round(((clientOverview?.summary?.pdfs_generated ?? 0) / limits.max_monthly_pdfs) * 100))}% of monthly limit`
                     : undefined,
+                  trend: chartsData?.pdfsPerDay ? <Sparkline data={chartsData.pdfsPerDay} color="#0D9488" /> : null,
                 },
               ]}
             />
@@ -264,6 +313,19 @@ export default function DashboardPage() {
               )}
             </Space>
           </SettingsSection>
+        )}
+
+        {/* Overview Charts (lazy-loaded below the fold) */}
+        {user && (
+          <SectionErrorBoundary title="Activity Charts">
+            <DashboardCharts
+              user={user}
+              days={chartDays}
+              onDaysChange={setChartDays}
+              data={chartsData}
+              loading={chartsLoading}
+            />
+          </SectionErrorBoundary>
         )}
 
         {/* Secondary Info Consolidated into Clean Tabs */}

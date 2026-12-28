@@ -1303,4 +1303,112 @@ router.get('/error-logs/:errorId', async (req, res, next) => {
   }
 });
 
+const ADMIN_CHART_CACHE = new Map();
+
+/**
+ * @openapi
+ * /admin/charts:
+ *   get:
+ *     tags: [Super Admin]
+ *     summary: Platform-wide chart datasets for Super Admin dashboard
+ *     security: [{ bearerAuth: [] }]
+ *     parameters:
+ *       - in: query
+ *         name: days
+ *         schema: { type: integer, enum: [7, 30, 90], default: 30 }
+ *     responses:
+ *       200: { description: Platform chart datasets }
+ */
+router.get('/charts', async (req, res, next) => {
+  try {
+    const rawDays = Number(req.query.days);
+    const days = rawDays === 7 || rawDays === 30 || rawDays === 90 ? rawDays : 30;
+    const hit = ADMIN_CHART_CACHE.get(days);
+    if (hit && Date.now() - hit.at < 60_000) {
+      return sendSuccess(res, { message: 'Admin chart data retrieved.', data: hit.data });
+    }
+
+    const [daysRes, clientsRes, topClientsRes, msgDailyRes, pdfDailyRes, errTypeRes, errSevRes, storageRes] = await Promise.all([
+      query(
+        `SELECT TO_CHAR(d, 'YYYY-MM-DD') AS day
+         FROM generate_series(
+           (NOW() AT TIME ZONE 'Asia/Kolkata')::date - ($1::int - 1) * INTERVAL '1 day',
+           (NOW() AT TIME ZONE 'Asia/Kolkata')::date,
+           INTERVAL '1 day'
+         ) AS d
+         ORDER BY d ASC`,
+        [days]
+      ),
+      query(`SELECT status, COUNT(*)::int AS count FROM clients GROUP BY status`),
+      query(
+        `SELECT c.id, c.name,
+                (SELECT COUNT(*)::int FROM messages m WHERE m.client_id = c.id) AS messages_sent,
+                (SELECT COUNT(*)::int FROM generated_documents gd WHERE gd.client_id = c.id) AS pdfs_generated
+         FROM clients c
+         ORDER BY (
+           (SELECT COUNT(*) FROM messages m WHERE m.client_id = c.id) +
+           (SELECT COUNT(*) FROM generated_documents gd WHERE gd.client_id = c.id)
+         ) DESC
+         LIMIT 6`
+      ),
+      query(
+        `SELECT TO_CHAR((created_at AT TIME ZONE 'Asia/Kolkata')::date, 'YYYY-MM-DD') AS day,
+                COUNT(*) FILTER (WHERE status IN ('sent','delivered','read'))::int AS sent,
+                COUNT(*) FILTER (WHERE status = 'failed')::int AS failed
+         FROM messages
+         WHERE created_at >= (NOW() AT TIME ZONE 'Asia/Kolkata')::date - ($1::int - 1) * INTERVAL '1 day'
+         GROUP BY 1`,
+        [days]
+      ),
+      query(
+        `SELECT TO_CHAR((created_at AT TIME ZONE 'Asia/Kolkata')::date, 'YYYY-MM-DD') AS day,
+                COUNT(*)::int AS count
+         FROM generated_documents
+         WHERE created_at >= (NOW() AT TIME ZONE 'Asia/Kolkata')::date - ($1::int - 1) * INTERVAL '1 day'
+         GROUP BY 1`,
+        [days]
+      ),
+      query(
+        `SELECT error_type, COUNT(*)::int AS count
+         FROM error_logs
+         WHERE created_at >= (NOW() AT TIME ZONE 'Asia/Kolkata')::date - ($1::int - 1) * INTERVAL '1 day'
+         GROUP BY error_type`,
+        [days]
+      ),
+      query(
+        `SELECT severity, COUNT(*)::int AS count
+         FROM error_logs
+         WHERE created_at >= (NOW() AT TIME ZONE 'Asia/Kolkata')::date - ($1::int - 1) * INTERVAL '1 day'
+         GROUP BY severity`,
+        [days]
+      ),
+      query(`SELECT COALESCE(SUM(size_bytes), 0)::bigint AS storage_bytes FROM file_storage`),
+    ]);
+
+    const labels = daysRes.rows.map((r) => r.day);
+    const msgMap = new Map(msgDailyRes.rows.map((r) => [r.day, r]));
+    const pdfMap = new Map(pdfDailyRes.rows.map((r) => [r.day, r]));
+
+    const data = {
+      days,
+      labels,
+      clientsByStatus: clientsRes.rows,
+      topClientsByUsage: topClientsRes.rows,
+      platformMessagesPerDay: {
+        sent: labels.map((d) => msgMap.get(d)?.sent ?? 0),
+        failed: labels.map((d) => msgMap.get(d)?.failed ?? 0),
+      },
+      platformPdfsPerDay: labels.map((d) => pdfMap.get(d)?.count ?? 0),
+      errorsByType: errTypeRes.rows,
+      errorsBySeverity: errSevRes.rows,
+      storageUsedBytes: Number(storageRes.rows[0]?.storage_bytes || 0),
+    };
+
+    ADMIN_CHART_CACHE.set(days, { at: Date.now(), data });
+    return sendSuccess(res, { message: 'Admin chart data retrieved.', data });
+  } catch (err) {
+    return next(err);
+  }
+});
+
 export default router;

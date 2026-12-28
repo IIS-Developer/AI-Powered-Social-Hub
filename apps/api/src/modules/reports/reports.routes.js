@@ -252,4 +252,213 @@ router.get(
   }
 );
 
+const CHART_CACHE = new Map();
+const CHART_CACHE_TTL_MS = 60_000;
+
+function parseDaysParam(raw) {
+  const n = Number(raw);
+  return n === 7 || n === 30 || n === 90 ? n : 30;
+}
+
+function canViewChartModule(req, mod, perm) {
+  if (req.auth?.role === USER_ROLES.SUPER_ADMIN) return true;
+  const mods = req.auth?.enabledModules || [];
+  const perms = req.auth?.permissions || [];
+  const modOk = mods.includes('*') || mods.includes(mod);
+  const permOk = perms.includes('*') || perms.includes(perm);
+  return modOk && permOk;
+}
+
+/**
+ * @openapi
+ * /reports/charts:
+ *   get:
+ *     tags: [Reports]
+ *     summary: Time-series and breakdown chart datasets scoped by tenant and user permissions
+ *     security: [{ bearerAuth: [] }]
+ *     parameters:
+ *       - in: query
+ *         name: days
+ *         schema: { type: integer, enum: [7, 30, 90], default: 30 }
+ *     responses:
+ *       200:
+ *         description: Chart series data
+ */
+router.get(
+  '/charts',
+  authenticate,
+  requireTenant,
+  requirePermission(PERMISSIONS.DASHBOARD_VIEW),
+  async (req, res, next) => {
+    try {
+      const days = parseDaysParam(req.query.days);
+      const isStaff = req.auth.role === USER_ROLES.CLIENT_STAFF;
+      const userId = Number(req.auth.userId);
+      const tenantId = Number(req.tenantId);
+
+      const allowCampaigns = canViewChartModule(req, MODULE_KEYS.CAMPAIGNS, PERMISSIONS.CAMPAIGNS_VIEW);
+      const allowContacts = canViewChartModule(req, MODULE_KEYS.CONTACTS, PERMISSIONS.CONTACTS_VIEW);
+      const allowWhatsapp = canViewChartModule(req, MODULE_KEYS.WHATSAPP, PERMISSIONS.WHATSAPP_VIEW);
+      const allowPdfGen = canViewChartModule(req, MODULE_KEYS.PDF_GENERATION, PERMISSIONS.PDF_GENERATION_VIEW);
+      const allowPdfDel = canViewChartModule(req, MODULE_KEYS.PDF_DELIVERY, PERMISSIONS.PDF_DELIVERY_VIEW);
+
+      const cacheKey = `${tenantId}:${req.auth.role}:${userId}:${days}:${allowCampaigns ? 1 : 0}${allowContacts ? 1 : 0}${allowWhatsapp ? 1 : 0}${allowPdfGen ? 1 : 0}${allowPdfDel ? 1 : 0}`;
+      const hit = CHART_CACHE.get(cacheKey);
+      if (hit && Date.now() - hit.at < CHART_CACHE_TTL_MS) {
+        return sendSuccess(res, { message: 'Chart data retrieved.', data: hit.data });
+      }
+
+      const daysRes = await query(
+        `SELECT TO_CHAR(d, 'YYYY-MM-DD') AS day
+         FROM generate_series(
+           (NOW() AT TIME ZONE 'Asia/Kolkata')::date - ($1::int - 1) * INTERVAL '1 day',
+           (NOW() AT TIME ZONE 'Asia/Kolkata')::date,
+           INTERVAL '1 day'
+         ) AS d
+         ORDER BY d ASC`,
+        [days]
+      );
+      const labels = daysRes.rows.map((r) => r.day);
+      const fillDaily = (rows, keyFn) => {
+        const map = new Map(rows.map((r) => [r.day, r]));
+        return labels.map((day) => keyFn(map.get(day)));
+      };
+
+      const result = { days, labels };
+
+      if (allowCampaigns) {
+        const [msgDaily, campStatus] = await Promise.all([
+          query(
+            isStaff
+              ? `SELECT TO_CHAR((m.created_at AT TIME ZONE 'Asia/Kolkata')::date, 'YYYY-MM-DD') AS day,
+                        COUNT(*) FILTER (WHERE m.status IN ('sent','delivered','read'))::int AS sent,
+                        COUNT(*) FILTER (WHERE m.status = 'failed')::int AS failed
+                 FROM messages m
+                 LEFT JOIN campaigns c ON c.id = m.campaign_id
+                 WHERE m.client_id = $1
+                   AND m.created_at >= (NOW() AT TIME ZONE 'Asia/Kolkata')::date - ($2::int - 1) * INTERVAL '1 day'
+                   AND (c.created_by = $3 OR (m.campaign_id IS NULL AND EXISTS (SELECT 1 FROM whatsapp_account_users wau WHERE wau.whatsapp_account_id = m.whatsapp_account_id AND wau.user_id = $3)))
+                 GROUP BY 1`
+              : `SELECT TO_CHAR((created_at AT TIME ZONE 'Asia/Kolkata')::date, 'YYYY-MM-DD') AS day,
+                        COUNT(*) FILTER (WHERE status IN ('sent','delivered','read'))::int AS sent,
+                        COUNT(*) FILTER (WHERE status = 'failed')::int AS failed
+                 FROM messages
+                 WHERE client_id = $1
+                   AND created_at >= (NOW() AT TIME ZONE 'Asia/Kolkata')::date - ($2::int - 1) * INTERVAL '1 day'
+                 GROUP BY 1`,
+            isStaff ? [tenantId, days, userId] : [tenantId, days]
+          ),
+          query(
+            isStaff
+              ? `SELECT status, COUNT(*)::int AS count FROM campaigns WHERE client_id = $1 AND created_by = $2 GROUP BY status`
+              : `SELECT status, COUNT(*)::int AS count FROM campaigns WHERE client_id = $1 GROUP BY status`,
+            isStaff ? [tenantId, userId] : [tenantId]
+          ),
+        ]);
+        result.messagesPerDay = {
+          sent: fillDaily(msgDaily.rows, (r) => r?.sent ?? 0),
+          failed: fillDaily(msgDaily.rows, (r) => r?.failed ?? 0),
+        };
+        result.campaignsByStatus = campStatus.rows;
+      }
+
+      if (allowPdfGen || allowPdfDel) {
+        const [pdfDaily, pdfDelStatus] = await Promise.all([
+          allowPdfGen
+            ? query(
+                isStaff
+                  ? `SELECT TO_CHAR((gd.created_at AT TIME ZONE 'Asia/Kolkata')::date, 'YYYY-MM-DD') AS day,
+                            COUNT(*)::int AS count
+                     FROM generated_documents gd
+                     JOIN pdf_generation_jobs j ON j.id = gd.pdf_generation_job_id
+                     WHERE gd.client_id = $1 AND j.created_by = $3
+                       AND gd.created_at >= (NOW() AT TIME ZONE 'Asia/Kolkata')::date - ($2::int - 1) * INTERVAL '1 day'
+                     GROUP BY 1`
+                  : `SELECT TO_CHAR((created_at AT TIME ZONE 'Asia/Kolkata')::date, 'YYYY-MM-DD') AS day,
+                            COUNT(*)::int AS count
+                     FROM generated_documents
+                     WHERE client_id = $1
+                       AND created_at >= (NOW() AT TIME ZONE 'Asia/Kolkata')::date - ($2::int - 1) * INTERVAL '1 day'
+                     GROUP BY 1`,
+                isStaff ? [tenantId, days, userId] : [tenantId, days]
+              )
+            : Promise.resolve({ rows: [] }),
+          allowPdfDel
+            ? query(
+                isStaff
+                  ? `SELECT dd.status, COUNT(*)::int AS count
+                     FROM document_delivery dd
+                     JOIN generated_documents gd ON gd.id = dd.generated_document_id
+                     JOIN pdf_generation_jobs j ON j.id = gd.pdf_generation_job_id
+                     WHERE dd.client_id = $1 AND j.created_by = $2
+                     GROUP BY dd.status`
+                  : `SELECT status, COUNT(*)::int AS count FROM document_delivery WHERE client_id = $1 GROUP BY status`,
+                isStaff ? [tenantId, userId] : [tenantId]
+              )
+            : Promise.resolve({ rows: [] }),
+        ]);
+        if (allowPdfGen) {
+          result.pdfsPerDay = fillDaily(pdfDaily.rows, (r) => r?.count ?? 0);
+        }
+        if (allowPdfDel) {
+          result.pdfDeliveriesByStatus = pdfDelStatus.rows;
+        }
+      }
+
+      if (allowContacts) {
+        const contactsDaily = await query(
+          `SELECT TO_CHAR((created_at AT TIME ZONE 'Asia/Kolkata')::date, 'YYYY-MM-DD') AS day,
+                  COUNT(*)::int AS count
+           FROM contacts
+           WHERE client_id = $1 AND deleted_at IS NULL
+             AND created_at >= (NOW() AT TIME ZONE 'Asia/Kolkata')::date - ($2::int - 1) * INTERVAL '1 day'
+           GROUP BY 1`,
+          [tenantId, days]
+        );
+        result.contactsPerDay = fillDaily(contactsDaily.rows, (r) => r?.count ?? 0);
+      }
+
+      if (allowWhatsapp) {
+        const waStatus = await query(
+          isStaff
+            ? `SELECT wa.status, COUNT(*)::int AS count
+               FROM whatsapp_accounts wa
+               WHERE wa.client_id = $1 AND wa.is_active = TRUE
+                 AND EXISTS (SELECT 1 FROM whatsapp_account_users wau WHERE wau.whatsapp_account_id = wa.id AND wau.user_id = $2)
+               GROUP BY wa.status`
+            : `SELECT status, COUNT(*)::int AS count FROM whatsapp_accounts WHERE client_id = $1 AND is_active = TRUE GROUP BY status`,
+          isStaff ? [tenantId, userId] : [tenantId]
+        );
+        result.whatsappByStatus = waStatus.rows;
+      }
+
+      if (!isStaff) {
+        const quotaRes = await query(
+          `SELECT
+             cl.max_users, cl.max_whatsapp_accounts, cl.max_monthly_messages, cl.max_monthly_pdfs, cl.max_storage_mb,
+             (SELECT COUNT(*)::int FROM client_users WHERE client_id = $1 AND is_active = TRUE) AS users_used,
+             (SELECT COUNT(*)::int FROM whatsapp_accounts WHERE client_id = $1 AND is_active = TRUE) AS wa_used,
+             (SELECT COUNT(*)::int FROM messages WHERE client_id = $1 AND DATE_TRUNC('month', created_at AT TIME ZONE 'Asia/Kolkata') = DATE_TRUNC('month', NOW() AT TIME ZONE 'Asia/Kolkata')) AS messages_used,
+             (SELECT COUNT(*)::int FROM generated_documents WHERE client_id = $1 AND DATE_TRUNC('month', created_at AT TIME ZONE 'Asia/Kolkata') = DATE_TRUNC('month', NOW() AT TIME ZONE 'Asia/Kolkata')) AS pdfs_used,
+             (SELECT COALESCE(SUM(size_bytes), 0)::bigint FROM file_storage WHERE client_id = $1) AS storage_bytes
+           FROM client_limits cl
+           WHERE cl.client_id = $1
+           LIMIT 1`,
+          [tenantId]
+        );
+        if (quotaRes.rowCount > 0) {
+          result.quotaUsage = quotaRes.rows[0];
+        }
+      }
+
+      if (CHART_CACHE.size > 200) CHART_CACHE.clear();
+      CHART_CACHE.set(cacheKey, { at: Date.now(), data: result });
+
+      return sendSuccess(res, { message: 'Chart data retrieved.', data: result });
+    } catch (err) {
+      return next(err);
+    }
+  }
+);
+
 export default router;

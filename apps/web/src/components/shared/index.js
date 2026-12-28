@@ -59,3 +59,6 @@ export { InlineAlert, StatusDot } from './feedback/FeedbackParts';
 
 // Settings
 export { SettingRow, SettingsSection, SettingsTabs, ToggleRow } from './settings/SettingsParts';
+
+// Charts
+export { BarChart, CHART_PALETTE, DonutChart, LineChart, ProgressRing, Sparkline } from './charts';
