@@ -130,7 +130,7 @@ export default function WhatsAppPage() {
     }
     try {
       const [aRes, uRes, mRes] = await Promise.all([
-        apiRequest('/whatsapp/accounts', { auth: true, ...waClientOpt }).catch(() => ({ data: [] })),
+        apiRequest('/whatsapp/accounts', { auth: true, fresh: true, ...waClientOpt }).catch(() => ({ data: [] })),
         user.role === 'client_admin' && canWaEdit
           ? apiRequest('/users', { auth: true }).catch(() => ({ data: [] }))
           : Promise.resolve({ data: [] }),
@@ -180,6 +180,7 @@ export default function WhatsAppPage() {
         setQrInfo(null);
         notifySuccess('Connected', `WhatsApp connected (${evt.phoneNumber || 'Active'})!`);
       }
+      clearGetCache('/whatsapp/accounts');
       loadData();
     });
     return () => unsubWa();
@@ -194,6 +195,7 @@ export default function WhatsAppPage() {
         const d = res.data || {};
         if (d.status === 'connected') {
           setQrInfo(null);
+          clearGetCache('/whatsapp/accounts');
           notifySuccess('Connected', `WhatsApp connected (${d.phoneNumber || d.label})!`);
           await loadData();
           return;
