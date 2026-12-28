@@ -3,15 +3,12 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import {
-  BarChartOutlined,
   ContactsOutlined,
   FilePdfOutlined,
   MessageOutlined,
-  ReloadOutlined,
-  SearchOutlined,
   SendOutlined,
 } from '@ant-design/icons';
-import {Alert, Button, Card, Col, Input, Row, Segmented, Select, Space, Statistic, Tabs, Tag, Typography} from 'antd';
+import { Alert, Segmented, Space, Typography } from 'antd';
 import AppShell from '../../../components/AppShell';
 import ModuleDisabledState, { useIsModuleEnabled } from '../../../components/ModuleDisabledState';
 import { useAuth } from '../../../context/AuthContext';
@@ -21,9 +18,22 @@ import { activeStatusColor, deliveryStatusColor } from '../../../lib/statusColor
 import { useSessionTab } from '../../../hooks/useSessionTab';
 import { notifyApiError } from '../../../lib/notify';
 
-import { AppTable, ExportDataButton, PageHeader, SectionErrorBoundary, StatCard, StatusTag } from '../../../components/shared';
+import {
+  ActionButton,
+  AppSelect,
+  AppTable,
+  ExportDataButton,
+  FilterBar,
+  KpiStrip,
+  PageContainer,
+  PageToolbar,
+  SearchInput,
+  SectionErrorBoundary,
+  SettingsTabs,
+  StatusTag,
+} from '../../../components/shared';
 import AdminErrorLogsTab from '../../../components/super-admin/AdminErrorLogsTab';
-const { Title, Text } = Typography;
+const { Text } = Typography;
 
 export default function ReportsPage() {
   const { user, activeClientId, authReady } = useAuth();
@@ -138,27 +148,29 @@ export default function ReportsPage() {
       {!reportsEnabled ? (
         <ModuleDisabledState featureName="Reports" />
       ) : (
-      <Space direction="vertical" size={20} style={{ width: '100%' }}>
-        <PageHeader icon={<BarChartOutlined />} chipClassName="chip--pink" title={<>Reports &amp; Usage</>} subtitle={<>Track contact imports, campaign results, generated PDFs, and quotas.</>}>
-          <ExportDataButton
-            filename="delivery-reports"
-            title="Delivery Logs Report"
-            columns={[
-              { key: 'delivery_type', header: 'Type' },
-              { key: 'recipient_name', header: 'Recipient' },
-              { key: 'mobile_number', header: 'Mobile' },
-              { key: 'status', header: 'Status' },
-              { key: 'event_at', header: 'Time' },
-            ]}
-            rows={deliveryLogs.map((l) => ({
-              delivery_type: l.delivery_type || '',
-              recipient_name: l.recipient_name || '',
-              mobile_number: l.mobile_number || '',
-              status: l.status || '',
-              event_at: l.event_at || '',
-            }))}
-          />
-        </PageHeader>
+      <PageContainer>
+        <PageToolbar
+          right={
+            <ExportDataButton
+              filename="delivery-reports"
+              title="Delivery Logs Report"
+              columns={[
+                { key: 'delivery_type', header: 'Type' },
+                { key: 'recipient_name', header: 'Recipient' },
+                { key: 'mobile_number', header: 'Mobile' },
+                { key: 'status', header: 'Status' },
+                { key: 'event_at', header: 'Time' },
+              ]}
+              rows={deliveryLogs.map((l) => ({
+                delivery_type: l.delivery_type || '',
+                recipient_name: l.recipient_name || '',
+                mobile_number: l.mobile_number || '',
+                status: l.status || '',
+                event_at: l.event_at || '',
+              }))}
+            />
+          }
+        />
 
         {authReady && !user && (
           <Alert
@@ -167,57 +179,45 @@ export default function ReportsPage() {
             message="Sign in to view usage reports"
             action={
               <Link href="/login">
-                <Button size="small" type="primary">Sign In</Button>
+                <ActionButton size="small">Sign In</ActionButton>
               </Link>
             }
           />
         )}
 
-
-        <Row gutter={[20, 20]}>
-          <Col xs={24} sm={12} lg={6}>
-            <StatCard
-              icon={<ContactsOutlined />}
-              title="Contacts"
-              value={displaySummary.contacts_count ?? displaySummary.contacts ?? 0}
-              subtitle={isSuperAdmin ? `Across ${adminReport?.clientSummary?.length || 0} clients` : `${summary.imports_count ?? 0} Excel imports`}
-            />
-          </Col>
-          <Col xs={24} sm={12} lg={6}>
-            <StatCard
-              icon={<MessageOutlined />}
-              chipClassName="chip chip--pink"
-              title="Messages Sent"
-              value={displaySummary.messages_sent ?? 0}
-              suffix={!isSuperAdmin && limits.max_monthly_messages ? `/ ${limits.max_monthly_messages}` : ''}
-              subtitle={isSuperAdmin ? 'Platform total' : `${summary.messages_failed ?? 0} failed`}
-              progressPercent={!isSuperAdmin ? msgPct : undefined}
-            />
-          </Col>
-          <Col xs={24} sm={12} lg={6}>
-            <StatCard
-              icon={<FilePdfOutlined />}
-              title="PDFs Generated"
-              value={displaySummary.pdfs_generated ?? 0}
-              suffix={!isSuperAdmin && limits.max_monthly_pdfs ? `/ ${limits.max_monthly_pdfs}` : ''}
-              subtitle={isSuperAdmin ? 'Platform total' : `${summary.pdfs_failed ?? 0} failed`}
-              progressPercent={!isSuperAdmin ? pdfPct : undefined}
-            />
-          </Col>
-          <Col xs={24} sm={12} lg={6}>
-            <StatCard
-              icon={<SendOutlined />}
-              chipClassName="chip chip--pink"
-              title="PDFs Delivered"
-              value={displaySummary.pdfs_delivered ?? 0}
-              subtitle={`Storage used: ${storageMb} MB`}
-            />
-          </Col>
-        </Row>
+        <KpiStrip
+          items={[
+            {
+              label: 'Contacts',
+              value: displaySummary.contacts_count ?? displaySummary.contacts ?? 0,
+              hint: isSuperAdmin ? `Across ${adminReport?.clientSummary?.length || 0} clients` : `${summary.imports_count ?? 0} Excel imports`,
+              icon: <ContactsOutlined />,
+            },
+            {
+              label: 'Messages Sent',
+              value: displaySummary.messages_sent ?? 0,
+              suffix: !isSuperAdmin && limits.max_monthly_messages ? `/ ${limits.max_monthly_messages}` : '',
+              hint: isSuperAdmin ? 'Platform total' : `${summary.messages_failed ?? 0} failed${typeof msgPct === 'number' ? ` (${msgPct}%)` : ''}`,
+              icon: <MessageOutlined />,
+            },
+            {
+              label: 'PDFs Generated',
+              value: displaySummary.pdfs_generated ?? 0,
+              suffix: !isSuperAdmin && limits.max_monthly_pdfs ? `/ ${limits.max_monthly_pdfs}` : '',
+              hint: isSuperAdmin ? 'Platform total' : `${summary.pdfs_failed ?? 0} failed${typeof pdfPct === 'number' ? ` (${pdfPct}%)` : ''}`,
+              icon: <FilePdfOutlined />,
+            },
+            {
+              label: 'PDFs Delivered',
+              value: displaySummary.pdfs_delivered ?? 0,
+              hint: `Storage used: ${storageMb} MB`,
+              icon: <SendOutlined />,
+            },
+          ]}
+        />
 
         <SectionErrorBoundary title="Reports" onRetry={loadReports}>
-        <Card className="neu-card" variant="borderless">
-          <Tabs
+          <SettingsTabs
             activeKey={activeTab}
             onChange={setActiveTab}
             items={[
@@ -225,15 +225,13 @@ export default function ReportsPage() {
                 key: 'deliveryLogs',
                 label: `Delivery Logs (${deliveryLogs.length})`,
                 children: (
-                  <Space direction="vertical" size={12} style={{ width: '100%' }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}>
-                      <Input
-                        allowClear
-                        prefix={<SearchOutlined style={{ color: 'var(--neu-muted)' }} />}
-                        placeholder="Search recipient, phone, PDF filename, or message..."
+                  <Space direction="vertical" size={10} style={{ width: '100%' }}>
+                    <FilterBar style={{ justifyContent: 'space-between' }}>
+                      <SearchInput
+                        placeholder="Search recipient, phone, PDF, or message..."
                         value={logSearch}
                         onChange={(e) => setLogSearch(e.target.value)}
-                        style={{ maxWidth: 340 }}
+                        style={{ width: 300 }}
                       />
                       <Space wrap>
                         <Segmented
@@ -257,13 +255,12 @@ export default function ReportsPage() {
                           ]}
                         />
                       </Space>
-                    </div>
+                    </FilterBar>
                       <AppTable
                         tableId="reports-messages"
                         size="small"
                         rowKey="log_id"
                         loading={loading}
-                        pagination={{ pageSize: 10, showSizeChanger: true, pageSizeOptions: ['10', '25', '50', '100'] }}
                         dataSource={deliveryLogs.filter((row) => {
                           if (logTypeFilter !== 'all' && row.delivery_type !== logTypeFilter) return false;
                           if (logStatusFilter !== 'all' && row.status !== logStatusFilter) return false;
@@ -291,9 +288,7 @@ export default function ReportsPage() {
                             dataIndex: 'delivery_type',
                             width: 96,
                             render: (t) => (
-                              <Tag color={t === 'pdf' ? 'purple' : 'blue'}>
-                                {t === 'pdf' ? 'PDF' : 'Message'}
-                              </Tag>
+                              <StatusTag value={t === 'pdf' ? 'PDF' : 'Message'} label={t === 'pdf' ? 'PDF' : 'Message'} color={t === 'pdf' ? 'purple' : 'blue'} />
                             ),
                           },
                           {
@@ -343,16 +338,13 @@ export default function ReportsPage() {
                 label: `Campaigns (${data?.campaigns?.length || 0})`,
                 children: (
                   <Space direction="vertical" size={12} style={{ width: '100%' }}>
-                    <Space wrap>
-                      <Input
-                        allowClear
-                        prefix={<SearchOutlined style={{ color: 'var(--neu-muted)' }} />}
+                    <FilterBar>
+                      <SearchInput
                         placeholder="Search campaign name..."
                         value={campSearch}
                         onChange={(e) => setCampSearch(e.target.value)}
-                        style={{ width: 260 }}
                       />
-                      <Select
+                      <AppSelect
                         style={{ width: 170 }}
                         value={campStatusFilter}
                         onChange={setCampStatusFilter}
@@ -364,12 +356,11 @@ export default function ReportsPage() {
                           })),
                         ]}
                       />
-                    </Space>
+                    </FilterBar>
                       <AppTable
                         tableId="reports-campaigns"
                         size="small"
                         rowKey="id"
-                        pagination={{ pageSize: 10, showSizeChanger: true, pageSizeOptions: ['10', '25', '50', '100'] }}
                         dataSource={(data?.campaigns || []).filter((c) => {
                           if (campStatusFilter !== 'all' && c.status !== campStatusFilter) return false;
                           const q = campSearch.trim().toLowerCase();
@@ -393,7 +384,7 @@ export default function ReportsPage() {
                         { title: 'Delivered', dataIndex: 'delivered_count' },
                         { title: 'Read', dataIndex: 'read_count' },
                         { title: 'Failed', dataIndex: 'failed_count' },
-                        { title: 'Status', dataIndex: 'status', render: (s) => <Tag>{s}</Tag> },
+                        { title: 'Status', dataIndex: 'status', render: (s) => <StatusTag value={s} /> },
                       ]}
                     />
                   </Space>
@@ -406,16 +397,13 @@ export default function ReportsPage() {
                       label: `All Clients (${adminReport.clientSummary?.length || 0})`,
                       children: (
                         <Space direction="vertical" size={12} style={{ width: '100%' }}>
-                          <Space wrap>
-                            <Input
-                              allowClear
-                              prefix={<SearchOutlined style={{ color: 'var(--neu-muted)' }} />}
+                          <FilterBar>
+                            <SearchInput
                               placeholder="Search client name..."
                               value={clientSearch}
                               onChange={(e) => setClientSearch(e.target.value)}
-                              style={{ width: 260 }}
                             />
-                            <Select
+                            <AppSelect
                               style={{ width: 170 }}
                               value={clientStatusFilter}
                               onChange={setClientStatusFilter}
@@ -427,7 +415,7 @@ export default function ReportsPage() {
                                 })),
                               ]}
                             />
-                          </Space>
+                          </FilterBar>
                             <AppTable
                               tableId="reports-storage"
                               size="small"
@@ -475,7 +463,7 @@ export default function ReportsPage() {
                               dataIndex: 'job_name',
                               render: (name, rec) => (
                                 <Space size={6} wrap>
-                                  <Tag color="purple" style={{ margin: 0 }}>{rec.job_type || 'Job'}</Tag>
+                                  <StatusTag value={rec.job_type || 'Job'} label={rec.job_type || 'Job'} color="purple" />
                                   <Text strong>{name || `#${rec.job_id ?? rec.id}`}</Text>
                                 </Space>
                               ),
@@ -516,18 +504,16 @@ export default function ReportsPage() {
                         const auditRows = (isSuperAdmin ? adminReport?.auditLogs : data?.auditLogs) || [];
                         return (
                         <Space direction="vertical" size={12} style={{ width: '100%' }}>
-                          <Space wrap>
-                            <Input
-                              allowClear
-                              prefix={<SearchOutlined style={{ color: 'var(--neu-muted)' }} />}
+                          <FilterBar>
+                            <SearchInput
                               placeholder="Search action, actor, entity, or client..."
                               value={auditSearch}
                               onChange={(e) => setAuditSearch(e.target.value)}
-                              style={{ width: 280 }}
+                              style={{ width: 260 }}
                             />
-                            <Select
+                            <AppSelect
                               showSearch
-                              style={{ width: 220 }}
+                              style={{ width: 210 }}
                               value={auditActionFilter}
                               onChange={setAuditActionFilter}
                               options={[
@@ -538,8 +524,8 @@ export default function ReportsPage() {
                                 })),
                               ]}
                             />
-                            <Select
-                              style={{ width: 190 }}
+                            <AppSelect
+                              style={{ width: 180 }}
                               value={auditActorFilter}
                               onChange={setAuditActorFilter}
                               options={[
@@ -550,12 +536,11 @@ export default function ReportsPage() {
                                 })),
                               ]}
                             />
-                          </Space>
+                          </FilterBar>
                             <AppTable
                               tableId="reports-audit-logs"
                               size="small"
                               rowKey="id"
-                              pagination={{ pageSize: 10, showSizeChanger: true, pageSizeOptions: ['10', '25', '50', '100'] }}
                               dataSource={auditRows.filter((l) => {
                                 if (auditActionFilter !== 'all' && l.action !== auditActionFilter) return false;
                                 const actorLabel = l.actor_name || l.actor_type;
@@ -571,7 +556,7 @@ export default function ReportsPage() {
                                 );
                               })}
                               columns={[
-                                { title: 'Action', dataIndex: 'action', render: (a) => <Tag color="purple">{a}</Tag> },
+                                { title: 'Action', dataIndex: 'action', render: (a) => <StatusTag value={a} color="purple" /> },
                                 {
                                   title: 'Actor',
                                   dataIndex: 'actor_type',
@@ -610,9 +595,8 @@ export default function ReportsPage() {
                 : []),
             ]}
           />
-        </Card>
         </SectionErrorBoundary>
-      </Space>
+      </PageContainer>
       )}
     </AppShell>
   );
