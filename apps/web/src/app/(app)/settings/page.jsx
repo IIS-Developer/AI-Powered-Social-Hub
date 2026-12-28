@@ -7,25 +7,16 @@ import {
   GlobalOutlined,
   MessageOutlined,
   PlusOutlined,
-  SettingOutlined,
 } from '@ant-design/icons';
 import {
   Alert,
-  Button,
   Card,
   Col,
-  Empty,
-  Form,
-  Input,
-  Modal,
   Row,
   Segmented,
-  Select,
   Space,
   Spin,
   Switch,
-  Tabs,
-  Tag,
   Typography,
 } from 'antd';
 import AppShell from '../../../components/AppShell';
@@ -37,8 +28,20 @@ import { hasPermission } from '../../../lib/permissions';
 import { applyFieldErrors, notifyApiError, notifySuccess, notifyWarning } from '../../../lib/notify';
 import { PERMISSIONS } from '@social-hub/shared';
 
-import { ConfirmDeleteButton, PageHeader } from '../../../components/shared';
-const { Title, Text } = Typography;
+import {
+  ActionButton,
+  AppButton,
+  AppForm,
+  AppInput,
+  AppSelect,
+  ConfirmDeleteButton,
+  EmptyState,
+  FormModal,
+  PageContainer,
+  PageToolbar,
+  StatusTag,
+} from '../../../components/shared';
+const { Text } = Typography;
 
 function renderPreview(text, values) {
   const merged = values || {};
@@ -87,7 +90,7 @@ export default function SettingsPage() {
 
   const [editorOpen, setEditorOpen] = useState(false);
   const [editing, setEditing] = useState(null); // { mode: 'new'|'custom'|'clone', template }
-  const [form] = Form.useForm();
+  const [form] = AppForm.useForm();
   const [saving, setSaving] = useState(false);
 
   const [browseFilter, setBrowseFilter] = useState('all');
@@ -176,7 +179,7 @@ export default function SettingsPage() {
     };
   }, [sampleContact]);
 
-  const previewBody = Form.useWatch('messageBody', form);
+  const previewBody = AppForm.useWatch('messageBody', form);
 
   const openEditor = (mode, template = null) => {
     const initialBody = getTemplateText(template);
@@ -377,59 +380,54 @@ export default function SettingsPage() {
 
   return (
     <AppShell>
-      <Space direction="vertical" size={20} style={{ width: '100%' }}>
-        <PageHeader icon={<SettingOutlined />} title={<>Settings</>} subtitle={<>{isSuperAdmin
-? activeTab === 'landing'
-? 'Customize the public marketing landing page copy, features, plans, and FAQ.'
-: 'Manage platform-wide premade message templates available to all client workspaces.'
-: 'Manage message templates used across campaigns and Excel sends.'}</>}>
-          {canEdit && (!isSuperAdmin || activeTab === 'templates') && (
-            <Button type="primary" icon={<PlusOutlined />} onClick={() => openEditor('new')}>
-              {isSuperAdmin ? 'New Premade Template' : 'New Template'}
-            </Button>
-          )}
-        </PageHeader>
-
-        {isSuperAdmin && (
-          <div style={{ maxWidth: '100%', overflowX: 'auto' }}>
-            <Segmented
-              size="large"
-              value={activeTab}
-              onChange={setActiveTab}
-              options={[
-                { label: 'Message Templates', value: 'templates', icon: <MessageOutlined /> },
-                { label: 'Landing Page', value: 'landing', icon: <GlobalOutlined /> },
-              ]}
-            />
-          </div>
-        )}
+      <PageContainer>
+        <PageToolbar
+          left={
+            isSuperAdmin ? (
+              <Segmented
+                size="small"
+                value={activeTab}
+                onChange={setActiveTab}
+                options={[
+                  { label: 'Message Templates', value: 'templates', icon: <MessageOutlined /> },
+                  { label: 'Landing Page', value: 'landing', icon: <GlobalOutlined /> },
+                ]}
+              />
+            ) : (
+              <Segmented
+                size="small"
+                value={browseFilter}
+                onChange={setBrowseFilter}
+                options={[
+                  { label: `All (${templates.length})`, value: 'all' },
+                  { label: `Premade (${templates.filter((t) => t.is_premade).length})`, value: 'premade' },
+                  { label: `My Templates (${templates.filter((t) => !t.is_premade).length})`, value: 'custom' },
+                ]}
+              />
+            )
+          }
+          right={
+            canEdit && (!isSuperAdmin || activeTab === 'templates') ? (
+              <ActionButton icon={<PlusOutlined />} onClick={() => openEditor('new')}>
+                {isSuperAdmin ? 'New Premade Template' : 'New Template'}
+              </ActionButton>
+            ) : null
+          }
+        />
 
         {authReady && !user && <Alert type="info" showIcon message="Sign in to manage settings" />}
 
         {isSuperAdmin && activeTab === 'landing' ? (
           <LandingPageEditor />
         ) : (
-          <>
-
-        <Card className="neu-card" variant="borderless">
-          <Space direction="vertical" size={18} style={{ width: '100%' }}>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12 }}>
-              {isSuperAdmin ? (
-                <Text strong style={{ fontSize: 15 }}>
+          <Space direction="vertical" size={12} style={{ width: '100%' }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
+              {isSuperAdmin && (
+                <Text strong style={{ fontSize: 14 }}>
                   Platform Premade Templates ({templates.length})
                 </Text>
-              ) : (
-                <Segmented
-                  value={browseFilter}
-                  onChange={setBrowseFilter}
-                  options={[
-                    { label: `All (${templates.length})`, value: 'all' },
-                    { label: `Premade (${templates.filter((t) => t.is_premade).length})`, value: 'premade' },
-                    { label: `My Templates (${templates.filter((t) => !t.is_premade).length})`, value: 'custom' },
-                  ]}
-                />
               )}
-              <Text type="secondary" style={{ fontSize: 13 }}>
+              <Text type="secondary" style={{ fontSize: 12.5 }}>
                 {isSuperAdmin
                   ? 'Changes here apply to platform premade templates offered to all workspaces.'
                   : 'Customize a premade template to save your own copy, or create a new custom one.'}
@@ -437,11 +435,11 @@ export default function SettingsPage() {
             </div>
 
             {loading ? (
-              <div style={{ padding: 40, textAlign: 'center' }}><Spin /></div>
+              <div style={{ padding: 32, textAlign: 'center' }}><Spin /></div>
             ) : filtered.length === 0 ? (
-              <Empty description="No templates found" />
+              <EmptyState description="No templates found" />
             ) : (
-              <Row gutter={[20, 20]}>
+              <Row gutter={[14, 14]}>
                 {filtered.map((t) => {
                   const text = getTemplateText(t);
                   return (
@@ -450,27 +448,27 @@ export default function SettingsPage() {
                         className="neu-card"
                         variant="borderless"
                         style={{ height: '100%' }}
-                        styles={{ body: { padding: '20px 22px', display: 'flex', flexDirection: 'column', gap: 14, height: '100%' } }}
+                        styles={{ body: { padding: '14px 16px', display: 'flex', flexDirection: 'column', gap: 10, height: '100%' } }}
                       >
-                        <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12 }}>
-                          <Text strong style={{ fontSize: 16, lineHeight: 1.35, color: 'var(--neu-heading)' }}>
+                        <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 10 }}>
+                          <Text strong style={{ fontSize: 14.5, lineHeight: 1.35, color: 'var(--neu-heading)' }}>
                             {t.name}
                           </Text>
                           <Space size={6} style={{ flexShrink: 0 }}>
                             {t.is_premade ? (
-                              <Tag color="blue" style={{ margin: 0 }}>Premade</Tag>
+                              <StatusTag value="Premade" label="Premade" color="blue" />
                             ) : (
-                              <Tag color="green" style={{ margin: 0 }}>My Custom</Tag>
+                              <StatusTag value="My Custom" label="My Custom" color="green" />
                             )}
-                            {t.is_active === false && <Tag color="default" style={{ margin: 0 }}>Inactive</Tag>}
+                            {t.is_active === false && <StatusTag value="Inactive" label="Inactive" />}
                           </Space>
                         </div>
 
                         <div
                           style={{
                             flex: 1,
-                            fontSize: 14,
-                            lineHeight: 1.6,
+                            fontSize: 13.5,
+                            lineHeight: 1.5,
                             color: 'var(--neu-text)',
                             whiteSpace: 'pre-wrap',
                             display: '-webkit-box',
@@ -483,27 +481,28 @@ export default function SettingsPage() {
                         </div>
 
                         {canEdit && (
-                          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, paddingTop: 4 }}>
+                          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, paddingTop: 2 }}>
                             {t.is_premade && !isSuperAdmin ? (
-                              <Button
-                                type="primary"
+                              <ActionButton
+                                size="small"
                                 icon={<CopyOutlined />}
                                 onClick={() => openEditor('clone', t)}
                               >
                                 Customize &amp; Save
-                              </Button>
+                              </ActionButton>
                             ) : (
                               <>
-                                <Button
+                                <AppButton
+                                  size="small"
                                   icon={<EditOutlined />}
                                   aria-label={`Edit ${t.name}`}
                                   onClick={() => openEditor('custom', t)}
                                 >
                                   Edit
-                                </Button>
+                                </AppButton>
                                 <ConfirmDeleteButton
                                   title={t.is_premade ? 'Delete this premade template?' : 'Delete this custom template?'}
-                                  size="middle"
+                                  size="small"
                                   ariaLabel={`Delete ${t.name}`}
                                   onConfirm={() => handleDelete(t)}
                                 >
@@ -520,15 +519,13 @@ export default function SettingsPage() {
               </Row>
             )}
           </Space>
-        </Card>
-          </>
         )}
-      </Space>
+      </PageContainer>
 
       {/* Template editor modal */}
-      <Modal
+      <FormModal
         open={editorOpen}
-        width={isSuperAdmin ? 640 : 880}
+        width={isSuperAdmin ? 620 : 860}
         confirmLoading={saving}
         onCancel={() => {
           setEditorOpen(false);
@@ -539,49 +536,49 @@ export default function SettingsPage() {
         title={editorTitle}
         okText={editing?.mode === 'clone' ? 'Save as My Template' : 'Save'}
       >
-        <Row gutter={[20, 20]} align="top">
+        <Row gutter={[16, 16]} align="top">
           <Col xs={24} md={isSuperAdmin ? 24 : 13} style={{ minWidth: 0 }}>
-            <Form form={form} layout="vertical" onFinish={handleSave}>
-              <Form.Item label="Template Name" name="name" rules={[{ required: true, message: 'Enter a name' }]}>
-                <Input maxLength={120} placeholder="e.g. Booth Slip Reminder" />
-              </Form.Item>
+            <AppForm form={form} layout="vertical" onFinish={handleSave}>
+              <AppForm.Item label="Template Name" name="name" rules={[{ required: true, message: 'Enter a name' }]}>
+                <AppInput maxLength={120} placeholder="e.g. Booth Slip Reminder" />
+              </AppForm.Item>
 
-              <div style={{ marginBottom: 14 }}>
+              <div style={{ marginBottom: 12 }}>
                 <Text type="secondary" style={{ fontSize: 12, display: 'block', marginBottom: 6 }}>
                   Click a field tag to insert at your cursor:
                 </Text>
                 <Space size={[6, 6]} wrap>
                   {placeholderKeys.map((k) => (
-                    <Button
+                    <AppButton
                       key={k}
                       size="small"
                       onMouseDown={(e) => e.preventDefault()}
                       onClick={() => insertPlaceholderAtCursor(k)}
                     >
                       +{`{${k}}`}
-                    </Button>
+                    </AppButton>
                   ))}
                 </Space>
               </div>
 
-              <Form.Item
+              <AppForm.Item
                 label="Message"
                 name="messageBody"
                 rules={[{ required: true, message: 'Enter message text' }]}
               >
-                <Input.TextArea
+                <AppInput.TextArea
                   id="template-message-body-input"
                   rows={5}
                   maxLength={2000}
-                  style={{ minHeight: 120, resize: 'none' }}
+                  style={{ minHeight: 112, resize: 'none' }}
                   placeholder="Write your WhatsApp message here..."
                 />
-              </Form.Item>
+              </AppForm.Item>
 
-              <Row gutter={16}>
+              <Row gutter={12}>
                 <Col span={12}>
-                  <Form.Item label="Language" name="language">
-                    <Select
+                  <AppForm.Item label="Language" name="language">
+                    <AppSelect
                       loading={translating}
                       disabled={translating}
                       onChange={handleLanguageSwitch}
@@ -591,15 +588,15 @@ export default function SettingsPage() {
                         { value: 'gu', label: 'Gujarati' },
                       ]}
                     />
-                  </Form.Item>
+                  </AppForm.Item>
                 </Col>
                 <Col span={12}>
-                  <Form.Item label="Active" name="isActive" valuePropName="checked">
+                  <AppForm.Item label="Active" name="isActive" valuePropName="checked">
                     <Switch />
-                  </Form.Item>
+                  </AppForm.Item>
                 </Col>
               </Row>
-            </Form>
+            </AppForm>
           </Col>
 
           {!isSuperAdmin && (
@@ -700,7 +697,7 @@ export default function SettingsPage() {
             </Col>
           )}
         </Row>
-      </Modal>
+      </FormModal>
     </AppShell>
   );
 }
