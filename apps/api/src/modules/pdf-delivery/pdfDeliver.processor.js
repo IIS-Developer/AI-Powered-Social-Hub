@@ -133,6 +133,77 @@ export async function processPdfDelivery({
   const emitIntervalMs = Number(process.env.PDF_PROGRESS_EMIT_MS ?? 250);
   let lastEmitAt = 0;
 
+  // Register this PDF delivery batch as a WhatsApp Campaign so it appears in Message Campaigns
+  let pdfCampaignId = null;
+  try {
+    const jobMetaRes = await query(
+      `SELECT COALESCE(pt.name, 'Template PDF') AS tpl_name
+       FROM pdf_generation_jobs j
+       LEFT JOIN pdf_templates pt ON pt.id = j.pdf_template_id
+       WHERE j.id = $1 AND j.client_id = $2`,
+      [jobId, tenantId]
+    );
+    const tplName = jobMetaRes.rows[0]?.tpl_name || 'Template PDF';
+    let tplRes = await query(
+      `SELECT id FROM message_templates
+       WHERE client_id = $1 AND name = 'Personalized PDF Delivery' AND deleted_at IS NULL
+       LIMIT 1`,
+      [tenantId]
+    );
+    if (tplRes.rowCount === 0) {
+      tplRes = await query(
+        `INSERT INTO message_templates (client_id, name, body, placeholders, is_active, created_by)
+         VALUES ($1, 'Personalized PDF Delivery', 'Personalized PDF attachment sent via Template Studio.', '[]'::jsonb, TRUE, $2)
+         ON CONFLICT DO NOTHING
+         RETURNING id`,
+        [tenantId, actorId]
+      );
+      if (tplRes.rowCount === 0) {
+        tplRes = await query(
+          `SELECT id FROM message_templates WHERE (client_id = $1 OR is_premade = TRUE) AND deleted_at IS NULL LIMIT 1`,
+          [tenantId]
+        );
+      }
+    }
+    const tplId = tplRes.rows[0]?.id;
+    if (tplId) {
+      const campIns = await query(
+        `INSERT INTO campaigns (client_id, whatsapp_account_id, message_template_id, name, status, total_recipients, started_at, created_by)
+         VALUES ($1, $2, $3, $4, 'processing', $5, NOW(), $6)
+         RETURNING id`,
+        [tenantId, accountState.id, tplId, `PDF Delivery: ${tplName} (Job #${jobId})`.slice(0, 200), total, actorId]
+      );
+      pdfCampaignId = campIns.rows[0]?.id ? Number(campIns.rows[0].id) : null;
+    }
+  } catch {
+    pdfCampaignId = null;
+  }
+
+  if (pdfCampaignId) {
+    const finalCampStatus = stoppedReason
+      ? 'paused'
+      : sent === 0 && failed > 0
+        ? 'failed'
+        : 'completed';
+    await query(
+      `UPDATE campaigns
+       SET status = $2,
+           sent_count = $3,
+           failed_count = $4,
+           failure_reason = $5,
+           completed_at = CASE WHEN $6::boolean THEN NOW() ELSE completed_at END,
+           updated_at = NOW()
+       WHERE id = $1`,
+      [pdfCampaignId, finalCampStatus, sent, failed, stoppedReason || null, finalCampStatus === 'completed']
+    ).catch(() => {});
+    await emitToClient(tenantId, 'campaign:completed', {
+      campaignId: pdfCampaignId,
+      status: finalCampStatus,
+      sentCount: sent,
+      failedCount: failed,
+    }).catch(() => {});
+  }
+
   await emitToClient(tenantId, 'pdf:delivery:progress', {
     jobId,
     sent: 0,
@@ -167,7 +238,32 @@ export async function processPdfDelivery({
       const nowSkip = Date.now();
       if (nowSkip - lastEmitAt >= emitIntervalMs || i === targetDocs.length - 1) {
         lastEmitAt = nowSkip;
-        await emitToClient(tenantId, 'pdf:delivery:progress', {
+        if (pdfCampaignId) {
+    const finalCampStatus = stoppedReason
+      ? 'paused'
+      : sent === 0 && failed > 0
+        ? 'failed'
+        : 'completed';
+    await query(
+      `UPDATE campaigns
+       SET status = $2,
+           sent_count = $3,
+           failed_count = $4,
+           failure_reason = $5,
+           completed_at = CASE WHEN $6::boolean THEN NOW() ELSE completed_at END,
+           updated_at = NOW()
+       WHERE id = $1`,
+      [pdfCampaignId, finalCampStatus, sent, failed, stoppedReason || null, finalCampStatus === 'completed']
+    ).catch(() => {});
+    await emitToClient(tenantId, 'campaign:completed', {
+      campaignId: pdfCampaignId,
+      status: finalCampStatus,
+      sentCount: sent,
+      failedCount: failed,
+    }).catch(() => {});
+  }
+
+  await emitToClient(tenantId, 'pdf:delivery:progress', {
           jobId,
           sent,
           failed,
@@ -255,12 +351,13 @@ export async function processPdfDelivery({
 
       await withTransaction(async (tx) => {
         const msgIns = await tx.query(
-          `INSERT INTO messages (client_id, whatsapp_account_id, contact_id, provider_message_id, direction, content, status, error_message, sent_at)
-           VALUES ($1, $2, $3, $4, 'outbound', $5, $6, $7, $8)
+          `INSERT INTO messages (client_id, whatsapp_account_id, campaign_id, contact_id, provider_message_id, direction, content, status, error_message, sent_at)
+           VALUES ($1, $2, $3, $4, $5, 'outbound', $6, $7, $8, $9)
            RETURNING id`,
           [
             tenantId,
             accountState.id,
+            pdfCampaignId,
             resolvedContactId,
             sendRes.providerMessageId || null,
             `PDF Document: ${doc.filename}`,
@@ -269,6 +366,16 @@ export async function processPdfDelivery({
             sentTimestamp,
           ]
         );
+
+        if (pdfCampaignId) {
+          await tx.query(
+            `INSERT INTO campaign_recipients (client_id, campaign_id, contact_id, mobile_number, rendered_message, status, sent_at)
+             VALUES ($1, $2, $3, $4, $5, $6, $7)
+             ON CONFLICT (client_id, campaign_id, contact_id)
+             DO UPDATE SET status = EXCLUDED.status, sent_at = EXCLUDED.sent_at, updated_at = NOW()`,
+            [tenantId, pdfCampaignId, resolvedContactId, mobile, `PDF Document: ${doc.filename}`, deliveryStatus, sentTimestamp]
+          );
+        }
 
         await tx.query(
           `INSERT INTO document_delivery (client_id, generated_document_id, contact_id, whatsapp_account_id, recipient_mobile, message_id, status, attempts, error_message, sent_at)
@@ -343,7 +450,32 @@ export async function processPdfDelivery({
     const now = Date.now();
     if (now - lastEmitAt >= emitIntervalMs || i === targetDocs.length - 1) {
       lastEmitAt = now;
-      await emitToClient(tenantId, 'pdf:delivery:progress', {
+      if (pdfCampaignId) {
+    const finalCampStatus = stoppedReason
+      ? 'paused'
+      : sent === 0 && failed > 0
+        ? 'failed'
+        : 'completed';
+    await query(
+      `UPDATE campaigns
+       SET status = $2,
+           sent_count = $3,
+           failed_count = $4,
+           failure_reason = $5,
+           completed_at = CASE WHEN $6::boolean THEN NOW() ELSE completed_at END,
+           updated_at = NOW()
+       WHERE id = $1`,
+      [pdfCampaignId, finalCampStatus, sent, failed, stoppedReason || null, finalCampStatus === 'completed']
+    ).catch(() => {});
+    await emitToClient(tenantId, 'campaign:completed', {
+      campaignId: pdfCampaignId,
+      status: finalCampStatus,
+      sentCount: sent,
+      failedCount: failed,
+    }).catch(() => {});
+  }
+
+  await emitToClient(tenantId, 'pdf:delivery:progress', {
         jobId,
         sent,
         failed,
@@ -356,6 +488,31 @@ export async function processPdfDelivery({
     if (delayMs > 0) {
       await new Promise((resolve) => setTimeout(resolve, delayMs));
     }
+  }
+
+  if (pdfCampaignId) {
+    const finalCampStatus = stoppedReason
+      ? 'paused'
+      : sent === 0 && failed > 0
+        ? 'failed'
+        : 'completed';
+    await query(
+      `UPDATE campaigns
+       SET status = $2,
+           sent_count = $3,
+           failed_count = $4,
+           failure_reason = $5,
+           completed_at = CASE WHEN $6::boolean THEN NOW() ELSE completed_at END,
+           updated_at = NOW()
+       WHERE id = $1`,
+      [pdfCampaignId, finalCampStatus, sent, failed, stoppedReason || null, finalCampStatus === 'completed']
+    ).catch(() => {});
+    await emitToClient(tenantId, 'campaign:completed', {
+      campaignId: pdfCampaignId,
+      status: finalCampStatus,
+      sentCount: sent,
+      failedCount: failed,
+    }).catch(() => {});
   }
 
   await emitToClient(tenantId, 'pdf:delivery:progress', {
@@ -408,6 +565,31 @@ export async function processPdfDeliveryRetry({ tenantId, actorType = 'system', 
   const sentByAccount = new Map();
   const delayMs = process.env.NODE_ENV === 'test' ? 0 : Number(process.env.PDF_DELIVER_DELAY_MS ?? 150);
   const total = failedRows.rows.length;
+
+  if (pdfCampaignId) {
+    const finalCampStatus = stoppedReason
+      ? 'paused'
+      : sent === 0 && failed > 0
+        ? 'failed'
+        : 'completed';
+    await query(
+      `UPDATE campaigns
+       SET status = $2,
+           sent_count = $3,
+           failed_count = $4,
+           failure_reason = $5,
+           completed_at = CASE WHEN $6::boolean THEN NOW() ELSE completed_at END,
+           updated_at = NOW()
+       WHERE id = $1`,
+      [pdfCampaignId, finalCampStatus, sent, failed, stoppedReason || null, finalCampStatus === 'completed']
+    ).catch(() => {});
+    await emitToClient(tenantId, 'campaign:completed', {
+      campaignId: pdfCampaignId,
+      status: finalCampStatus,
+      sentCount: sent,
+      failedCount: failed,
+    }).catch(() => {});
+  }
 
   await emitToClient(tenantId, 'pdf:delivery:progress', {
     jobId,
@@ -486,7 +668,32 @@ export async function processPdfDeliveryRetry({ tenantId, actorType = 'system', 
     }
 
     if ((i + 1) % 10 === 0 || i === failedRows.rows.length - 1) {
-      await emitToClient(tenantId, 'pdf:delivery:progress', {
+      if (pdfCampaignId) {
+    const finalCampStatus = stoppedReason
+      ? 'paused'
+      : sent === 0 && failed > 0
+        ? 'failed'
+        : 'completed';
+    await query(
+      `UPDATE campaigns
+       SET status = $2,
+           sent_count = $3,
+           failed_count = $4,
+           failure_reason = $5,
+           completed_at = CASE WHEN $6::boolean THEN NOW() ELSE completed_at END,
+           updated_at = NOW()
+       WHERE id = $1`,
+      [pdfCampaignId, finalCampStatus, sent, failed, stoppedReason || null, finalCampStatus === 'completed']
+    ).catch(() => {});
+    await emitToClient(tenantId, 'campaign:completed', {
+      campaignId: pdfCampaignId,
+      status: finalCampStatus,
+      sentCount: sent,
+      failedCount: failed,
+    }).catch(() => {});
+  }
+
+  await emitToClient(tenantId, 'pdf:delivery:progress', {
         jobId,
         sent: retriedSent,
         failed: total - retriedSent,
@@ -498,6 +705,31 @@ export async function processPdfDeliveryRetry({ tenantId, actorType = 'system', 
     if (delayMs > 0 && i < failedRows.rows.length - 1) {
       await new Promise((resolve) => setTimeout(resolve, delayMs));
     }
+  }
+
+  if (pdfCampaignId) {
+    const finalCampStatus = stoppedReason
+      ? 'paused'
+      : sent === 0 && failed > 0
+        ? 'failed'
+        : 'completed';
+    await query(
+      `UPDATE campaigns
+       SET status = $2,
+           sent_count = $3,
+           failed_count = $4,
+           failure_reason = $5,
+           completed_at = CASE WHEN $6::boolean THEN NOW() ELSE completed_at END,
+           updated_at = NOW()
+       WHERE id = $1`,
+      [pdfCampaignId, finalCampStatus, sent, failed, stoppedReason || null, finalCampStatus === 'completed']
+    ).catch(() => {});
+    await emitToClient(tenantId, 'campaign:completed', {
+      campaignId: pdfCampaignId,
+      status: finalCampStatus,
+      sentCount: sent,
+      failedCount: failed,
+    }).catch(() => {});
   }
 
   await emitToClient(tenantId, 'pdf:delivery:progress', {

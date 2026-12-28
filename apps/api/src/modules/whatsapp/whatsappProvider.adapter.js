@@ -425,6 +425,28 @@ async function persistSessionState({ clientId, accountId, secretSnapshot, stateO
   );
 }
 
+const WHATSAPP_SESSION_MAX_MS = 9 * 60 * 60 * 1000;
+
+function scheduleSessionExpiryTimer(runtime, clientId, accountId, connectedAt) {
+  if (!runtime) return;
+  if (runtime.expiryTimer) {
+    clearTimeout(runtime.expiryTimer);
+    runtime.expiryTimer = null;
+  }
+  const elapsed = Math.max(0, Date.now() - Number(connectedAt || Date.now()));
+  const remainingMs = WHATSAPP_SESSION_MAX_MS - elapsed;
+  if (remainingMs <= 0) {
+    whatsappProvider.disconnect({ clientId, accountId }).catch(() => {});
+    return;
+  }
+  runtime.expiryTimer = setTimeout(() => {
+    whatsappProvider.disconnect({ clientId, accountId }).catch(() => {});
+  }, remainingMs);
+  if (typeof runtime.expiryTimer.unref === 'function') {
+    runtime.expiryTimer.unref();
+  }
+}
+
 async function closeRuntimeSocket(accountId, { logout = false } = {}) {
   const runtime = activeSockets.get(Number(accountId));
   if (!runtime) return;
@@ -432,6 +454,10 @@ async function closeRuntimeSocket(accountId, { logout = false } = {}) {
   if (runtime.reconnectTimer) {
     clearTimeout(runtime.reconnectTimer);
     runtime.reconnectTimer = null;
+  }
+  if (runtime.expiryTimer) {
+    clearTimeout(runtime.expiryTimer);
+    runtime.expiryTimer = null;
   }
   if (runtime.sock) {
     try {
@@ -799,6 +825,8 @@ export const whatsappProvider = {
 
           runtime.status = 'connected';
           retryCount = 0;
+          runtime.connectedAt = runtime.connectedAt || Date.now();
+          scheduleSessionExpiryTimer(runtime, cId, accId, runtime.connectedAt);
           runtime.phoneNumber = linkedPhone || runtime.phoneNumber;
           runtime.pushName = sock.user?.name || state.creds?.me?.name || label;
           runtime.qrPayload = null;
@@ -832,6 +860,7 @@ export const whatsappProvider = {
               label,
               phoneNumber: runtime.phoneNumber,
               pushName: runtime.pushName,
+              connectedAt: runtime.connectedAt,
             },
           }).catch(() => {});
 
@@ -895,14 +924,16 @@ export const whatsappProvider = {
             return;
           }
 
-          const shouldAutoReconnect = retryCount < 5;
+          const expiredNineHours =
+            Boolean(runtime.connectedAt) && Date.now() - Number(runtime.connectedAt) >= WHATSAPP_SESSION_MAX_MS;
+          const shouldAutoReconnect = !expiredNineHours && retryCount < 15;
           if (shouldAutoReconnect) {
             runtime.status = 'connecting';
             clearTimeout(initTimer);
             const delayMs =
               statusCode === 515 || statusCode === DisconnectReason.restartRequired
                 ? 500 + retryCount * 500
-                : Math.min(15000, 1000 * 2 ** retryCount) + Math.floor(Math.random() * 400);
+                : Math.min(30000, 1000 * 2 ** Math.min(retryCount, 5)) + Math.floor(Math.random() * 400);
             runtime.reconnectTimer = setTimeout(() => {
               whatsappProvider
                 .initConnection({
@@ -1045,15 +1076,15 @@ export const whatsappProvider = {
   },
 
   async disconnectAllForClient(clientId) {
-    if (!clientId) return;
+    const normalized = clientId ? Number(clientId) : null;
     try {
       const res = await query(
         `SELECT id FROM whatsapp_accounts
-         WHERE client_id = $1 AND provider = 'baileys' AND status IN ('connected', 'connecting', 'qr_ready')`,
-        [Number(clientId)]
+         WHERE client_id IS NOT DISTINCT FROM $1 AND provider = 'baileys' AND status IN ('connected', 'connecting', 'qr_ready')`,
+        [normalized]
       );
       for (const row of res.rows) {
-        await whatsappProvider.disconnect({ clientId: Number(clientId), accountId: Number(row.id) }).catch(() => {});
+        await whatsappProvider.disconnect({ clientId: normalized, accountId: Number(row.id) }).catch(() => {});
       }
     } catch (err) {
       console.error('[WhatsApp Logout Cleanup Warning]', err.message);
@@ -1064,13 +1095,23 @@ export const whatsappProvider = {
     if (env.nodeEnv === 'test') return;
     try {
       const res = await query(
-        `SELECT wa.id, wa.client_id, wa.label, wa.phone_number, ws.session_state->>'mode' AS mode
+        `SELECT wa.id, wa.client_id, wa.label, wa.phone_number,
+                ws.session_state->>'mode' AS mode,
+                ws.session_state->>'connectedAt' AS connected_at
          FROM whatsapp_accounts wa
          LEFT JOIN whatsapp_sessions ws ON ws.whatsapp_account_id = wa.id
          WHERE wa.is_active = TRUE AND wa.status = 'connected' AND wa.provider = 'baileys'`
       );
       for (const row of res.rows) {
         if (row.mode === 'test_adapter') continue;
+        const connectedAt = row.connected_at ? Number(row.connected_at) : null;
+        if (connectedAt && Date.now() - connectedAt >= WHATSAPP_SESSION_MAX_MS) {
+          await query(
+            `UPDATE whatsapp_accounts SET status = 'disconnected', updated_at = NOW() WHERE id = $1 AND status = 'connected'`,
+            [row.id]
+          ).catch(() => {});
+          continue;
+        }
         const authDir = getAuthDir(row.client_id, row.id);
         try {
           await fs.access(path.join(authDir, 'creds.json'));

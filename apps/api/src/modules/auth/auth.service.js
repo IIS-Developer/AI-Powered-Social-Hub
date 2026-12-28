@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import { ACTOR_TYPES, USER_ROLES } from '@social-hub/shared';
 import { query, withTransaction } from '../../config/db.js';
 import { recordAuditLog } from '../../services/audit.service.js';
+import { whatsappProvider } from '../whatsapp/whatsappProvider.adapter.js';
 import { invalidateAuthContextUser } from '../../services/authContextCache.js';
 import { loadUserPermissions } from '../../services/permissions.service.js';
 import { AppError } from '../../utils/appError.js';
@@ -525,6 +526,8 @@ export async function logoutSession(authContext, req) {
     `UPDATE user_devices SET is_active = FALSE, revoked_at = NOW(), refresh_token_hash = NULL WHERE id = $1`,
     [authContext.sessionId]
   );
+
+  await whatsappProvider.disconnectAllForClient(authContext.clientId ?? null).catch(() => {});
 
   await recordAuditLog({
     clientId: authContext.clientId,

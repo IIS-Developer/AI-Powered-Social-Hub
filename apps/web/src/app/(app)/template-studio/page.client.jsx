@@ -459,6 +459,31 @@ export default function TemplateStudioPage() {
     if (!user) return undefined;
     const unsubProg = socketClient.subscribe('pdf:delivery:progress', (evt) => {
       if (!evt || !bulkResult?.jobId || Number(evt.jobId) !== Number(bulkResult.jobId)) return;
+      if (evt.status === 'completed' || evt.status === 'paused') {
+        const sentCount = Number(evt.sent || 0);
+        const failedCount = Number(evt.failed || 0);
+        if (evt.status === 'paused') {
+          notifyWarning('PDF delivery paused', evt.failureReason || 'WhatsApp sender disconnected or daily cap reached.');
+        } else if (failedCount > 0 && sentCount === 0) {
+          notifyWarning('PDF delivery failed', evt.failureReason || `${failedCount} PDF(s) failed to deliver.`);
+        } else if (failedCount > 0) {
+          notifyWarning('PDF delivery finished with errors', `Sent ${sentCount}, failed ${failedCount}. Check Reports → Delivery Logs.`);
+        } else {
+          notifySuccess('PDF delivery completed', `Sent ${sentCount} PDF(s) via WhatsApp!`);
+        }
+        setBulkResult((prev) => {
+          if (!prev) return prev;
+          return {
+            ...prev,
+            documents: (prev.documents || []).map((d) =>
+              d.status === 'scheduled' || d.status === 'processing'
+                ? { ...d, status: failedCount > 0 && sentCount === 0 ? 'failed' : 'sent' }
+                : d
+            ),
+          };
+        });
+        return;
+      }
       setBulkResult((prev) => {
         if (!prev) return prev;
         return {
