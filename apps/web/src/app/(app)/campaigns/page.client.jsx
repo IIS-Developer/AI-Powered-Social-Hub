@@ -31,27 +31,18 @@ import {
 import {
   Alert,
   App as AntdApp,
-  Button,
   Card,
   Checkbox,
   Col,
   DatePicker,
-  Dropdown,
-  Form,
-  Input,
   InputNumber,
-  Modal,
   Popconfirm,
   Radio,
   Row,
   Segmented,
-  Select,
   Space,
   Spin,
   Switch,
-  Table,
-  Tabs,
-  Tag,
   Typography,
 } from 'antd';
 import AppShell from '../../../components/AppShell';
@@ -72,8 +63,27 @@ import { notifyApiError, notifySuccess, notifyWarning } from '../../../lib/notif
 import { resolveErrorInfo } from '../../../lib/errorMessages';
 import { PERMISSIONS } from '@social-hub/shared';
 
-import { AppTable, ExcelHeaderNotice, ExcelUploadButton, ExportDataButton, PageHeader, SectionErrorBoundary, StatusTag } from '../../../components/shared';
-const { Title, Text, Paragraph } = Typography;
+import {
+  ActionButton,
+  AppButton,
+  AppDropdown,
+  AppForm,
+  AppInput,
+  AppSelect,
+  AppTable,
+  ExcelHeaderNotice,
+  ExcelUploadButton,
+  ExportDataButton,
+  FilterBar,
+  FormModal,
+  PageContainer,
+  PageToolbar,
+  SearchInput,
+  SectionErrorBoundary,
+  SettingsTabs,
+  StatusTag,
+} from '../../../components/shared';
+const { Text, Paragraph } = Typography;
 
 const QUICK_EXCEL_TEMPLATES = [
   {
@@ -186,7 +196,7 @@ export default function MessageCampaignsPage() {
       }
     });
   };
-  const [campaignForm] = Form.useForm();
+  const [campaignForm] = AppForm.useForm();
 
   const loadData = useCallback(async () => {
     if (!user) return;
@@ -761,34 +771,36 @@ export default function MessageCampaignsPage() {
       {!campaignsEnabled ? (
         <ModuleDisabledState featureName="Message Campaigns" />
       ) : (
-      <Space direction="vertical" size={20} style={{ width: '100%' }}>
-        <PageHeader icon={<MessageOutlined />} title={<>Message Campaigns</>} subtitle={<>Create bulk WhatsApp campaigns, pick templates, choose recipients, and track delivery.</>}>
-          <Space wrap>
-            <ExportDataButton
-              filename="campaigns"
-              title="Message Campaigns"
-              columns={[
-                { key: 'name', header: 'Campaign Name' },
-                { key: 'status', header: 'Status' },
-                { key: 'total_recipients', header: 'Total' },
-                { key: 'sent_count', header: 'Sent' },
-                { key: 'failed_count', header: 'Failed' },
-              ]}
-              rows={campaigns.map((c) => ({
-                name: c.name,
-                status: c.status,
-                total_recipients: c.total_recipients ?? 0,
-                sent_count: c.sent_count ?? 0,
-                failed_count: c.failed_count ?? 0,
-              }))}
-            />
-            {user && canCampaignAdd && (
-              <Button icon={<SendOutlined />} onClick={() => setCampaignModalOpen(true)}>
-                Send to Contacts
-              </Button>
-            )}
-          </Space>
-        </PageHeader>
+      <PageContainer scrollMode="table">
+        <PageToolbar
+          right={
+            <>
+              <ExportDataButton
+                filename="campaigns"
+                title="Message Campaigns"
+                columns={[
+                  { key: 'name', header: 'Campaign Name' },
+                  { key: 'status', header: 'Status' },
+                  { key: 'total_recipients', header: 'Total' },
+                  { key: 'sent_count', header: 'Sent' },
+                  { key: 'failed_count', header: 'Failed' },
+                ]}
+                rows={campaigns.map((c) => ({
+                  name: c.name,
+                  status: c.status,
+                  total_recipients: c.total_recipients ?? 0,
+                  sent_count: c.sent_count ?? 0,
+                  failed_count: c.failed_count ?? 0,
+                }))}
+              />
+              {user && canCampaignAdd && (
+                <ActionButton icon={<SendOutlined />} onClick={() => setCampaignModalOpen(true)}>
+                  Send to Contacts
+                </ActionButton>
+              )}
+            </>
+          }
+        />
 
         {authReady && !user && (
           <Alert
@@ -797,16 +809,14 @@ export default function MessageCampaignsPage() {
             message="Sign in to manage WhatsApp accounts and campaigns"
             action={
               <Link href="/login">
-                <Button size="small" type="primary">Sign In</Button>
+                <ActionButton size="small">Sign In</ActionButton>
               </Link>
             }
           />
         )}
 
-
         <SectionErrorBoundary title="Campaigns" onRetry={loadData}>
-        <Card className="neu-card" variant="borderless">
-          <Tabs
+          <SettingsTabs
             activeKey={activeTab === 'excel_send' && (!campaignsEnabled || !canSendExcel) ? 'campaigns' : activeTab}
             onChange={(k) => {
               setActiveTab(k);
@@ -830,21 +840,18 @@ export default function MessageCampaignsPage() {
                     return true;
                   });
                   return (
-                    <Space direction="vertical" size={12} style={{ width: '100%' }}>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+                    <Space direction="vertical" size={10} style={{ width: '100%' }}>
+                      <FilterBar style={{ justifyContent: 'space-between' }}>
                         <Space wrap size={8}>
-                          <Input
-                            allowClear
-                            prefix={<SearchOutlined />}
+                          <SearchInput
                             placeholder="Search campaigns..."
                             value={campaignSearch}
                             onChange={(e) => setCampaignSearch(e.target.value)}
-                            style={{ width: 240 }}
                           />
-                          <Select
+                          <AppSelect
                             value={campaignStatusFilter}
                             onChange={setCampaignStatusFilter}
-                            style={{ width: 170 }}
+                            style={{ width: 160 }}
                             options={[
                               { label: 'All Statuses', value: 'all' },
                               ...campStatuses.map((s) => ({ label: s.toUpperCase(), value: s })),
@@ -852,16 +859,16 @@ export default function MessageCampaignsPage() {
                           />
                         </Space>
                         {user && canCampaignAdd && (
-                          <Button type="primary" size="small" icon={<SendOutlined />} onClick={() => setCampaignModalOpen(true)}>
+                          <ActionButton size="small" icon={<SendOutlined />} onClick={() => setCampaignModalOpen(true)}>
                             + New Bulk Campaign
-                          </Button>
+                          </ActionButton>
                         )}
-                      </div>
+                      </FilterBar>
                         <AppTable
                           tableId="campaigns-list"
+                          autoHeight
                         size="small"
                         rowKey="id"
-                        pagination={{ pageSize: 10, showSizeChanger: true, pageSizeOptions: ['10', '25', '50', '100'] }}
                         dataSource={filteredCampaigns}
                       columns={[
                         { title: 'Campaign Name', dataIndex: 'name', render: (n) => <Text strong>{n}</Text> },
@@ -964,7 +971,7 @@ export default function MessageCampaignsPage() {
                             return (
                               <Space>
                                 {(status === 'pending' || status === 'draft' || status === 'scheduled') && (
-                                  <Button
+                                  <AppButton
                                     size="small"
                                     type="primary"
                                     disabled={!canCampaignSend}
@@ -973,20 +980,20 @@ export default function MessageCampaignsPage() {
                                     onClick={() => handleCampaignAction(rec.id, 'send')}
                                   >
                                     Send Now
-                                  </Button>
+                                  </AppButton>
                                 )}
                                 {status === 'processing' && (
-                                  <Button
+                                  <AppButton
                                     size="small"
                                     disabled={!canCampaignEdit}
                                     icon={<PauseCircleOutlined />}
                                     onClick={() => handleCampaignAction(rec.id, 'pause')}
                                   >
                                     Pause
-                                  </Button>
+                                  </AppButton>
                                 )}
                                 {status === 'paused' && (
-                                  <Button
+                                  <AppButton
                                     size="small"
                                     type="primary"
                                     disabled={!canCampaignSend}
@@ -994,22 +1001,22 @@ export default function MessageCampaignsPage() {
                                     onClick={() => handleCampaignAction(rec.id, 'resume')}
                                   >
                                     Resume
-                                  </Button>
+                                  </AppButton>
                                 )}
                                 {(status === 'completed' || status === 'failed' || status === 'paused' || status === 'cancelled') && (
-                                  <Button
+                                  <AppButton
                                     size="small"
                                     icon={<BarChartOutlined />}
                                     onClick={() => handleReportCampaign(rec)}
                                   >
                                     Report
-                                  </Button>
+                                  </AppButton>
                                 )}
-                                <Dropdown menu={{ items: moreItems }}>
-                                  <Button size="small" aria-label={`More actions for ${rec.name}`}>
+                                <AppDropdown menu={{ items: moreItems }}>
+                                  <AppButton size="small" aria-label={`More actions for ${rec.name}`}>
                                     More ▾
-                                  </Button>
-                                </Dropdown>
+                                  </AppButton>
+                                </AppDropdown>
                               </Space>
                             );
                           },
@@ -1068,7 +1075,7 @@ export default function MessageCampaignsPage() {
                                 disabled={!user || !canCampaignSend}
                               />
                               {excelSheet && (
-                                <Button
+                                <AppButton
                                   danger
                                   size="large"
                                   icon={<DeleteOutlined />}
@@ -1083,7 +1090,7 @@ export default function MessageCampaignsPage() {
                                   }}
                                 >
                                   Remove File
-                                </Button>
+                                </AppButton>
                               )}
                             </Space>
                             {excelSheet && (
@@ -1109,7 +1116,7 @@ export default function MessageCampaignsPage() {
                           <Row gutter={12}>
                             <Col xs={24} sm={12}>
                               <Text strong style={{ display: 'block', marginBottom: 6 }}>2. Send From</Text>
-                              <Select
+                              <AppSelect
                                 style={{ width: '100%' }}
                                 placeholder="Pick active sender..."
                                 value={excelSenderId}
@@ -1119,7 +1126,7 @@ export default function MessageCampaignsPage() {
                             </Col>
                             <Col xs={24} sm={12}>
                               <Text strong style={{ display: 'block', marginBottom: 6 }}>3. Campaign Name</Text>
-                              <Input
+                              <AppInput
                                 value={excelCampaignName}
                                 onChange={(e) => setExcelCampaignName(e.target.value)}
                                 placeholder="e.g. Birthday Wishes"
@@ -1133,7 +1140,7 @@ export default function MessageCampaignsPage() {
                             </Text>
                             <Space wrap size={[8, 8]}>
                               {QUICK_EXCEL_TEMPLATES.map((tpl) => (
-                                <Button
+                                <AppButton
                                   key={tpl.key}
                                   size="middle"
                                   type={excelMessage === tpl.body ? 'primary' : 'default'}
@@ -1143,19 +1150,19 @@ export default function MessageCampaignsPage() {
                                   }}
                                 >
                                   {tpl.label}
-                                </Button>
+                                </AppButton>
                               ))}
                               {templates
                                 .filter((tpl) => !String(tpl.name || '').endsWith('(Excel)'))
                                 .map((tpl) => (
-                                <Button
+                                <AppButton
                                   key={`saved-${tpl.id}`}
                                   size="middle"
                                   type={excelMessage === tpl.body ? 'primary' : 'default'}
                                   onClick={() => setExcelMessage(tpl.body)}
                                 >
                                   {tpl.name}
-                                </Button>
+                                </AppButton>
                               ))}
                             </Space>
                           </div>
@@ -1176,7 +1183,7 @@ export default function MessageCampaignsPage() {
                             </div>
                             {excelMessageMode === 'column' ? (
                               <Space direction="vertical" size={8} style={{ width: '100%', marginBottom: 8 }}>
-                                <Select
+                                <AppSelect
                                   style={{ width: '100%' }}
                                   placeholder="Select Excel column containing full messages..."
                                   value={excelMessageColumn}
@@ -1191,7 +1198,7 @@ export default function MessageCampaignsPage() {
                                     {excelSheet.rows.slice(0, 3).map((r) => (
                                       <div key={r._rowNumber} style={{ fontSize: 12, marginBottom: 4 }}>
                                         <Text strong>Row {r._rowNumber}:</Text>{' '}
-                                        {String(r[excelMessageColumn] ?? '').trim() || <Tag color="red">Empty</Tag>}
+                                        {String(r[excelMessageColumn] ?? '').trim() || <StatusTag value="Empty" label="Empty" color="red" />}
                                       </div>
                                     ))}
                                   </div>
@@ -1212,7 +1219,7 @@ export default function MessageCampaignsPage() {
                                 }}
                               >
                                 {excelSheet.columns.map((col) => (
-                                  <button
+                                  <AppButton
                                     key={col}
                                     type="button"
                                     onMouseDown={(e) => e.preventDefault()}
@@ -1229,11 +1236,11 @@ export default function MessageCampaignsPage() {
                                     }}
                                   >
                                     +{`{${col}}`}
-                                  </button>
+                                  </AppButton>
                                 ))}
                               </div>
                             )}
-                            <Input.TextArea
+                            <AppInput.TextArea
                               ref={excelMsgRef}
                               rows={4}
                               status={hasBlockingPlaceholderError ? 'error' : undefined}
@@ -1277,9 +1284,7 @@ export default function MessageCampaignsPage() {
                                       <div>
                                         Malformed / unclosed placeholder{malformedTokens.length > 1 ? 's' : ''}:{' '}
                                         {malformedTokens.map((t) => (
-                                          <Tag key={t} color="error" style={{ marginInline: 2, fontFamily: 'monospace' }}>
-                                            {t}
-                                          </Tag>
+                                          <StatusTag key={t} value={t} label={t} color="error" style={{ marginInline: 2, fontFamily: 'monospace' }} />
                                         ))}
                                         — close or remove braces to send.
                                       </div>
@@ -1288,9 +1293,7 @@ export default function MessageCampaignsPage() {
                                       <div style={{ marginTop: malformedTokens.length > 0 ? 4 : 0 }}>
                                         Missing Excel column{missingExcelTags.length > 1 ? 's' : ''} for{' '}
                                         {missingExcelTags.map((t) => (
-                                          <Tag key={t} color="error" style={{ marginInline: 2, fontFamily: 'monospace' }}>
-                                            {`{${t}}`}
-                                          </Tag>
+                                          <StatusTag key={t} value={`{${t}}`} label={`{${t}}`} color="error" style={{ marginInline: 2, fontFamily: 'monospace' }} />
                                         ))}
                                         — fix or allow sending with blanks.
                                         {malformedTokens.length === 0 && (
@@ -1311,14 +1314,14 @@ export default function MessageCampaignsPage() {
                                       <div style={{ marginTop: 4, display: 'flex', flexWrap: 'wrap', gap: 4, alignItems: 'center' }}>
                                         <span style={{ color: '#7F1D1D', fontSize: 11.5 }}>Valid tags:</span>
                                         {excelSheet.columns.slice(0, 6).map((col) => (
-                                          <Tag
+                                          <StatusTag
                                             key={col}
+                                            value={`+${col}`}
+                                            label={`+${col}`}
                                             color="default"
                                             style={{ cursor: 'pointer', margin: 0, fontSize: 11 }}
                                             onClick={() => insertExcelTagAtCursor(`{${col}}`)}
-                                          >
-                                            {`+${col}`}
-                                          </Tag>
+                                          />
                                         ))}
                                       </div>
                                     )}
@@ -1339,7 +1342,7 @@ export default function MessageCampaignsPage() {
                             <Text strong style={{ display: 'block', marginBottom: 6 }}>
                               6. Attach Media (Optional — Image, Video &le;30s, Audio &le;30s)
                             </Text>
-                            <input
+                            <AppInput
                               ref={mediaInputRef}
                               type="file"
                               accept="image/jpeg,image/png,image/webp,video/mp4,video/webm,video/quicktime,audio/mpeg,audio/mp4,audio/ogg,audio/wav,audio/x-m4a"
@@ -1437,22 +1440,23 @@ export default function MessageCampaignsPage() {
                               }}
                             />
                             <Space wrap size={8}>
-                              <Button
+                              <AppButton
                                 icon={<PaperClipOutlined />}
                                 loading={uploadingMedia}
                                 onClick={() => mediaInputRef.current?.click()}
                               >
                                 {mediaAttachment ? 'Replace Media' : 'Attach Image / Video / Audio'}
-                              </Button>
+                              </AppButton>
                               {mediaAttachment && (
                                 <>
-                                  <Tag color="purple">
-                                    {mediaAttachment.mediaType.toUpperCase()}: {mediaAttachment.mediaFilename}
-                                    {mediaAttachment.mediaDurationSec ? ` (${Math.round(mediaAttachment.mediaDurationSec)}s / 30s max)` : ''}
-                                  </Tag>
-                                  <Button size="small" danger onClick={() => setMediaAttachment(null)}>
+                                  <StatusTag
+                                    color="purple"
+                                    value={`${mediaAttachment.mediaType.toUpperCase()}: ${mediaAttachment.mediaFilename}${mediaAttachment.mediaDurationSec ? ` (${Math.round(mediaAttachment.mediaDurationSec)}s / 30s max)` : ''}`}
+                                    label={`${mediaAttachment.mediaType.toUpperCase()}: ${mediaAttachment.mediaFilename}${mediaAttachment.mediaDurationSec ? ` (${Math.round(mediaAttachment.mediaDurationSec)}s / 30s max)` : ''}`}
+                                  />
+                                  <AppButton size="small" danger onClick={() => setMediaAttachment(null)}>
                                     Remove
-                                  </Button>
+                                  </AppButton>
                                 </>
                               )}
                             </Space>
@@ -1485,7 +1489,7 @@ export default function MessageCampaignsPage() {
                             )}
                           </div>
 
-                          <Button
+                          <AppButton
                             type="primary"
                             size="large"
                             icon={scheduleMode === 'later' ? <ClockCircleOutlined /> : <SendOutlined />}
@@ -1505,7 +1509,7 @@ export default function MessageCampaignsPage() {
                               : selectedExcelRowNums.length > 0
                                 ? `Send to Selected (${selectedExcelRowNums.length})`
                                 : `Send to All ${excelSheet?.rowCount || 0} Numbers`}
-                          </Button>
+                          </AppButton>
                         </Space>
                       </Col>
 
@@ -1560,7 +1564,7 @@ export default function MessageCampaignsPage() {
                               </div>
                               {excelSheet?.rows?.length > 1 && (
                                 <Space size={6}>
-                                  <Button
+                                  <AppButton
                                     size="small"
                                     icon={<LeftOutlined />}
                                     disabled={previewRowIdx <= 0}
@@ -1569,7 +1573,7 @@ export default function MessageCampaignsPage() {
                                   <Text style={{ color: '#FFFFFF', fontSize: 12 }}>
                                     {previewRowIdx + 1} / {excelSheet.rows.length}
                                   </Text>
-                                  <Button
+                                  <AppButton
                                     size="small"
                                     icon={<RightOutlined />}
                                     disabled={previewRowIdx >= excelSheet.rows.length - 1}
@@ -1653,7 +1657,7 @@ export default function MessageCampaignsPage() {
                             </div>
                           </div>
 
-                          <Input
+                          <AppInput
                             allowClear
                             prefix={<SearchOutlined style={{ color: 'var(--neu-muted)' }} />}
                             placeholder="Search recipients & click any row to preview their DM..."
@@ -1702,22 +1706,21 @@ export default function MessageCampaignsPage() {
                 : null,
             ].filter(Boolean)}
           />
-        </Card>
         </SectionErrorBoundary>
-      </Space>
+      </PageContainer>
       )}
-      <Modal forceRender open={campaignModalOpen} onCancel={() => setCampaignModalOpen(false)} onOk={() => campaignForm.submit()} title="Send a WhatsApp Campaign" okText="Create Campaign">
-        <Form form={campaignForm} layout="vertical" onFinish={handleCreateCampaign}>
-          <Form.Item label="Campaign Name" name="name" rules={[{ required: true, message: 'Enter a campaign name' }]}>
-            <Input placeholder="e.g. Voter Reminder" />
-          </Form.Item>
-          <Form.Item label="Send From (Your Linked WhatsApp)" name="whatsappAccountId" rules={[{ required: true, message: 'Select a sender WhatsApp account' }]}>
-            <Select
+      <FormModal forceRender open={campaignModalOpen} onCancel={() => setCampaignModalOpen(false)} onOk={() => campaignForm.submit()} title="Send a WhatsApp Campaign" okText="Create Campaign">
+        <AppForm form={campaignForm} layout="vertical" onFinish={handleCreateCampaign}>
+          <AppForm.Item label="Campaign Name" name="name" rules={[{ required: true, message: 'Enter a campaign name' }]}>
+            <AppInput placeholder="e.g. Voter Reminder" />
+          </AppForm.Item>
+          <AppForm.Item label="Send From (Your Linked WhatsApp)" name="whatsappAccountId" rules={[{ required: true, message: 'Select a sender WhatsApp account' }]}>
+            <AppSelect
               placeholder="Choose sender..."
               options={whatsappSenderOptions(accounts)}
             />
-          </Form.Item>
-          <Form.Item
+          </AppForm.Item>
+          <AppForm.Item
             label="Message to Send"
             name="messageTemplateId"
             rules={[{ required: true, message: 'Select a message template' }]}
@@ -1728,9 +1731,9 @@ export default function MessageCampaignsPage() {
               </span>
             }
           >
-            <Select placeholder="Choose message template..." options={templates.map((t) => ({ value: Number(t.id), label: t.name }))} />
-          </Form.Item>
-          <Form.Item
+            <AppSelect placeholder="Choose message template..." options={templates.map((t) => ({ value: Number(t.id), label: t.name }))} />
+          </AppForm.Item>
+          <AppForm.Item
             label="Target Contact Group (optional)"
             name="contactGroupId"
             extra={
@@ -1740,14 +1743,14 @@ export default function MessageCampaignsPage() {
               </span>
             }
           >
-            <Select
+            <AppSelect
               allowClear
               placeholder="All allowed contacts (or pick a Contact Group)"
               options={groups.map((g) => ({ value: Number(g.id), label: `${g.name} (${g.member_count})` }))}
             />
-          </Form.Item>
-          <Form.Item label="Or Pick Specific Receivers" name="contactIds">
-            <Select
+          </AppForm.Item>
+          <AppForm.Item label="Or Pick Specific Receivers" name="contactIds">
+            <AppSelect
               mode="multiple"
               allowClear
               showSearch
@@ -1760,17 +1763,17 @@ export default function MessageCampaignsPage() {
                   label: `${c.full_name} (${formatDisplayPhone(c.mobile_number) || c.mobile_number})`,
                 }))}
             />
-          </Form.Item>
-        </Form>
-      </Modal>
-      <Modal
+          </AppForm.Item>
+        </AppForm>
+      </FormModal>
+      <FormModal
         open={Boolean(campaignInspector)}
         width={880}
         onCancel={() => setCampaignInspector(null)}
         footer={[
-          <Button key="close" type="primary" onClick={() => setCampaignInspector(null)}>
+          <AppButton key="close" type="primary" onClick={() => setCampaignInspector(null)}>
             Close
-          </Button>,
+          </AppButton>,
         ]}
         title={campaignInspector?.title || 'Campaign Details'}
       >
@@ -1789,12 +1792,12 @@ export default function MessageCampaignsPage() {
                         Recipient {inspectorIdx + 1} of {rows.length}: <strong>{activeRow.full_name}</strong> ({activeRow.mobile_number})
                       </Text>
                       <Space>
-                        <Button size="small" disabled={inspectorIdx <= 0} onClick={() => setInspectorIdx((i) => Math.max(0, i - 1))}>
+                        <AppButton size="small" disabled={inspectorIdx <= 0} onClick={() => setInspectorIdx((i) => Math.max(0, i - 1))}>
                           Previous
-                        </Button>
-                        <Button size="small" disabled={inspectorIdx >= rows.length - 1} onClick={() => setInspectorIdx((i) => Math.min(rows.length - 1, i + 1))}>
+                        </AppButton>
+                        <AppButton size="small" disabled={inspectorIdx >= rows.length - 1} onClick={() => setInspectorIdx((i) => Math.min(rows.length - 1, i + 1))}>
                           Next
-                        </Button>
+                        </AppButton>
                       </Space>
                     </div>
                     <div
@@ -1819,7 +1822,7 @@ export default function MessageCampaignsPage() {
                           <div style={{ fontWeight: 600, fontSize: 14 }}>{activeRow.full_name || 'Recipient'}</div>
                           <div style={{ fontSize: 11.5, opacity: 0.85 }}>{activeRow.mobile_number}</div>
                         </div>
-                        <Tag color="green" style={{ margin: 0 }}>WhatsApp Preview</Tag>
+                        <StatusTag color="green" value="WhatsApp Preview" label="WhatsApp Preview" style={{ margin: 0 }} />
                       </div>
                       <div style={{ padding: '18px 16px', minHeight: 120, display: 'flex', justifyContent: 'flex-end' }}>
                         <div
@@ -1874,7 +1877,7 @@ export default function MessageCampaignsPage() {
                 <strong>{campaignInspector.campaign?.failed_count ?? 0}</strong>
               </Text>
               <Space wrap size={8}>
-                <Input
+                <AppInput
                   allowClear
                   size="small"
                   prefix={<SearchOutlined />}
@@ -1883,7 +1886,7 @@ export default function MessageCampaignsPage() {
                   onChange={(e) => setReportSearch(e.target.value)}
                   style={{ width: 220 }}
                 />
-                <Select
+                <AppSelect
                   size="small"
                   value={reportStatusFilter}
                   onChange={setReportStatusFilter}
@@ -1930,9 +1933,9 @@ export default function MessageCampaignsPage() {
           </Space>
           );
         })()}
-      </Modal>
+      </FormModal>
 
-      <Modal
+      <FormModal
         open={Boolean(rescheduleTarget)}
         title={rescheduleTarget ? `Reschedule: ${rescheduleTarget.name}` : 'Reschedule Campaign'}
         onCancel={() => setRescheduleTarget(null)}
@@ -1980,7 +1983,7 @@ export default function MessageCampaignsPage() {
             disabledDate={(cur) => cur && cur.valueOf() < Date.now() - 86_400_000}
           />
         </Space>
-      </Modal>
+      </FormModal>
       <SendVerifyModal {...sendVerifyModalProps} />
     </AppShell>
   );
