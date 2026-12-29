@@ -45,6 +45,15 @@ export function createApp() {
   );
   allowedOrigins.add('http://localhost:3000');
   allowedOrigins.add('http://127.0.0.1:3000');
+  for (const vercelHost of [
+    process.env.VERCEL_URL,
+    process.env.VERCEL_BRANCH_URL,
+    process.env.VERCEL_PROJECT_PRODUCTION_URL,
+  ]) {
+    if (vercelHost) {
+      allowedOrigins.add(`https://${String(vercelHost).trim()}`);
+    }
+  }
 
   const baseDomain = String(process.env.APP_BASE_DOMAIN || '').trim().toLowerCase();
   const escapedBase = baseDomain.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');

@@ -10,6 +10,10 @@ const nextConfig = {
   },
   async rewrites() {
     const raw = process.env.INTERNAL_API_BASE_URL;
+    if (process.env.VERCEL && !raw) {
+      // Vercel Services (root vercel.json) routes /api/v1/* directly to the backend service.
+      return [];
+    }
     const trimmed = String(raw || '')
       .trim()
       .replace(/^["']|["']$/g, '')

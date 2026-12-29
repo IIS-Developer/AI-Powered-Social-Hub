@@ -33,7 +33,16 @@ export function subscribeSocketStatus(cb) {
 }
 
 function resolveSocketOrigin() {
-  const base = process.env.NEXT_PUBLIC_API_BASE_URL || 'http://localhost:4000/api/v1';
+  const base = String(process.env.NEXT_PUBLIC_API_BASE_URL || '').trim();
+  if (!base || base.startsWith('/')) {
+    if (typeof window !== 'undefined') {
+      const { origin, hostname } = window.location;
+      if (hostname !== 'localhost' && hostname !== '127.0.0.1') {
+        return origin;
+      }
+    }
+    return 'http://localhost:4000';
+  }
   return base.replace(/\/api\/v1\/?$/i, '');
 }
 
@@ -59,12 +68,7 @@ async function loadIo() {
 
 function isServerlessSocketUnsupported() {
   if (typeof window === 'undefined') return false;
-  if (process.env.NEXT_PUBLIC_DISABLE_SOCKET === 'true') return true;
-  if (process.env.NEXT_PUBLIC_ENABLE_SOCKET === 'true') return false;
-  const origin = resolveSocketOrigin();
-  // Only disable Socket.IO when the API origin itself is Vercel Serverless.
-  // When the API runs on Render (e.g. *.onrender.com), allow direct Socket.IO from Vercel web.
-  return origin.includes('.vercel.app');
+  return process.env.NEXT_PUBLIC_DISABLE_SOCKET === 'true';
 }
 
 export function connectSocket(clientId = null) {
@@ -94,9 +98,12 @@ export function connectSocket(clientId = null) {
       connectInFlight = null;
       // A disconnect() (or token clear) may have happened while the chunk loaded.
       if (epoch !== connectEpoch || socket || !getAccessToken()) return socket;
-      socket = io(resolveSocketOrigin(), {
+      const origin = resolveSocketOrigin();
+      const useWebSocketOnly = origin.includes('.vercel.app') || (typeof window !== 'undefined' && origin === window.location.origin && window.location.protocol === 'https:');
+      socket = io(origin, {
         withCredentials: true,
-        transports: ['websocket', 'polling'],
+        // Vercel Fluid Compute requires WebSocket transport directly (no HTTP long-polling).
+        transports: useWebSocketOnly ? ['websocket'] : ['websocket', 'polling'],
         autoConnect: true,
         reconnection: true,
         reconnectionAttempts: 5,

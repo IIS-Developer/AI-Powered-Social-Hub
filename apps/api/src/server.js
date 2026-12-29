@@ -12,10 +12,15 @@ import { recordErrorLog } from './services/errorLog.service.js';
 
 markSocketOwnerProcess();
 
+const isVercelRuntime = Boolean(process.env.VERCEL);
+
 const embeddedWorkers = [];
+let bootInitialized = false;
+
 function startEmbeddedBullWorkers() {
   if (process.env.NODE_ENV === 'test') return;
-  const shouldEmbed = process.env.EMBED_WORKERS === 'true' || process.env.RENDER === 'true';
+  if (process.env.EMBED_WORKERS === 'false') return;
+  const shouldEmbed = process.env.EMBED_WORKERS === 'true' || process.env.RENDER === 'true' || isVercelRuntime;
   if (!shouldEmbed) return;
   const opts = { concurrency: 1, drainDelay: 30, stalledInterval: 300_000, lockDuration: 60_000, lockRenewTime: 30_000 };
   embeddedWorkers.push(
@@ -30,16 +35,27 @@ function startEmbeddedBullWorkers() {
   console.log('[API] Embedded BullMQ workers active:', Object.values(QUEUE_NAMES).join(', '));
 }
 
+function initRuntimeOnce() {
+  if (bootInitialized) return;
+  bootInitialized = true;
+  whatsappProvider.markStaleDisconnectedOnBoot().catch(() => {});
+  startEmbeddedBullWorkers();
+}
+
 const app = createApp();
 const httpServer = http.createServer(app);
 initSocketServer(httpServer);
 
-const server = httpServer.listen(env.port, () => {
-  console.log(`[API] AI Powered Social Hub API listening on http://localhost:${env.port}`);
-  console.log(`[API] Swagger UI available at http://localhost:${env.port}/api-docs`);
-  whatsappProvider.markStaleDisconnectedOnBoot().catch(() => {});
-  startEmbeddedBullWorkers();
-});
+let server = null;
+if (isVercelRuntime) {
+  initRuntimeOnce();
+} else {
+  server = httpServer.listen(env.port, () => {
+    console.log(`[API] AI Powered Social Hub API listening on http://localhost:${env.port}`);
+    console.log(`[API] Swagger UI available at http://localhost:${env.port}/api-docs`);
+    initRuntimeOnce();
+  });
+}
 
 let shuttingDown = false;
 
@@ -57,16 +73,23 @@ async function shutdown(signal, exitCode = 0) {
     await closeSocketServer();
   } catch {}
 
-  await new Promise((resolve) => {
-    server.close(() => resolve());
-  });
+  if (server) {
+    await new Promise((resolve) => {
+      server.close(() => resolve());
+    });
+  }
 
   await Promise.all(embeddedWorkers.map((w) => w.close().catch(() => {})));
   await closeAllQueues().catch(() => {});
   await pool.end().catch(() => {});
   clearTimeout(forceTimer);
-  process.exit(exitCode);
+  if (!isVercelRuntime) {
+    process.exit(exitCode);
+  }
 }
+
+export { app, httpServer };
+export default httpServer;
 
 process.on('SIGINT', () => shutdown('SIGINT', 0));
 process.on('SIGTERM', () => shutdown('SIGTERM', 0));
