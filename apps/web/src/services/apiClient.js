@@ -561,6 +561,7 @@ export async function apiRequest(
     sendVerifyToken = null,
     headers = null,
     cacheTtlMs = null,
+    silentSlow = false,
   } = {}
 ) {
   const upperMethod = String(method || 'GET').toUpperCase();
@@ -590,7 +591,7 @@ export async function apiRequest(
   const exec = (async () => {
     let markedSlow = false;
     const slowTimer =
-      typeof window !== 'undefined'
+      !silentSlow && typeof window !== 'undefined'
         ? setTimeout(() => {
             markedSlow = true;
             activeSlowCount += 1;

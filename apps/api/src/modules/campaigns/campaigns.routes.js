@@ -284,6 +284,25 @@ export function renderTemplateBody(templateBody, contact = {}) {
  *     responses:
  *       200: { description: Campaign report }
  */
+router.post(
+  '/process-scheduled',
+  authenticate,
+  requireTenant,
+  requireModule(MODULE_KEYS.CAMPAIGNS),
+  requirePermission(PERMISSIONS.CAMPAIGNS_VIEW),
+  async (req, res, next) => {
+    try {
+      const result = await runDueScheduledCatchup({ force: true });
+      return sendSuccess(res, {
+        message: 'Scheduled catchup checked.',
+        data: result,
+      });
+    } catch (err) {
+      return next(err);
+    }
+  }
+);
+
 router.get(
   '/',
   authenticate,
@@ -292,7 +311,6 @@ router.get(
   requirePermission(PERMISSIONS.CAMPAIGNS_VIEW),
   async (req, res, next) => {
     try {
-      await runDueScheduledCatchup().catch(() => {});
       const lp = parseListQuery(req, {
         sortMap: {
           id: 'c.id',

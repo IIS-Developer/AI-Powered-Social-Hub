@@ -371,12 +371,28 @@ export default function MessageCampaignsPage() {
       .filter((ms) => Number.isFinite(ms));
     if (scheduledTimes.length === 0) return;
     const soonestMs = Math.min(...scheduledTimes);
-    const delayMs = Math.max(1000, Math.min(2_147_483_647, soonestMs - Date.now() + 1500));
-    const timer = setTimeout(() => {
-      clearGetCache('/campaigns');
-      loadData();
+    const delayMs = Math.max(500, Math.min(2_147_483_647, soonestMs - Date.now() + 1000));
+    let cancelled = false;
+    const timer = setTimeout(async () => {
+      try {
+        await apiRequest('/campaigns/process-scheduled', {
+          method: 'POST',
+          auth: true,
+          silentSlow: true,
+          timeoutMs: 65_000,
+        });
+      } catch {
+        // ignore transient errors; refresh table either way
+      }
+      if (!cancelled) {
+        clearGetCache('/campaigns');
+        loadData();
+      }
     }, delayMs);
-    return () => clearTimeout(timer);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
   }, [campaigns, loadData]);
 
   const handlePreviewCampaign = async (rec) => {

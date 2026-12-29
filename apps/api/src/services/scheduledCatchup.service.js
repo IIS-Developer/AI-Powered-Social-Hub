@@ -12,12 +12,12 @@ let inFlight = null;
  * `scheduled_at <= NOW()`. Throttled with a 30s cooldown so frequent requests
  * never spam PostgreSQL or Fluid Active CPU.
  */
-export async function runDueScheduledCatchup({ maxBatch = 10 } = {}) {
+export async function runDueScheduledCatchup({ maxBatch = 10, force = false } = {}) {
   if (process.env.NODE_ENV === 'test') return { campaigns: 0, pdfBatches: 0 };
 
   const now = Date.now();
   if (inFlight) return inFlight;
-  if (now - lastCheckedAt < COOLDOWN_MS) return { campaigns: 0, pdfBatches: 0 };
+  if (!force && now - lastCheckedAt < COOLDOWN_MS) return { campaigns: 0, pdfBatches: 0 };
 
   lastCheckedAt = now;
   inFlight = (async () => {
@@ -46,7 +46,13 @@ export async function runDueScheduledCatchup({ maxBatch = 10 } = {}) {
       for (const row of dueCampaigns.rows || []) {
         const jobPayload = { campId: Number(row.id), tenantId: Number(row.client_id) };
         if (process.env.VERCEL) {
-          await processCampaignSend(jobPayload).catch(() => {});
+          await processCampaignSend(jobPayload).catch(async (err) => {
+            console.error(`[ScheduledCatchup] campaign ${row.id} failed:`, err?.message || err);
+            await query(
+              `UPDATE campaigns SET status = 'paused', failure_reason = $3, updated_at = NOW() WHERE id = $1 AND client_id = $2 AND status = 'processing'`,
+              [Number(row.id), Number(row.client_id), String(err?.message || 'Scheduled send failed.').slice(0, 500)]
+            ).catch(() => {});
+          });
         } else {
           await enqueueJob({
             queueName: QUEUE_NAMES.CAMPAIGN_SEND,
