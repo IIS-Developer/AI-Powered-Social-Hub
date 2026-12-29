@@ -50,40 +50,47 @@ function ExcelHeaderNotice({
             Header found on <strong>row {headerRow}</strong>
             {skippedLabel}
           </Text>
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'center' }}>
+          <div
+            style={{
+              display: 'grid',
+              gridTemplateColumns: 'auto minmax(140px, 200px)',
+              gap: '8px 12px',
+              alignItems: 'center',
+            }}
+          >
             {onChangeHeaderRow && (
-              <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                <Text type="secondary" style={{ fontSize: 12, whiteSpace: 'nowrap' }}>
+              <>
+                <Text type="secondary" style={{ fontSize: 12.5, whiteSpace: 'nowrap' }}>
                   Header row:
                 </Text>
                 <Select
-                  size="small"
+                  size="middle"
                   value={headerRow}
                   options={headerOptions}
                   loading={loading}
                   disabled={loading}
                   onChange={(val) => onChangeHeaderRow(val)}
-                  style={{ minWidth: 112 }}
+                  style={{ width: '100%' }}
                   aria-label="Override header row"
                 />
-              </div>
+              </>
             )}
             {onChangeMobileColumn && mobileOptions.length > 0 && (
-              <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                <Text type="secondary" style={{ fontSize: 12, whiteSpace: 'nowrap' }}>
+              <>
+                <Text type="secondary" style={{ fontSize: 12.5, whiteSpace: 'nowrap' }}>
                   Mobile column:
                 </Text>
                 <Select
-                  size="small"
+                  size="middle"
                   allowClear
                   placeholder="Auto"
                   value={mobileColumn || undefined}
                   options={mobileOptions}
                   onChange={(val) => onChangeMobileColumn(val || null)}
-                  style={{ minWidth: 140 }}
+                  style={{ width: '100%' }}
                   aria-label="Select mobile column"
                 />
-              </div>
+              </>
             )}
           </div>
         </div>

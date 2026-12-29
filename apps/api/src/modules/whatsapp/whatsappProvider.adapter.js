@@ -926,7 +926,6 @@ export const whatsappProvider = {
             return;
           }
 
-          runtime.status = 'connected';
           retryCount = 0;
           runtime.connectedAt = runtime.connectedAt || Date.now();
           scheduleSessionExpiryTimer(runtime, cId, accId, runtime.connectedAt);
@@ -937,22 +936,9 @@ export const whatsappProvider = {
           runtime.pairingCode = null;
           runtime.lastError = null;
 
-          await query(
-            `UPDATE whatsapp_accounts
-             SET status = 'connected',
-                 provider = 'baileys',
-                 phone_number = COALESCE($1, phone_number),
-                 last_activity_at = NOW(),
-                 updated_at = NOW()
-             WHERE id = $2 AND client_id IS NOT DISTINCT FROM $3`,
-            [runtime.phoneNumber, accId, cId]
-          ).catch(() => {});
-          emitToClient(cId, 'whatsapp:status', {
-            accountId: accId,
-            status: 'connected',
-            phoneNumber: runtime.phoneNumber || null,
-          }).catch(() => {});
-
+          // Persist full Baileys authFiles + connected DB status BEFORE
+          // flipping runtime.status to 'connected', so Vercel's SSE qr-stream
+          // never closes and freezes the lambda before creds reach PostgreSQL.
           const authFiles = await snapshotAuthDir(authDir);
           await persistSessionState({
             clientId: cId,
@@ -966,6 +952,24 @@ export const whatsappProvider = {
               pushName: runtime.pushName,
               connectedAt: runtime.connectedAt,
             },
+          }).catch(() => {});
+
+          await query(
+            `UPDATE whatsapp_accounts
+             SET status = 'connected',
+                 provider = 'baileys',
+                 phone_number = COALESCE($1, phone_number),
+                 last_activity_at = NOW(),
+                 updated_at = NOW()
+             WHERE id = $2 AND client_id IS NOT DISTINCT FROM $3`,
+            [runtime.phoneNumber, accId, cId]
+          ).catch(() => {});
+
+          runtime.status = 'connected';
+          emitToClient(cId, 'whatsapp:status', {
+            accountId: accId,
+            status: 'connected',
+            phoneNumber: runtime.phoneNumber || null,
           }).catch(() => {});
 
           await recordAuditLog({

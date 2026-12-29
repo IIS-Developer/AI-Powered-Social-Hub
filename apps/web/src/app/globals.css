@@ -822,11 +822,11 @@ textarea.ant-input:not(.ant-input-status-error):focus-visible,
   font-size: var(--font-sm);
 }
 
-/* 8. Modals, Drawers, Popovers, Dropdowns & Tooltips (Calm Light Mask, Soft Raised Clay) */
+/* 8. Modals, Drawers, Popovers, Dropdowns & Tooltips (Plain Flat, No Blur/Lights/Shadows) */
 .ant-modal-mask,
 .ant-drawer-mask {
-  background-color: rgba(232, 232, 236, 0.72) !important;
-  backdrop-filter: blur(2px) !important;
+  background-color: rgba(0, 0, 0, 0.24) !important;
+  backdrop-filter: none !important;
   box-shadow: none !important;
 }
 
@@ -851,10 +851,10 @@ textarea.ant-input:not(.ant-input-status-error):focus-visible,
 .ant-select-dropdown,
 .ant-popover-inner,
 .ant-picker-dropdown .ant-picker-panel-container {
-  background: var(--neu-surface) !important;
+  background: #ffffff !important;
   border-radius: var(--neu-radius-md) !important;
-  border: var(--neu-border-light) !important;
-  box-shadow: var(--neu-shadow-raised) !important;
+  border: 1px solid #e4e4e7 !important;
+  box-shadow: none !important;
 }
 
 .ant-modal-content {
@@ -866,7 +866,7 @@ textarea.ant-input:not(.ant-input-status-error):focus-visible,
 
 .ant-drawer-content-wrapper {
   border-radius: 0 !important;
-  box-shadow: -6px 0 18px rgba(196, 198, 208, 0.55) !important;
+  box-shadow: none !important;
 }
 
 .ant-modal .ant-modal-body,

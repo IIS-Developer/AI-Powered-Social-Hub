@@ -1352,7 +1352,7 @@ export default function MessageCampaignsPage() {
                             <Text strong style={{ display: 'block', marginBottom: 6 }}>
                               6. Attach Media (Optional — Image, Video &le;30s, Audio &le;30s)
                             </Text>
-                            <AppInput
+                            <input
                               ref={mediaInputRef}
                               type="file"
                               accept="image/jpeg,image/png,image/webp,video/mp4,video/webm,video/quicktime,audio/mpeg,audio/mp4,audio/ogg,audio/wav,audio/x-m4a"
