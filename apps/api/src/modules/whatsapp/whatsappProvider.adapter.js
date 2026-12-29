@@ -404,6 +404,48 @@ async function resolveRecipientJid(runtime, account, toMobile) {
   return { ok: true, jid };
 }
 
+async function snapshotAuthDir(authDir) {
+  try {
+    const entries = await fs.readdir(authDir);
+    const files = {};
+    for (const name of entries) {
+      if (!name.endsWith('.json')) continue;
+      const raw = await fs.readFile(path.join(authDir, name), 'utf8').catch(() => null);
+      if (raw !== null) files[name] = raw;
+    }
+    return Object.keys(files).length > 0 ? files : null;
+  } catch {
+    return null;
+  }
+}
+
+async function restoreAuthDirFromDb(clientId, accountId) {
+  try {
+    const res = await query(
+      `SELECT encrypted_credentials, encryption_iv
+       FROM whatsapp_sessions
+       WHERE whatsapp_account_id = $1 AND client_id IS NOT DISTINCT FROM $2`,
+      [Number(accountId), clientId ? Number(clientId) : null]
+    );
+    const row = res.rows[0];
+    if (!row?.encrypted_credentials || !row?.encryption_iv) return false;
+    const payload = decryptSessionPayload(row.encrypted_credentials, row.encryption_iv);
+    const files = payload?.authFiles;
+    if (!files || typeof files !== 'object' || !files['creds.json']) return false;
+
+    const authDir = getAuthDir(clientId, accountId);
+    await fs.mkdir(authDir, { recursive: true });
+    for (const [name, content] of Object.entries(files)) {
+      if (typeof content === 'string' && !name.includes('/') && !name.includes('\\')) {
+        await fs.writeFile(path.join(authDir, name), content, 'utf8');
+      }
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 async function persistSessionState({ clientId, accountId, secretSnapshot, stateObj }) {
   const { encryptedCredentials, encryptionIv } = encryptSessionPayload({
     adapter: stateObj.mode || 'baileys',
@@ -517,20 +559,35 @@ async function ensureLiveSocket(account) {
   // was never provided at all.
   if (account.client_id !== undefined && account.status === 'connected') {
     const authDir = getAuthDir(account.client_id, accountId);
+    let hasCreds = false;
     try {
       await fs.access(path.join(authDir, 'creds.json'));
-      await whatsappProvider.initConnection({
-        clientId: account.client_id,
-        accountId,
-        label: account.label || `Account ${accountId}`,
-        phoneNumber: account.phone_number,
-        method: 'qr',
-        clearAuth: false,
-      });
-      runtime = activeSockets.get(accountId);
-      if (runtime?.sock && runtime.status === 'connected') return runtime;
+      hasCreds = true;
     } catch {
-      // no creds on disk
+      hasCreds = await restoreAuthDirFromDb(account.client_id, accountId);
+    }
+    if (hasCreds) {
+      try {
+        await whatsappProvider.initConnection({
+          clientId: account.client_id,
+          accountId,
+          label: account.label || `Account ${accountId}`,
+          phoneNumber: account.phone_number,
+          method: 'qr',
+          clearAuth: false,
+        });
+        runtime = activeSockets.get(accountId);
+        if (runtime && runtime.status === 'connecting') {
+          for (let i = 0; i < 32; i += 1) {
+            await new Promise((r) => setTimeout(r, 250));
+            runtime = activeSockets.get(accountId);
+            if (!runtime || runtime.status !== 'connecting') break;
+          }
+        }
+        if (runtime?.sock && runtime.status === 'connected') return runtime;
+      } catch {
+        // connection restore failed
+      }
     }
   }
   return null;
@@ -734,10 +791,11 @@ export const whatsappProvider = {
     sock.ev.on('creds.update', async () => {
       try {
         await saveCreds();
+        const authFiles = await snapshotAuthDir(authDir);
         await persistSessionState({
           clientId: cId,
           accountId: accId,
-          secretSnapshot: { registered: Boolean(state.creds?.registered), me: state.creds?.me || null },
+          secretSnapshot: { registered: Boolean(state.creds?.registered), me: state.creds?.me || null, authFiles },
           stateObj: {
             mode: 'baileys',
             method: runtime.method,
@@ -874,10 +932,11 @@ export const whatsappProvider = {
             phoneNumber: runtime.phoneNumber || null,
           }).catch(() => {});
 
+          const authFiles = await snapshotAuthDir(authDir);
           await persistSessionState({
             clientId: cId,
             accountId: accId,
-            secretSnapshot: { registered: true, me: sock.user || state.creds?.me || null },
+            secretSnapshot: { registered: true, me: sock.user || state.creds?.me || null, authFiles },
             stateObj: {
               mode: 'baileys',
               method: runtime.method,

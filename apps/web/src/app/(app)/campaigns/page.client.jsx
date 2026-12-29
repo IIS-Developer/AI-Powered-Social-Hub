@@ -772,7 +772,7 @@ export default function MessageCampaignsPage() {
       {!campaignsEnabled ? (
         <ModuleDisabledState featureName="Message Campaigns" />
       ) : (
-      <PageContainer scrollMode="table">
+      <PageContainer scrollMode={activeTab === 'campaigns' ? 'table' : 'auto'}>
         {authReady && !user && (
           <Alert
             type="info"
