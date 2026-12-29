@@ -67,13 +67,13 @@ router.get(
            FROM audit_logs al
            LEFT JOIN client_users cu ON cu.id = al.actor_id AND al.actor_type = 'client_user'
            WHERE al.client_id = $1 AND al.actor_type = 'client_user' AND al.actor_id = $2
-           ORDER BY al.created_at DESC LIMIT 200`
+           ORDER BY al.created_at DESC`
         : `SELECT al.id, al.client_id, al.actor_type, al.actor_id, al.action, al.entity_type, al.entity_id, al.created_at,
                   cu.full_name AS actor_name, cu.user_type AS actor_role
            FROM audit_logs al
            LEFT JOIN client_users cu ON cu.id = al.actor_id AND al.actor_type = 'client_user'
            WHERE al.client_id = $1 AND al.actor_type = 'client_user'
-           ORDER BY al.created_at DESC LIMIT 300`;
+           ORDER BY al.created_at DESC`;
 
       const failedJobsSql = `
         SELECT * FROM (

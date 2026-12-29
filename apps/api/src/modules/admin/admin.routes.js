@@ -284,7 +284,7 @@ router.get('/reports', async (_req, res, next) => {
         LEFT JOIN clients c ON c.id = al.client_id
         LEFT JOIN client_users cu ON cu.id = al.actor_id AND al.actor_type = 'client_user'
         LEFT JOIN system_admins sa ON sa.id = al.actor_id AND al.actor_type = 'super_admin'
-        ORDER BY al.created_at DESC LIMIT 2000
+        ORDER BY al.created_at DESC
       `),
       query(`SELECT COUNT(*)::int AS total FROM audit_logs`),
       query(`
