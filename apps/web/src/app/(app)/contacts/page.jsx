@@ -12,6 +12,7 @@ import {
   FileExcelOutlined,
   MinusCircleOutlined,
   PlusOutlined,
+  TeamOutlined,
   UploadOutlined,
 } from '@ant-design/icons';
 import {
@@ -53,6 +54,7 @@ import {
   FieldRow,
   FilterBar,
   FormModal,
+  IconActionButton,
   PageContainer,
   PageToolbar,
   PhoneNumberInput,
@@ -552,77 +554,6 @@ export default function ContactsPage() {
         <ModuleDisabledState featureName="Contacts & Groups" />
       ) : (
       <PageContainer scrollMode="table">
-        <PageToolbar
-          right={
-            <>
-              {(canImport || canExport) && (
-                <AppDropdown
-                  disabled={!user}
-                  menu={{
-                    items: [
-                      ...(canImport
-                        ? [{
-                            key: 'sample',
-                            icon: <DownloadOutlined />,
-                            label: 'Download Sample Sheet (.xlsx)',
-                            onClick: handleDownloadSampleExcel,
-                          }]
-                        : []),
-                      ...(canExport
-                        ? [{
-                            key: 'export',
-                            icon: <ExportOutlined />,
-                            label: 'Export Contacts (.xlsx)',
-                            onClick: handleExportContacts,
-                          }]
-                        : []),
-                    ],
-                  }}
-                >
-                  <AppButton icon={<FileExcelOutlined />} disabled={!user}>Excel Tools ▾</AppButton>
-                </AppDropdown>
-              )}
-              <ExportDataButton
-                filename="contacts"
-                title="Contacts"
-                columns={[
-                  { key: 'full_name', header: 'Name' },
-                  { key: 'mobile_number', header: 'Mobile' },
-                  { key: 'email', header: 'Email' },
-                  { key: 'whatsapp_status', header: 'WhatsApp Status' },
-                  { key: 'consent', header: 'Consent' },
-                ]}
-                fetchRows={async () => {
-                  const res = await apiRequest('/contacts', { auth: true });
-                  const list = res?.data?.items || res?.data || [];
-                  return list.map((c) => ({
-                    full_name: c.full_name,
-                    mobile_number: c.mobile_number,
-                    email: c.email || '',
-                    whatsapp_status: c.whatsapp_status || 'unknown',
-                    consent: c.is_opted_out ? 'Opted Out' : c.consent_given ? 'Consented' : 'No Consent',
-                  }));
-                }}
-              />
-              <AppButton
-                icon={<PlusOutlined />}
-                onClick={() => {
-                  bulkForm.setFieldsValue({
-                    contacts: [{ consentGiven: true }, { consentGiven: true }],
-                  });
-                  setBulkOpen(true);
-                }}
-                disabled={!user || !canAdd}
-              >
-                Bulk Add
-              </AppButton>
-              <ActionButton icon={<PlusOutlined />} onClick={() => setAddOpen(true)} disabled={!user || !canAdd}>
-                Add Contact
-              </ActionButton>
-            </>
-          }
-        />
-
         {authReady && !user && (
           <Alert
             type="info"
@@ -639,6 +570,88 @@ export default function ContactsPage() {
           <SettingsTabs
             activeKey={activeTab}
             onChange={setActiveTab}
+            tabBarExtraContent={{
+              right: (
+                <Space size={8} align="center">
+                  {(canImport || canExport) && (
+                    <IconActionButton
+                      icon={<FileExcelOutlined />}
+                      title="Excel Tools"
+                      description="Download a ready-to-fill sample Excel template or export contacts as .xlsx."
+                      disabled={!user}
+                      disabledReason="Sign in to use Excel tools."
+                      menu={{
+                        items: [
+                          ...(canImport
+                            ? [{
+                                key: 'sample',
+                                icon: <DownloadOutlined />,
+                                label: 'Download Sample Sheet (.xlsx)',
+                                onClick: handleDownloadSampleExcel,
+                              }]
+                            : []),
+                          ...(canExport
+                            ? [{
+                                key: 'export',
+                                icon: <ExportOutlined />,
+                                label: 'Export Contacts (.xlsx)',
+                                onClick: handleExportContacts,
+                              }]
+                            : []),
+                        ],
+                      }}
+                    />
+                  )}
+                  <ExportDataButton
+                    iconOnly
+                    tooltipTitle="Export Contacts"
+                    tooltipDescription="Download the current contact list as Excel (.xlsx) or PDF."
+                    filename="contacts"
+                    title="Contacts"
+                    columns={[
+                      { key: 'full_name', header: 'Name' },
+                      { key: 'mobile_number', header: 'Mobile' },
+                      { key: 'email', header: 'Email' },
+                      { key: 'whatsapp_status', header: 'WhatsApp Status' },
+                      { key: 'consent', header: 'Consent' },
+                    ]}
+                    fetchRows={async () => {
+                      const res = await apiRequest('/contacts', { auth: true });
+                      const list = res?.data?.items || res?.data || [];
+                      return list.map((c) => ({
+                        full_name: c.full_name,
+                        mobile_number: c.mobile_number,
+                        email: c.email || '',
+                        whatsapp_status: c.whatsapp_status || 'unknown',
+                        consent: c.is_opted_out ? 'Opted Out' : c.consent_given ? 'Consented' : 'No Consent',
+                      }));
+                    }}
+                  />
+                  <IconActionButton
+                    icon={<TeamOutlined />}
+                    title="Bulk Add"
+                    description="Paste or enter multiple contacts at once with +91 validation."
+                    disabled={!user || !canAdd}
+                    disabledReason={!canAdd ? 'Requires contact creation permission.' : 'Sign in to add contacts.'}
+                    onClick={() => {
+                      bulkForm.setFieldsValue({
+                        contacts: [{ consentGiven: true }, { consentGiven: true }],
+                      });
+                      setBulkOpen(true);
+                    }}
+                  />
+                  <IconActionButton
+                    variant="primary"
+                    icon={<PlusOutlined />}
+                    title="Add Contact"
+                    description="Add a single contact with +91 mobile number, group, and custom fields."
+                    disabled={!user || !canAdd}
+                    disabledReason={!canAdd ? 'Requires contact creation permission.' : 'Sign in to add contacts.'}
+                    onClick={() => setAddOpen(true)}
+                  />
+                </Space>
+              ),
+            }}
             items={[
               {
                 key: 'contacts',
@@ -755,14 +768,19 @@ export default function ContactsPage() {
                           {
                             title: 'Details',
                             dataIndex: 'custom_data',
+                            width: 240,
+                            ellipsis: { showTitle: false },
                             sorter: false,
                             render: (cd) => {
                               const entries = Object.entries(cd || {}).filter(([k]) => !k.startsWith('_'));
                               if (entries.length === 0) return <Text type="secondary">—</Text>;
+                              const summary = entries.map(([k, v]) => `${k}: ${v}`).join(' · ');
                               return (
-                                <Text style={{ fontSize: 12.5, color: 'var(--neu-muted)' }}>
-                                  {entries.map(([k, v]) => `${k}: ${v}`).join(' · ')}
-                                </Text>
+                                <Tooltip title={summary}>
+                                  <Text ellipsis style={{ fontSize: 13.5, color: 'var(--neu-muted)', maxWidth: 220, display: 'inline-block', verticalAlign: 'bottom' }}>
+                                    {summary}
+                                  </Text>
+                                </Tooltip>
                               );
                             },
                           },

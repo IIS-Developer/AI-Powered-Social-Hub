@@ -149,29 +149,6 @@ export default function ReportsPage() {
         <ModuleDisabledState featureName="Reports" />
       ) : (
       <PageContainer>
-        <PageToolbar
-          right={
-            <ExportDataButton
-              filename="delivery-reports"
-              title="Delivery Logs Report"
-              columns={[
-                { key: 'delivery_type', header: 'Type' },
-                { key: 'recipient_name', header: 'Recipient' },
-                { key: 'mobile_number', header: 'Mobile' },
-                { key: 'status', header: 'Status' },
-                { key: 'event_at', header: 'Time' },
-              ]}
-              rows={deliveryLogs.map((l) => ({
-                delivery_type: l.delivery_type || '',
-                recipient_name: l.recipient_name || '',
-                mobile_number: l.mobile_number || '',
-                status: l.status || '',
-                event_at: l.event_at || '',
-              }))}
-            />
-          }
-        />
-
         {authReady && !user && (
           <Alert
             type="info"
@@ -220,6 +197,31 @@ export default function ReportsPage() {
           <SettingsTabs
             activeKey={activeTab}
             onChange={setActiveTab}
+            tabBarExtraContent={{
+              right: (
+                <ExportDataButton
+                  iconOnly
+                  tooltipTitle="Export Delivery Logs"
+                  tooltipDescription="Download delivery logs as Excel (.xlsx) or PDF."
+                  filename="delivery-reports"
+                  title="Delivery Logs Report"
+                  columns={[
+                    { key: 'delivery_type', header: 'Type' },
+                    { key: 'recipient_name', header: 'Recipient' },
+                    { key: 'mobile_number', header: 'Mobile' },
+                    { key: 'status', header: 'Status' },
+                    { key: 'event_at', header: 'Time' },
+                  ]}
+                  rows={deliveryLogs.map((l) => ({
+                    delivery_type: l.delivery_type || '',
+                    recipient_name: l.recipient_name || '',
+                    mobile_number: l.mobile_number || '',
+                    status: l.status || '',
+                    event_at: l.event_at || '',
+                  }))}
+                />
+              ),
+            }}
             items={[
               {
                 key: 'deliveryLogs',

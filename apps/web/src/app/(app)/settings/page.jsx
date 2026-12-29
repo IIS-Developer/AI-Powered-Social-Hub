@@ -37,6 +37,7 @@ import {
   ConfirmDeleteButton,
   EmptyState,
   FormModal,
+  IconActionButton,
   PageContainer,
   PageToolbar,
   StatusTag,
@@ -408,9 +409,13 @@ export default function SettingsPage() {
           }
           right={
             canEdit && (!isSuperAdmin || activeTab === 'templates') ? (
-              <ActionButton icon={<PlusOutlined />} onClick={() => openEditor('new')}>
-                {isSuperAdmin ? 'New Premade Template' : 'New Template'}
-              </ActionButton>
+              <IconActionButton
+                variant="primary"
+                icon={<PlusOutlined />}
+                title={isSuperAdmin ? 'New Premade Template' : 'New Template'}
+                description="Create a reusable WhatsApp message template with {field} placeholders."
+                onClick={() => openEditor('new')}
+              />
             ) : null
           }
         />

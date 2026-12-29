@@ -76,6 +76,7 @@ import {
   ExportDataButton,
   FilterBar,
   FormModal,
+  IconActionButton,
   PageContainer,
   PageToolbar,
   SearchInput,
@@ -772,36 +773,6 @@ export default function MessageCampaignsPage() {
         <ModuleDisabledState featureName="Message Campaigns" />
       ) : (
       <PageContainer scrollMode="table">
-        <PageToolbar
-          right={
-            <>
-              <ExportDataButton
-                filename="campaigns"
-                title="Message Campaigns"
-                columns={[
-                  { key: 'name', header: 'Campaign Name' },
-                  { key: 'status', header: 'Status' },
-                  { key: 'total_recipients', header: 'Total' },
-                  { key: 'sent_count', header: 'Sent' },
-                  { key: 'failed_count', header: 'Failed' },
-                ]}
-                rows={campaigns.map((c) => ({
-                  name: c.name,
-                  status: c.status,
-                  total_recipients: c.total_recipients ?? 0,
-                  sent_count: c.sent_count ?? 0,
-                  failed_count: c.failed_count ?? 0,
-                }))}
-              />
-              {user && canCampaignAdd && (
-                <ActionButton icon={<SendOutlined />} onClick={() => setCampaignModalOpen(true)}>
-                  Send to Contacts
-                </ActionButton>
-              )}
-            </>
-          }
-        />
-
         {authReady && !user && (
           <Alert
             type="info"
@@ -821,6 +792,42 @@ export default function MessageCampaignsPage() {
             onChange={(k) => {
               setActiveTab(k);
               if (k === 'campaigns') loadData();
+            }}
+            tabBarExtraContent={{
+              right: (
+                <Space size={8} align="center">
+                  <ExportDataButton
+                    iconOnly
+                    tooltipTitle="Export Campaigns"
+                    tooltipDescription="Download campaign summaries and delivery counts as Excel or PDF."
+                    filename="campaigns"
+                    title="Message Campaigns"
+                    columns={[
+                      { key: 'name', header: 'Campaign Name' },
+                      { key: 'status', header: 'Status' },
+                      { key: 'total_recipients', header: 'Total' },
+                      { key: 'sent_count', header: 'Sent' },
+                      { key: 'failed_count', header: 'Failed' },
+                    ]}
+                    rows={campaigns.map((c) => ({
+                      name: c.name,
+                      status: c.status,
+                      total_recipients: c.total_recipients ?? 0,
+                      sent_count: c.sent_count ?? 0,
+                      failed_count: c.failed_count ?? 0,
+                    }))}
+                  />
+                  {user && canCampaignAdd && (
+                    <IconActionButton
+                      variant="primary"
+                      icon={<SendOutlined />}
+                      title="Send to Contacts"
+                      description="Create and launch a new bulk WhatsApp campaign to saved contacts or groups."
+                      onClick={() => setCampaignModalOpen(true)}
+                    />
+                  )}
+                </Space>
+              ),
             }}
             items={[
               {

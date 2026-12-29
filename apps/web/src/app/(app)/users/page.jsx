@@ -35,6 +35,7 @@ import {
   FieldRow,
   FilterBar,
   FormModal,
+  IconActionButton,
   PageContainer,
   PageToolbar,
   PhoneNumberInput,
@@ -448,6 +449,9 @@ export default function UsersRolesPage() {
                 />
               )}
               <ExportDataButton
+                iconOnly
+                tooltipTitle="Export Team Members"
+                tooltipDescription="Download the filtered team & staff list as Excel (.xlsx) or PDF."
                 filename="team-users"
                 title="Team & Staff"
                 columns={[
@@ -465,9 +469,15 @@ export default function UsersRolesPage() {
                   status: u.is_active ? 'Active' : 'Inactive',
                 }))}
               />
-              <ActionButton icon={<PlusOutlined />} onClick={() => setModalOpen(true)} disabled={!user || !canAdd}>
-                Add User
-              </ActionButton>
+              <IconActionButton
+                variant="primary"
+                icon={<PlusOutlined />}
+                title="Add User"
+                description="Invite a new team admin or staff member with module permissions."
+                onClick={() => setModalOpen(true)}
+                disabled={!user || !canAdd}
+                disabledReason={!canAdd ? 'Requires user creation permission.' : 'Sign in to add users.'}
+              />
             </>
           }
         />

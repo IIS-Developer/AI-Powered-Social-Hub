@@ -40,6 +40,7 @@ import {
   ExportDataButton,
   FilterBar,
   FormModal,
+  IconActionButton,
   PageContainer,
   PageToolbar,
   SearchInput,
@@ -687,36 +688,6 @@ export default function WhatsAppPage() {
         <ModuleDisabledState featureName="WhatsApp" />
       ) : (
         <PageContainer scrollMode="table">
-          <PageToolbar
-            right={
-              <>
-                <ExportDataButton
-                  filename="whatsapp-accounts"
-                  title="WhatsApp Accounts"
-                  columns={[
-                    { key: 'label', header: 'Sender Name' },
-                    { key: 'phone_number', header: 'Sender Number' },
-                    { key: 'status', header: 'Status' },
-                    { key: 'messages_sent_today', header: 'Sent Today' },
-                    { key: 'daily_cap', header: 'Daily Cap' },
-                  ]}
-                  rows={accounts.map((a) => ({
-                    label: a.label,
-                    phone_number: formatSenderNumberDisplay(a).text,
-                    status: getAccountStatusLabel(a.status, a.live_status),
-                    messages_sent_today: a.messages_sent_today ?? 0,
-                    daily_cap: a.daily_cap ?? 0,
-                  }))}
-                />
-                {user && canWaAdd && (
-                  <ActionButton icon={<QrcodeOutlined />} loading={connectingLoading} onClick={() => handleQuickConnect()}>
-                    Connect WhatsApp
-                  </ActionButton>
-                )}
-              </>
-            }
-          />
-
           {authReady && !user && (
             <Alert
               type="info"
@@ -733,6 +704,43 @@ export default function WhatsAppPage() {
             <SettingsTabs
               activeKey={activeTab}
               onChange={setActiveTab}
+              tabBarExtraContent={{
+                right: (
+                  <Space size={8} align="center">
+                    <ExportDataButton
+                      iconOnly
+                      tooltipTitle="Export WhatsApp Accounts"
+                      tooltipDescription="Download sender accounts and daily message counts as Excel or PDF."
+                      filename="whatsapp-accounts"
+                      title="WhatsApp Accounts"
+                      columns={[
+                        { key: 'label', header: 'Sender Name' },
+                        { key: 'phone_number', header: 'Sender Number' },
+                        { key: 'status', header: 'Status' },
+                        { key: 'messages_sent_today', header: 'Sent Today' },
+                        { key: 'daily_cap', header: 'Daily Cap' },
+                      ]}
+                      rows={accounts.map((a) => ({
+                        label: a.label,
+                        phone_number: formatSenderNumberDisplay(a).text,
+                        status: getAccountStatusLabel(a.status, a.live_status),
+                        messages_sent_today: a.messages_sent_today ?? 0,
+                        daily_cap: a.daily_cap ?? 0,
+                      }))}
+                    />
+                    {user && canWaAdd && (
+                      <IconActionButton
+                        variant="primary"
+                        icon={<QrcodeOutlined />}
+                        title="Connect WhatsApp"
+                        description="Link a new WhatsApp sender phone via QR code or pairing code."
+                        loading={connectingLoading}
+                        onClick={() => handleQuickConnect()}
+                      />
+                    )}
+                  </Space>
+                ),
+              }}
               items={[
                 {
                   key: 'accounts',

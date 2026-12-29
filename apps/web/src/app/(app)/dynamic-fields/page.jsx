@@ -40,6 +40,7 @@ import {
   FieldRow,
   FilterBar,
   FormModal,
+  IconActionButton,
   PageContainer,
   PageToolbar,
   SearchInput,
@@ -286,6 +287,9 @@ export default function DynamicFieldsPage() {
                 />
               )}
               <ExportDataButton
+                iconOnly
+                tooltipTitle="Export Custom Fields"
+                tooltipDescription="Download configured custom field definitions as Excel (.xlsx) or PDF."
                 filename="custom-fields"
                 title="Custom Fields"
                 columns={[
@@ -303,20 +307,27 @@ export default function DynamicFieldsPage() {
                   status: f.is_active ? 'Active' : 'Inactive',
                 }))}
               />
-              <AppButton icon={<DownloadOutlined />} onClick={handleDownloadSampleExcel} disabled={!user || (isSuperAdmin && !selectedClientId)}>
-                Sample Excel (.xlsx)
-              </AppButton>
-              <ActionButton
+              <IconActionButton
+                icon={<DownloadOutlined />}
+                title="Sample Excel (.xlsx)"
+                description="Download a sample Excel sheet containing all active custom field columns."
+                onClick={handleDownloadSampleExcel}
+                disabled={!user || (isSuperAdmin && !selectedClientId)}
+                disabledReason={isSuperAdmin && !selectedClientId ? 'Select an organization first.' : 'Sign in to download sample.'}
+              />
+              <IconActionButton
+                variant="primary"
                 icon={<PlusOutlined />}
+                title="Add Custom Field"
+                description="Create a new contact field for Excel imports and PDF template mapping."
                 onClick={() => {
                   form.resetFields();
                   setSelectedFieldType('text');
                   setModalOpen(true);
                 }}
                 disabled={!user || !canAdd}
-              >
-                Add Field
-              </ActionButton>
+                disabledReason={!canAdd ? 'Requires field creation permission.' : 'Sign in to add fields.'}
+              />
             </>
           }
         />

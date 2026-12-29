@@ -180,6 +180,7 @@ export default function AppTable({
   tableId,
   hideColumnManager = false,
   autoHeight,
+  maxBodyHeight = 400,
   'aria-label': ariaLabel,
   // Server-side mode: parent owns pagination/sort/filter state.
   // Pass serverPagination={{current,pageSize,total}} and onTableChange(info)
@@ -192,6 +193,7 @@ export default function AppTable({
   const [hiddenKeys, setHiddenKeys] = useState(() => new Set());
   const surfaceRef = useRef(null);
   const [measuredY, setMeasuredY] = useState(undefined);
+  const [isTableFill, setIsTableFill] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -210,16 +212,27 @@ export default function AppTable({
     const el = surfaceRef.current;
     if (!el || typeof window === 'undefined') return undefined;
     const insideTableContainer = autoHeight === true || Boolean(el.closest('.sh-page-container--table'));
-    if (!insideTableContainer) return undefined;
+    setIsTableFill(insideTableContainer);
+
+    if (!insideTableContainer) {
+      setMeasuredY(maxBodyHeight);
+      return undefined;
+    }
 
     const computeHeight = () => {
       if (window.innerWidth < 768) {
-        setMeasuredY(Math.min(420, Math.max(220, Math.round(window.innerHeight * 0.48))));
+        setMeasuredY(Math.min(420, Math.max(240, Math.round(window.innerHeight * 0.48))));
         return;
       }
       const rect = el.getBoundingClientRect();
-      if (rect.height > 120) {
-        setMeasuredY(Math.max(220, Math.floor(rect.height - 92)));
+      const theadH = el.querySelector('.ant-table-thead')?.getBoundingClientRect().height || 42;
+      const pagEl = el.querySelector('.ant-table-pagination');
+      const pagH = pagEl ? pagEl.getBoundingClientRect().height + 16 : 12;
+      if (rect.height > 140) {
+        setMeasuredY(Math.max(220, Math.floor(rect.height - theadH - pagH - 18)));
+      } else {
+        const avail = Math.max(240, Math.floor(window.innerHeight - rect.top - theadH - pagH - 36));
+        setMeasuredY(avail);
       }
     };
 
@@ -232,7 +245,7 @@ export default function AppTable({
       ro.disconnect();
       window.removeEventListener('resize', computeHeight);
     };
-  }, [autoHeight, scroll]);
+  }, [autoHeight, maxBodyHeight, scroll]);
 
   const serverSide = serverPagination != null || typeof onTableChange === 'function';
 
@@ -364,17 +377,8 @@ export default function AppTable({
       return {
         ...col,
         title: (
-          <div
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              gap: 8,
-              width: '100%',
-            }}
-          >
+          <div style={{ paddingRight: 28 }}>
             <span>{col.title}</span>
-            {columnManagerBtn}
           </div>
         ),
       };
@@ -407,9 +411,21 @@ export default function AppTable({
       ref={surfaceRef}
       role="region"
       aria-label={ariaLabel || 'Data table'}
-      className={`neu-table-surface${measuredY !== undefined ? ' sh-table-autoheight' : ''}${surfaceClassName ? ` ${surfaceClassName}` : ''}`}
-      style={measuredY !== undefined ? { flex: '1 1 0%', minHeight: 0, display: 'flex', flexDirection: 'column' } : undefined}
+      className={`neu-table-surface${isTableFill ? ' sh-table-autoheight' : ''}${surfaceClassName ? ` ${surfaceClassName}` : ''}`}
+      style={isTableFill ? { flex: '1 1 0%', minHeight: 0, display: 'flex', flexDirection: 'column' } : undefined}
     >
+      {columnManagerBtn && (
+        <div
+          style={{
+            position: 'absolute',
+            top: 16,
+            right: 16,
+            zIndex: 6,
+          }}
+        >
+          {columnManagerBtn}
+        </div>
+      )}
       {table}
     </div>
   );

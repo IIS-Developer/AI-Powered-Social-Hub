@@ -1,0 +1,125 @@
+'use client';
+
+import React, { forwardRef, useState } from 'react';
+import { DownOutlined } from '@ant-design/icons';
+import { Button, Dropdown, Tooltip } from 'antd';
+
+/**
+ * Compact 38x38 soft-neumorphic icon-only action button with a rich
+ * neumorphic hover/focus tooltip (title + 1-line description), disabled
+ * tooltip wrapper, and optional Dropdown integration without tooltip overlap.
+ */
+const IconActionButton = forwardRef(function IconActionButton(
+  {
+    icon,
+    title,
+    description,
+    variant = 'default',
+    type,
+    disabled = false,
+    disabledReason,
+    loading = false,
+    danger = false,
+    onClick,
+    menu,
+    dropdownProps,
+    placement = 'bottom',
+    className = '',
+    style,
+    'aria-label': ariaLabel,
+    ...rest
+  },
+  ref,
+) {
+  const [menuOpen, setMenuOpen] = useState(false);
+
+  const btnType = type ?? (variant === 'primary' ? 'primary' : 'default');
+  const label = ariaLabel || title || 'Action';
+
+  const tooltipContent = (
+    <div style={{ maxWidth: 250, lineHeight: 1.4 }}>
+      <div style={{ fontWeight: 700, fontSize: 13, color: 'var(--neu-heading)' }}>{title}</div>
+      {description && (
+        <div style={{ fontSize: 12, fontWeight: 400, color: 'var(--neu-text)', marginTop: 2 }}>
+          {description}
+        </div>
+      )}
+      {disabled && disabledReason && (
+        <div style={{ fontSize: 11.5, fontWeight: 500, color: 'var(--neu-warning)', marginTop: 3 }}>
+          {disabledReason}
+        </div>
+      )}
+    </div>
+  );
+
+  const buttonNode = (
+    <Button
+      ref={ref}
+      type={btnType}
+      danger={danger}
+      loading={loading}
+      disabled={disabled}
+      onClick={onClick}
+      aria-label={label}
+      className={`sh-icon-action-btn${className ? ` ${className}` : ''}`}
+      style={{
+        width: 38,
+        minWidth: 38,
+        height: 38,
+        minHeight: 38,
+        padding: 0,
+        borderRadius: 'var(--neu-radius-sm)',
+        position: 'relative',
+        ...style,
+      }}
+      {...rest}
+    >
+      {icon}
+      {menu && (
+        <DownOutlined
+          aria-hidden="true"
+          style={{
+            fontSize: 8,
+            position: 'absolute',
+            right: 4,
+            bottom: 4,
+            opacity: 0.75,
+          }}
+        />
+      )}
+    </Button>
+  );
+
+  const wrappedButton = (
+    <Tooltip
+      title={tooltipContent}
+      trigger={['hover', 'focus']}
+      mouseEnterDelay={0.15}
+      placement={placement}
+      open={menuOpen ? false : undefined}
+    >
+      <span style={{ display: 'inline-flex' }}>{buttonNode}</span>
+    </Tooltip>
+  );
+
+  if (menu) {
+    return (
+      <Dropdown
+        menu={menu}
+        disabled={disabled}
+        trigger={['click']}
+        onOpenChange={(open) => {
+          setMenuOpen(open);
+          dropdownProps?.onOpenChange?.(open);
+        }}
+        {...dropdownProps}
+      >
+        {wrappedButton}
+      </Dropdown>
+    );
+  }
+
+  return wrappedButton;
+});
+
+export default IconActionButton;

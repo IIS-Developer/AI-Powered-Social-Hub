@@ -50,6 +50,7 @@ export {
   SearchInput,
   UploadDropzone,
 } from './forms/FormParts';
+export { default as IconActionButton } from './IconActionButton';
 
 // Feedback
 export { default as PageHeader } from './PageHeader';

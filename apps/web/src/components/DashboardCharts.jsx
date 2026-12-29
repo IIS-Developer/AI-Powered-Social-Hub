@@ -2,7 +2,7 @@
 
 import React from 'react';
 import Link from 'next/link';
-import { Segmented, Typography } from 'antd';
+import { Col, Row, Segmented, Typography } from 'antd';
 import {
   BarChart,
   CHART_PALETTE,
@@ -10,6 +10,7 @@ import {
   LineChart,
   ProgressRing,
 } from './shared';
+import { NEU_TOKENS } from '../lib/themeTokens';
 
 const { Text } = Typography;
 
@@ -23,12 +24,20 @@ export default function DashboardCharts({ user, days = 30, onDaysChange, data, l
   const labels = data?.labels || [];
 
   const rangeControl = (
-    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
-      <Text strong style={{ fontSize: 13.5, color: 'var(--neu-heading)' }}>
+    <div
+      style={{
+        display: 'flex',
+        flexWrap: 'wrap',
+        justifyContent: 'space-between',
+        alignItems: 'center',
+        gap: 12,
+        minWidth: 0,
+      }}
+    >
+      <Text strong style={{ fontSize: 16, color: 'var(--neu-heading)' }}>
         Activity &amp; Trends
       </Text>
       <Segmented
-        size="small"
         value={days}
         onChange={onDaysChange}
         options={[
@@ -49,7 +58,7 @@ export default function DashboardCharts({ user, days = 30, onDaysChange, data, l
     const clientSegs = (data?.clientsByStatus || []).map((r) => ({
       label: String(r.status || 'unknown').toUpperCase(),
       value: r.count,
-      color: r.status === 'active' ? '#0D9488' : r.status === 'suspended' ? '#D97706' : '#64748B',
+      color: r.status === 'active' ? NEU_TOKENS.success : r.status === 'suspended' ? NEU_TOKENS.warning : NEU_TOKENS.muted,
     }));
     const topClientItems = (data?.topClientsByUsage || []).map((c) => ({
       label: c.name,
@@ -59,56 +68,72 @@ export default function DashboardCharts({ user, days = 30, onDaysChange, data, l
       label: String(e.error_type || 'other').toUpperCase(),
       value: e.count,
     }));
+    const summarySpanXl = errItems.length > 0 ? 8 : 12;
 
     return (
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 16, minWidth: 0 }}>
         {rangeControl}
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: 12 }}>
-          <LineChart
-            title="Platform Messages"
-            summary={`${sentTotal.toLocaleString()} sent · ${failedTotal.toLocaleString()} failed in ${days}d (${rate}% delivered)`}
-            action={<Link href="/reports" style={{ fontSize: 12 }}>Details →</Link>}
-            labels={labels}
-            series={[
-              { name: 'Sent', data: data?.platformMessagesPerDay?.sent || [], color: CHART_PALETTE[0] },
-              { name: 'Failed', data: data?.platformMessagesPerDay?.failed || [], color: CHART_PALETTE[4] },
-            ]}
-            loading={loading}
-          />
-          <LineChart
-            title="Platform PDFs Generated"
-            summary={`${pdfTotal.toLocaleString()} personalized PDFs built in ${days} days`}
-            action={<Link href="/reports" style={{ fontSize: 12 }}>Details →</Link>}
-            labels={labels}
-            series={[{ name: 'PDFs', data: data?.platformPdfsPerDay || [], color: CHART_PALETTE[1] }]}
-            loading={loading}
-          />
-          <DonutChart
-            title="Workspaces by Status"
-            summary="Distribution of active and suspended client workspaces"
-            action={<Link href="/super-admin" style={{ fontSize: 12 }}>Manage →</Link>}
-            segments={clientSegs}
-            centerLabel="Clients"
-            loading={loading}
-          />
-          <BarChart
-            title="Top Workspaces by Activity"
-            summary="Combined messages sent and PDFs generated"
-            action={<Link href="/super-admin" style={{ fontSize: 12 }}>View all →</Link>}
-            items={topClientItems}
-            horizontal
-            loading={loading}
-          />
-          {errItems.length > 0 && (
-            <BarChart
-              title={`Errors by Source (${days}d)`}
-              summary="Grouped across frontend, backend, worker, WhatsApp, and DB"
-              action={<Link href="/reports" style={{ fontSize: 12 }}>Error logs →</Link>}
-              items={errItems}
+        <Row gutter={[16, 16]}>
+          <Col xs={24} lg={12} style={{ minWidth: 0 }}>
+            <LineChart
+              title="Platform Messages"
+              summary={`${sentTotal.toLocaleString()} sent · ${failedTotal.toLocaleString()} failed in ${days}d (${rate}% delivered)`}
+              action={<Link href="/reports" style={{ fontSize: 13.5, fontWeight: 600 }}>Details →</Link>}
+              labels={labels}
+              emptyText={`No messages sent in the last ${days} days`}
+              series={[
+                { name: 'Sent', data: data?.platformMessagesPerDay?.sent || [], color: CHART_PALETTE[0] },
+                { name: 'Failed', data: data?.platformMessagesPerDay?.failed || [], color: NEU_TOKENS.danger },
+              ]}
               loading={loading}
             />
+          </Col>
+          <Col xs={24} lg={12} style={{ minWidth: 0 }}>
+            <LineChart
+              title="Platform PDFs Generated"
+              summary={`${pdfTotal.toLocaleString()} personalized PDFs built in ${days} days`}
+              action={<Link href="/reports" style={{ fontSize: 13.5, fontWeight: 600 }}>Details →</Link>}
+              labels={labels}
+              emptyText={`No PDFs generated in the last ${days} days`}
+              series={[{ name: 'PDFs', data: data?.platformPdfsPerDay || [], color: CHART_PALETTE[1] }]}
+              loading={loading}
+            />
+          </Col>
+          <Col xs={24} md={12} xl={summarySpanXl} style={{ minWidth: 0 }}>
+            <DonutChart
+              title="Workspaces by Status"
+              summary="Distribution of active and suspended client workspaces"
+              action={<Link href="/super-admin" style={{ fontSize: 13.5, fontWeight: 600 }}>Manage →</Link>}
+              segments={clientSegs}
+              centerLabel="Clients"
+              emptyText="No client workspaces created yet"
+              loading={loading}
+            />
+          </Col>
+          <Col xs={24} md={12} xl={summarySpanXl} style={{ minWidth: 0 }}>
+            <BarChart
+              title="Top Workspaces by Activity"
+              summary="Combined messages sent and PDFs generated"
+              action={<Link href="/super-admin" style={{ fontSize: 13.5, fontWeight: 600 }}>View all →</Link>}
+              items={topClientItems}
+              horizontal
+              emptyText={`No workspace activity in the last ${days} days`}
+              loading={loading}
+            />
+          </Col>
+          {errItems.length > 0 && (
+            <Col xs={24} md={24} xl={8} style={{ minWidth: 0 }}>
+              <BarChart
+                title={`Errors by Source (${days}d)`}
+                summary="Grouped across frontend, backend, worker, WhatsApp, and DB"
+                action={<Link href="/reports" style={{ fontSize: 13.5, fontWeight: 600 }}>Error logs →</Link>}
+                items={errItems}
+                emptyText={`No errors recorded in the last ${days} days`}
+                loading={loading}
+              />
+            </Col>
           )}
-        </div>
+        </Row>
       </div>
     );
   }
@@ -131,102 +156,127 @@ export default function DashboardCharts({ user, days = 30, onDaysChange, data, l
       ]
     : [];
 
+  const summaryCharts = [
+    data?.campaignsByStatus && (
+      <DonutChart
+        key="campaigns"
+        title="Campaigns by Status"
+        summary="Current breakdown of all bulk campaigns"
+        action={<Link href="/campaigns" style={{ fontSize: 13.5, fontWeight: 600 }}>View all →</Link>}
+        segments={data.campaignsByStatus.map((r) => ({
+          label: String(r.status || 'draft').toUpperCase(),
+          value: r.count,
+        }))}
+        centerLabel="Campaigns"
+        emptyText="No campaigns created yet"
+        loading={loading}
+      />
+    ),
+    data?.pdfDeliveriesByStatus && (
+      <DonutChart
+        key="deliveries"
+        title="PDF Deliveries by Status"
+        summary="Delivery outcomes across WhatsApp sends"
+        action={<Link href="/reports" style={{ fontSize: 13.5, fontWeight: 600 }}>Logs →</Link>}
+        segments={data.pdfDeliveriesByStatus.map((r) => ({
+          label: String(r.status || 'pending').toUpperCase(),
+          value: r.count,
+        }))}
+        centerLabel="Deliveries"
+        emptyText="No PDF deliveries recorded yet"
+        loading={loading}
+      />
+    ),
+    data?.whatsappByStatus && (
+      <DonutChart
+        key="whatsapp"
+        title="WhatsApp Senders"
+        summary="Linked vs offline sender accounts"
+        action={<Link href="/whatsapp" style={{ fontSize: 13.5, fontWeight: 600 }}>WhatsApp →</Link>}
+        segments={data.whatsappByStatus.map((r) => ({
+          label: String(r.status || 'offline').toUpperCase(),
+          value: r.count,
+          color: r.status === 'connected' ? NEU_TOKENS.success : NEU_TOKENS.muted,
+        }))}
+        centerLabel="Senders"
+        emptyText="No WhatsApp accounts added yet"
+        loading={loading}
+      />
+    ),
+  ].filter(Boolean);
+
+  const clientSummaryXl = summaryCharts.length >= 3 ? 8 : 12;
+
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 16, minWidth: 0 }}>
       {rangeControl}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: 12 }}>
+      <Row gutter={[16, 16]}>
         {data?.messagesPerDay && (
-          <LineChart
-            title="Messages Sent vs Failed"
-            summary={`${msgSent.toLocaleString()} sent in ${days} days, ${msgRate}% delivered`}
-            action={<Link href="/campaigns" style={{ fontSize: 12 }}>Campaigns →</Link>}
-            labels={labels}
-            series={[
-              { name: 'Sent', data: data.messagesPerDay.sent || [], color: CHART_PALETTE[0] },
-              { name: 'Failed', data: data.messagesPerDay.failed || [], color: CHART_PALETTE[4] },
-            ]}
-            loading={loading}
-          />
+          <Col xs={24} lg={12} style={{ minWidth: 0 }}>
+            <LineChart
+              title="Messages Sent vs Failed"
+              summary={`${msgSent.toLocaleString()} sent in ${days} days, ${msgRate}% delivered`}
+              action={<Link href="/campaigns" style={{ fontSize: 13.5, fontWeight: 600 }}>Campaigns →</Link>}
+              labels={labels}
+              emptyText={`No messages sent in the last ${days} days`}
+              series={[
+                { name: 'Sent', data: data.messagesPerDay.sent || [], color: CHART_PALETTE[0] },
+                { name: 'Failed', data: data.messagesPerDay.failed || [], color: NEU_TOKENS.danger },
+              ]}
+              loading={loading}
+            />
+          </Col>
         )}
         {data?.pdfsPerDay && (
-          <LineChart
-            title="PDFs Generated"
-            summary={`${pdfTotal.toLocaleString()} PDFs generated in ${days} days`}
-            action={<Link href="/template-studio" style={{ fontSize: 12 }}>Studio →</Link>}
-            labels={labels}
-            series={[{ name: 'PDFs', data: data.pdfsPerDay, color: CHART_PALETTE[1] }]}
-            loading={loading}
-          />
+          <Col xs={24} lg={12} style={{ minWidth: 0 }}>
+            <LineChart
+              title="PDFs Generated"
+              summary={`${pdfTotal.toLocaleString()} PDFs generated in ${days} days`}
+              action={<Link href="/template-studio" style={{ fontSize: 13.5, fontWeight: 600 }}>Studio →</Link>}
+              labels={labels}
+              emptyText={`No PDFs generated in the last ${days} days`}
+              series={[{ name: 'PDFs', data: data.pdfsPerDay, color: CHART_PALETTE[1] }]}
+              loading={loading}
+            />
+          </Col>
         )}
         {data?.contactsPerDay && (
-          <LineChart
-            title="Contacts Added"
-            summary={`${contactsTotal.toLocaleString()} new contacts added in ${days} days`}
-            action={<Link href="/contacts" style={{ fontSize: 12 }}>Contacts →</Link>}
-            labels={labels}
-            series={[{ name: 'Contacts', data: data.contactsPerDay, color: CHART_PALETTE[3] }]}
-            loading={loading}
-          />
+          <Col xs={24} lg={12} style={{ minWidth: 0 }}>
+            <LineChart
+              title="Contacts Added"
+              summary={`${contactsTotal.toLocaleString()} new contacts added in ${days} days`}
+              action={<Link href="/contacts" style={{ fontSize: 13.5, fontWeight: 600 }}>Contacts →</Link>}
+              labels={labels}
+              emptyText={`No contacts added in the last ${days} days`}
+              series={[{ name: 'Contacts', data: data.contactsPerDay, color: CHART_PALETTE[1] }]}
+              loading={loading}
+            />
+          </Col>
         )}
-        {data?.campaignsByStatus && (
-          <DonutChart
-            title="Campaigns by Status"
-            summary="Current breakdown of all bulk campaigns"
-            action={<Link href="/campaigns" style={{ fontSize: 12 }}>View all →</Link>}
-            segments={data.campaignsByStatus.map((r) => ({
-              label: String(r.status || 'draft').toUpperCase(),
-              value: r.count,
-            }))}
-            centerLabel="Campaigns"
-            loading={loading}
-          />
-        )}
-        {data?.pdfDeliveriesByStatus && (
-          <DonutChart
-            title="PDF Deliveries by Status"
-            summary="Delivery outcomes across WhatsApp sends"
-            action={<Link href="/reports" style={{ fontSize: 12 }}>Logs →</Link>}
-            segments={data.pdfDeliveriesByStatus.map((r) => ({
-              label: String(r.status || 'pending').toUpperCase(),
-              value: r.count,
-            }))}
-            centerLabel="Deliveries"
-            loading={loading}
-          />
-        )}
-        {data?.whatsappByStatus && (
-          <DonutChart
-            title="WhatsApp Senders"
-            summary="Linked vs offline sender accounts"
-            action={<Link href="/whatsapp" style={{ fontSize: 12 }}>WhatsApp →</Link>}
-            segments={data.whatsappByStatus.map((r) => ({
-              label: String(r.status || 'offline').toUpperCase(),
-              value: r.count,
-              color: r.status === 'connected' ? '#0D9488' : '#64748B',
-            }))}
-            centerLabel="Senders"
-            loading={loading}
-          />
-        )}
-      </div>
+        {summaryCharts.map((chart, idx) => (
+          <Col key={idx} xs={24} md={12} xl={clientSummaryXl} style={{ minWidth: 0 }}>
+            {chart}
+          </Col>
+        ))}
+      </Row>
 
       {quotaRings.length > 0 && (
         <div
           className="neu-table-surface"
           style={{
-            padding: '12px 16px',
+            padding: '16px 20px',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
             flexWrap: 'wrap',
-            gap: 12,
+            gap: 14,
           }}
         >
           <div>
-            <Text strong style={{ fontSize: 13.5, display: 'block' }}>Monthly Quota Utilization</Text>
-            <Text style={{ fontSize: 12, color: 'var(--neu-muted)' }}>Live usage against workspace limits</Text>
+            <Text strong style={{ fontSize: 15, display: 'block', color: 'var(--neu-heading)' }}>Monthly Quota Utilization</Text>
+            <Text style={{ fontSize: 13.5, color: 'var(--neu-muted)' }}>Live usage against workspace limits</Text>
           </div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 18, flexWrap: 'wrap' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 20, flexWrap: 'wrap' }}>
             {quotaRings.map((r) => (
               <ProgressRing key={r.label} percent={r.pct} label={r.label} />
             ))}

@@ -901,8 +901,46 @@ textarea.ant-input:not(.ant-input-status-error):focus-visible,
   border: 1px solid #E2E2E7;
   box-shadow: var(--neu-shadow-raised-sm);
   width: 100%;
+  min-width: 0;
   max-width: 100%;
-  overflow-x: auto;
+  overflow: hidden;
+  position: relative;
+}
+
+.sh-page-container--table .ant-tabs,
+.sh-page-container--table .ant-tabs-content-holder,
+.sh-page-container--table .ant-tabs-content,
+.sh-page-container--table .ant-tabs-tabpane-active {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 0%;
+  min-height: 0;
+  min-width: 0;
+}
+
+.sh-table-autoheight .ant-table-wrapper,
+.sh-table-autoheight .ant-spin-nested-loading,
+.sh-table-autoheight .ant-spin-container {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 0%;
+  min-height: 0;
+  min-width: 0;
+}
+
+.sh-table-autoheight .ant-table {
+  flex: 1 1 0%;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.sh-table-autoheight .ant-table-pagination {
+  flex-shrink: 0;
+  margin: 10px 4px 4px !important;
+}
+
+.neu-table-surface .ant-table-body {
+  overscroll-behavior: contain;
 }
 
 .neu-table-surface .ant-table {

@@ -46,6 +46,7 @@ import {
   AppTable,
   ExportDataButton,
   FormModal,
+  IconActionButton,
   PageContainer,
   PageToolbar,
   PhoneNumberInput,
@@ -505,42 +506,6 @@ export default function SuperAdminPage() {
   return (
     <AppShell>
       <PageContainer scrollMode="table">
-        <PageToolbar
-          right={
-            <>
-              <AppButton
-                icon={<RocketOutlined style={{ color: '#D97706' }} />}
-                disabled={user?.role !== 'super_admin'}
-                onClick={() => {
-                  setModalError(null);
-                  setEditingRelease(null);
-                  releaseForm.resetFields();
-                  releaseForm.setFieldsValue({
-                    targetType: 'all_clients',
-                    status: 'published',
-                    targetClientIds: [],
-                    targetRoleNames: [],
-                  });
-                  setReleaseTargetType('all_clients');
-                  setReleaseModalOpen(true);
-                }}
-              >
-                Publish Release
-              </AppButton>
-              <ActionButton
-                icon={<PlusOutlined />}
-                disabled={user?.role !== 'super_admin'}
-                onClick={() => {
-                  setModalError(null);
-                  setClientModalOpen(true);
-                }}
-              >
-                Create Client
-              </ActionButton>
-            </>
-          }
-        />
-
         {user?.role !== 'super_admin' && (
           <Alert
             type="warning"
@@ -557,6 +522,42 @@ export default function SuperAdminPage() {
           <SettingsTabs
             activeKey={activeTab}
             onChange={setActiveTab}
+            tabBarExtraContent={{
+              right: (
+                <Space size={8} align="center">
+                  <IconActionButton
+                    icon={<RocketOutlined style={{ color: 'var(--neu-warning)' }} />}
+                    title="Publish Release"
+                    description="Create and publish a release note or announcement to workspaces."
+                    disabled={user?.role !== 'super_admin'}
+                    onClick={() => {
+                      setModalError(null);
+                      setEditingRelease(null);
+                      releaseForm.resetFields();
+                      releaseForm.setFieldsValue({
+                        targetType: 'all_clients',
+                        status: 'published',
+                        targetClientIds: [],
+                        targetRoleNames: [],
+                      });
+                      setReleaseTargetType('all_clients');
+                      setReleaseModalOpen(true);
+                    }}
+                  />
+                  <IconActionButton
+                    variant="primary"
+                    icon={<PlusOutlined />}
+                    title="Create Client"
+                    description="Provision a new client organization workspace with limits and modules."
+                    disabled={user?.role !== 'super_admin'}
+                    onClick={() => {
+                      setModalError(null);
+                      setClientModalOpen(true);
+                    }}
+                  />
+                </Space>
+              ),
+            }}
             items={[
               {
                 key: 'clients',

@@ -3,6 +3,7 @@
 import React, { useState } from 'react';
 import { DownloadOutlined, FileExcelOutlined, FilePdfOutlined } from '@ant-design/icons';
 import { Button, Dropdown } from 'antd';
+import IconActionButton from './IconActionButton';
 import { apiDownloadBlob } from '../../services/apiClient';
 import { notifyApiError, notifyWarning } from '../../lib/notify';
 
@@ -82,6 +83,9 @@ export default function ExportDataButton({
   fetchRows = null,
   disabled = false,
   size = 'middle',
+  iconOnly = false,
+  tooltipTitle,
+  tooltipDescription,
 }) {
   const [exporting, setExporting] = useState(false);
 
@@ -137,27 +141,39 @@ export default function ExportDataButton({
 
   const isDisabled = disabled || exporting || (typeof fetchRows !== 'function' && (!Array.isArray(rows) || rows.length === 0));
 
+  const exportMenu = {
+    items: [
+      {
+        key: 'xlsx',
+        icon: <FileExcelOutlined />,
+        label: 'Export Excel (.xlsx)',
+        onClick: () => handleExport('xlsx'),
+      },
+      {
+        key: 'pdf',
+        icon: <FilePdfOutlined />,
+        label: 'Export PDF',
+        onClick: () => handleExport('pdf'),
+      },
+    ],
+  };
+
+  if (iconOnly) {
+    return (
+      <IconActionButton
+        icon={<DownloadOutlined />}
+        title={tooltipTitle || `Export ${title}`}
+        description={tooltipDescription || `Download the current ${title.toLowerCase()} list as Excel or PDF.`}
+        disabled={isDisabled}
+        disabledReason={rows?.length === 0 && typeof fetchRows !== 'function' ? 'No rows available to export.' : undefined}
+        loading={exporting}
+        menu={exportMenu}
+      />
+    );
+  }
+
   return (
-    <Dropdown
-      disabled={isDisabled}
-      trigger={['click']}
-      menu={{
-        items: [
-          {
-            key: 'xlsx',
-            icon: <FileExcelOutlined />,
-            label: 'Export Excel (.xlsx)',
-            onClick: () => handleExport('xlsx'),
-          },
-          {
-            key: 'pdf',
-            icon: <FilePdfOutlined />,
-            label: 'Export PDF',
-            onClick: () => handleExport('pdf'),
-          },
-        ],
-      }}
-    >
+    <Dropdown disabled={isDisabled} trigger={['click']} menu={exportMenu}>
       <Button size={size} icon={<DownloadOutlined />} loading={exporting} disabled={isDisabled}>
         Export
       </Button>
