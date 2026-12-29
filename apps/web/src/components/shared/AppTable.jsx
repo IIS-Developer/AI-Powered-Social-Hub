@@ -225,14 +225,16 @@ export default function AppTable({
         return;
       }
       const rect = el.getBoundingClientRect();
+      const toolbarH = el.querySelector('.app-table-toolbar')?.getBoundingClientRect().height || 0;
       const theadH = el.querySelector('.ant-table-thead')?.getBoundingClientRect().height || 42;
       const pagEl = el.querySelector('.ant-table-pagination');
       const pagH = pagEl ? pagEl.getBoundingClientRect().height + 16 : 12;
+      const viewportAvail = Math.max(220, Math.floor(window.innerHeight - rect.top - toolbarH - theadH - pagH - 28));
       if (rect.height > 140) {
-        setMeasuredY(Math.max(220, Math.floor(rect.height - theadH - pagH - 18)));
+        const boxAvail = Math.max(220, Math.floor(rect.height - toolbarH - theadH - pagH - 18));
+        setMeasuredY(Math.min(boxAvail, viewportAvail));
       } else {
-        const avail = Math.max(240, Math.floor(window.innerHeight - rect.top - theadH - pagH - 36));
-        setMeasuredY(avail);
+        setMeasuredY(viewportAvail);
       }
     };
 
