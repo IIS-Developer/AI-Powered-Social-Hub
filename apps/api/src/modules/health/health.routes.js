@@ -7,6 +7,7 @@ import { PLATFORM_MODULES, FIELD_TYPES } from '@social-hub/shared';
 import { query } from '../../config/db.js';
 import { env } from '../../config/env.js';
 import { sendSuccess } from '../../utils/apiResponse.js';
+import { triggerDueScheduledCatchup } from '../../services/scheduledCatchup.service.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -125,6 +126,10 @@ router.get('/health', async (_req, res) => {
       dbOk = false;
     }
     pingCache = { checkedAt: now, ok: dbOk };
+  }
+
+  if (dbOk) {
+    triggerDueScheduledCatchup();
   }
 
   if (now - detailsCache.checkedAt >= DETAILS_CACHE_TTL_MS || (dbOk && detailsCache.tablesCount === 0)) {

@@ -9,6 +9,7 @@ import { processCampaignSend } from './modules/campaigns/campaignSend.processor.
 import { processBulkPdfGeneration } from './modules/pdf-generation/pdfGenerate.processor.js';
 import { processPdfDelivery, processPdfDeliveryRetry } from './modules/pdf-delivery/pdfDeliver.processor.js';
 import { recordErrorLog } from './services/errorLog.service.js';
+import { triggerDueScheduledCatchup } from './services/scheduledCatchup.service.js';
 
 if (process.env.WHATSAPP_SOCKET_OWNER !== 'worker') {
   markSocketOwnerProcess();
@@ -45,6 +46,7 @@ function initRuntimeOnce() {
     whatsappProvider.markStaleDisconnectedOnBoot().catch(() => {});
   }
   startEmbeddedBullWorkers();
+  triggerDueScheduledCatchup();
 }
 
 const app = createApp();
