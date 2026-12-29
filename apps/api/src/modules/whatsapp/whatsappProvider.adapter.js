@@ -569,6 +569,30 @@ export const whatsappProvider = {
     if (rt?.sock && rt.status === 'connected') return 'active';
     if (rt?.status === 'connecting') return 'connecting';
     if (rt?.status === 'qr_ready') return 'qr_ready';
+    if (process.env.VERCEL) {
+      if (row.status === 'connected') {
+        try {
+          const sessRes = await query(
+            `SELECT session_state->>'connectedAt' AS connected_at FROM whatsapp_sessions WHERE whatsapp_account_id = $1`,
+            [Number(row.id)]
+          );
+          const connectedAt = sessRes.rows[0]?.connected_at ? Number(sessRes.rows[0].connected_at) : null;
+          if (connectedAt && Date.now() - connectedAt >= WHATSAPP_SESSION_MAX_MS) {
+            await query(
+              `UPDATE whatsapp_accounts SET status = 'disconnected', updated_at = NOW() WHERE id = $1 AND status = 'connected'`,
+              [Number(row.id)]
+            ).catch(() => {});
+            return 'disconnected';
+          }
+        } catch {
+          // ignore lookup failure and trust row.status
+        }
+        return 'active';
+      }
+      if (row.status === 'qr_ready' || row.status === 'connecting') {
+        return row.status;
+      }
+    }
     if (env.nodeEnv === 'test' && row.status === 'connected' && (await isTestSessionMode(row.id))) {
       return 'active';
     }
