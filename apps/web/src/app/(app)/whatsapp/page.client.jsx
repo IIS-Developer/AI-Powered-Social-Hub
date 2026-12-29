@@ -24,6 +24,7 @@ import ModuleDisabledState, { useIsModuleEnabled } from '../../../components/Mod
 import { useAuth } from '../../../context/AuthContext';
 import { useSessionTab } from '../../../hooks/useSessionTab';
 import { apiRequest, clearGetCache, getCachedResponse } from '../../../services/apiClient';
+import { subscribeWhatsappQrStream } from '../../../lib/whatsappQrStream';
 import { socketClient } from '../../../services/socketClient';
 import { hasPermission } from '../../../lib/permissions';
 import { formatDateTime, formatDisplayPhone, formatSenderNumberDisplay } from '../../../lib/format';
@@ -208,25 +209,41 @@ export default function WhatsAppPage() {
 
   useEffect(() => {
     if (!user || !qrInfo?.accountId || qrInfo.status === 'connected' || qrInfo.status === 'disconnected' || qrInfo.status === 'qr_expired') return;
+
+    const handleConnected = async (d) => {
+      const accId = Number(qrInfo.accountId);
+      const now = Date.now();
+      const prev = connectedNoticeRef.current;
+      setQrInfo(null);
+      if (prev.accountId === accId && now - prev.ts < 15_000) {
+        return;
+      }
+      connectedNoticeRef.current = { accountId: accId, ts: now };
+      clearGetCache('/whatsapp/accounts');
+      notifySuccess('Connected', `WhatsApp connected (${d.phoneNumber || d.label})!`, {
+        key: `wa-connected-${accId}`,
+      });
+      await loadData();
+    };
+
+    const stopStream = subscribeWhatsappQrStream(qrInfo.accountId, {
+      clientId: platformOpt.clientId,
+      onUpdate: (d) => {
+        if (d.status === 'connected') {
+          void handleConnected(d);
+          return;
+        }
+        setQrInfo((prev) => (prev ? { ...prev, ...d } : null));
+      },
+    });
+
     const timer = setInterval(async () => {
       if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
       try {
         const res = await apiRequest(`/whatsapp/${qrInfo.accountId}/qr`, { auth: true, ...platformOpt });
         const d = res.data || {};
         if (d.status === 'connected') {
-          const accId = Number(qrInfo.accountId);
-          const now = Date.now();
-          const prev = connectedNoticeRef.current;
-          setQrInfo(null);
-          if (prev.accountId === accId && now - prev.ts < 15_000) {
-            return;
-          }
-          connectedNoticeRef.current = { accountId: accId, ts: now };
-          clearGetCache('/whatsapp/accounts');
-          notifySuccess('Connected', `WhatsApp connected (${d.phoneNumber || d.label})!`, {
-            key: `wa-connected-${accId}`,
-          });
-          await loadData();
+          await handleConnected(d);
           return;
         }
         setQrInfo((prev) => (prev ? { ...prev, ...d } : null));
@@ -234,7 +251,10 @@ export default function WhatsAppPage() {
         // ignore transient poll failure while connecting
       }
     }, 5000);
-    return () => clearInterval(timer);
+    return () => {
+      stopStream();
+      clearInterval(timer);
+    };
   }, [user, qrInfo?.accountId, qrInfo?.status, loadData, platformOpt]);
 
   const handleQuickConnect = async (force = false) => {

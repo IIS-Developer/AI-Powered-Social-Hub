@@ -331,6 +331,106 @@ router.post(
 );
 
 router.get(
+  '/:id/qr-stream',
+  authenticate,
+  resolveWhatsappScope,
+  requireModule(MODULE_KEYS.WHATSAPP),
+  requirePermission(PERMISSIONS.WHATSAPP_VIEW),
+  async (req, res, next) => {
+    try {
+      const accId = Number(req.params.id);
+      await assertStaffAssigned(req, accId);
+      const accRes = await query(
+        `SELECT id, client_id, label, phone_number, status
+         FROM whatsapp_accounts
+         WHERE id = $1 AND client_id IS NOT DISTINCT FROM $2`,
+        [accId, req.tenantId]
+      );
+      if (accRes.rowCount === 0) {
+        throw new AppError('WhatsApp account not found.', { statusCode: 404, code: 'WHATSAPP_NOT_FOUND' });
+      }
+      const acc = accRes.rows[0];
+
+      res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
+      res.setHeader('Cache-Control', 'no-cache, no-transform');
+      res.setHeader('Connection', 'keep-alive');
+      res.setHeader('X-Accel-Buffering', 'no');
+      res.flushHeaders?.();
+
+      let closed = false;
+      req.on('close', () => {
+        closed = true;
+      });
+
+      const currentRt = whatsappProvider.getRuntimeStatus(accId);
+      if (!currentRt || (currentRt.status !== 'qr_ready' && currentRt.status !== 'connecting' && currentRt.status !== 'connected')) {
+        if (acc.status !== 'connected') {
+          void whatsappProvider
+            .initConnection({
+              clientId: req.tenantId,
+              accountId: accId,
+              label: acc.label || `Account ${accId}`,
+              phoneNumber: acc.phone_number,
+              method: 'qr',
+              clearAuth: false,
+            })
+            .catch(() => {});
+        }
+      }
+
+      let lastFingerprint = '';
+      let pingTick = 0;
+      const pushSnapshot = async () => {
+        if (closed) return true;
+        const rt = whatsappProvider.getRuntimeStatus(accId);
+        let payload = rt;
+        if (!payload && acc.status === 'connected') {
+          payload = { accountId: accId, status: 'connected', phoneNumber: acc.phone_number || null };
+        }
+        if (payload) {
+          const fp = `${payload.status}|${payload.qrDataUrl || ''}|${payload.phoneNumber || ''}|${payload.lastError || ''}`;
+          if (fp !== lastFingerprint) {
+            lastFingerprint = fp;
+            res.write(`data: ${JSON.stringify(payload)}\n\n`);
+          }
+          if (payload.status === 'connected' || payload.status === 'qr_expired') {
+            return true;
+          }
+        }
+        pingTick += 1;
+        if (pingTick % 30 === 0) {
+          res.write(': keepalive\n\n');
+        }
+        return false;
+      };
+
+      const doneNow = await pushSnapshot();
+      if (doneNow || closed) {
+        res.end();
+        return;
+      }
+
+      const maxMs = 240_000;
+      const startedAt = Date.now();
+      const timer = setInterval(async () => {
+        if (closed || Date.now() - startedAt > maxMs) {
+          clearInterval(timer);
+          if (!closed) res.end();
+          return;
+        }
+        const done = await pushSnapshot().catch(() => false);
+        if (done) {
+          clearInterval(timer);
+          if (!closed) res.end();
+        }
+      }, 450);
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+router.get(
   '/:id/qr',
   authenticate,
   resolveWhatsappScope,

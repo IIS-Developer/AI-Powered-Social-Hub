@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { QrcodeOutlined, ReloadOutlined } from '@ant-design/icons';
 import { Alert, Button, Modal, Space, Typography } from 'antd';
 import { apiRequest } from '../services/apiClient';
+import { subscribeWhatsappQrStream } from '../lib/whatsappQrStream';
 import { socketClient } from '../services/socketClient';
 import { useAuth } from '../context/AuthContext';
 import { resolveErrorInfo } from '../lib/errorMessages';
@@ -95,6 +96,17 @@ export default function WhatsappQrConnectModal({
       }
     });
 
+    const stopStream = subscribeWhatsappQrStream(qrState.accountId, {
+      clientId: platformOpt.clientId,
+      onUpdate: (d) => {
+        if (d.status === 'connected') {
+          onConnected?.(Number(qrState.accountId), d.phoneNumber || null);
+          return;
+        }
+        setQrState((prev) => (prev ? { ...prev, ...d } : null));
+      },
+    });
+
     const timer = setInterval(async () => {
       if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
       try {
@@ -111,6 +123,7 @@ export default function WhatsappQrConnectModal({
     }, 5000);
 
     return () => {
+      stopStream();
       unsub();
       clearInterval(timer);
     };
