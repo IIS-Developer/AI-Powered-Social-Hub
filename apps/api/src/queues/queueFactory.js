@@ -132,6 +132,7 @@ export function getBullConnection() {
 
 export async function isRedisReachable() {
   if (process.env.NODE_ENV === 'test') return false;
+  if (process.env.VERCEL && process.env.ENABLE_VERCEL_BULLMQ !== 'true') return false;
   if (process.env.VERCEL && !process.env.REDIS_URL) return false;
   const now = Date.now();
   if (now - redisHealthCache.checkedAt < 10_000) {
@@ -207,17 +208,30 @@ export function createBullWorker(name, processor, opts = {}) {
 export async function enqueueJob({ queueName, jobName, payload, fallbackRunner, jobOpts = {} }) {
   const redisOk = await isRedisReachable();
   if (redisOk) {
-    const queue = getQueue(queueName);
-    const job = await queue.add(jobName, payload, jobOpts);
-    return {
-      queued: true,
-      mode: 'bullmq',
-      queueName,
-      bullJobId: String(job.id),
-    };
+    try {
+      const queue = getQueue(queueName);
+      const job = await queue.add(jobName, payload, jobOpts);
+      return {
+        queued: true,
+        mode: 'bullmq',
+        queueName,
+        bullJobId: String(job.id),
+      };
+    } catch (err) {
+      if (!process.env.VERCEL) throw err;
+      console.warn(`[QueueFallback:${queueName}] Redis enqueue failed, falling back:`, err?.message || err);
+    }
   }
 
   if (jobOpts?.delay && Number(jobOpts.delay) > 0) {
+    if (process.env.VERCEL) {
+      return {
+        queued: true,
+        mode: 'postgres_scheduled',
+        queueName,
+        bullJobId: null,
+      };
+    }
     throw new AppError('Scheduled delivery requires Redis & the background worker queue to be running.', {
       statusCode: 503,
       code: 'QUEUE_UNAVAILABLE',
@@ -225,7 +239,7 @@ export async function enqueueJob({ queueName, jobName, payload, fallbackRunner, 
     });
   }
 
-  if (process.env.NODE_ENV === 'production') {
+  if (process.env.NODE_ENV === 'production' && !process.env.VERCEL) {
     throw new AppError('Background processing is unavailable right now. Your request was not started.', {
       statusCode: 503,
       code: 'QUEUE_UNAVAILABLE',

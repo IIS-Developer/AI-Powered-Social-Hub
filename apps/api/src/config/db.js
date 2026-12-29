@@ -4,14 +4,16 @@ import { env } from './env.js';
 const { Pool } = pg;
 
 const STATEMENT_TIMEOUT_MS = Number(process.env.PG_STATEMENT_TIMEOUT_MS || 15000);
-const POOL_MAX = Number(process.env.PG_POOL_MAX || 5);
+const isVercel = Boolean(process.env.VERCEL);
+const POOL_MAX = Number(process.env.PG_POOL_MAX || (isVercel ? 3 : 5));
 const DEADLOCK_CODES = new Set(['40P01', '40001']);
 
 export const pool = new Pool({
   connectionString: env.databaseUrl,
-  max: Number.isFinite(POOL_MAX) && POOL_MAX > 0 ? POOL_MAX : 5,
-  idleTimeoutMillis: 10000,
+  max: Number.isFinite(POOL_MAX) && POOL_MAX > 0 ? POOL_MAX : (isVercel ? 3 : 5),
+  idleTimeoutMillis: isVercel ? 5000 : 10000,
   connectionTimeoutMillis: 10000,
+  allowExitOnIdle: isVercel,
   statement_timeout: Number.isFinite(STATEMENT_TIMEOUT_MS) && STATEMENT_TIMEOUT_MS > 0 ? STATEMENT_TIMEOUT_MS : 15000,
 });
 

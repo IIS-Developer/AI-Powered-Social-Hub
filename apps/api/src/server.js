@@ -23,8 +23,9 @@ let bootInitialized = false;
 function startEmbeddedBullWorkers() {
   if (process.env.NODE_ENV === 'test') return;
   if (process.env.EMBED_WORKERS === 'false') return;
-  if (isVercelRuntime && !process.env.REDIS_URL) return;
-  const shouldEmbed = process.env.EMBED_WORKERS === 'true' || process.env.RENDER === 'true' || isVercelRuntime;
+  // On Vercel Fluid Compute, skip continuous BullMQ Redis polling loops (saves Upstash quota & Fluid CPU);
+  // immediate jobs run in-process and scheduled jobs run via PostgreSQL scheduledCatchup.
+  const shouldEmbed = process.env.EMBED_WORKERS === 'true' || process.env.RENDER === 'true';
   if (!shouldEmbed) return;
   const opts = { concurrency: 1, drainDelay: 30, stalledInterval: 300_000, lockDuration: 60_000, lockRenewTime: 30_000 };
   embeddedWorkers.push(

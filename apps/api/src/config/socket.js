@@ -102,7 +102,7 @@ export function initSocketServer(httpServer) {
   });
 
   // Optional Redis pub/sub bridge so background worker processes can push socket events
-  const skipRedisBridge = Boolean(process.env.VERCEL && !process.env.REDIS_URL);
+  const skipRedisBridge = Boolean(process.env.VERCEL && process.env.ENABLE_VERCEL_BULLMQ !== 'true');
   const isTlsRedis = String(env.redisUrl || '').startsWith('rediss://');
   if (!skipRedisBridge) {
     try {
