@@ -5,8 +5,8 @@ import { Button, Checkbox, Empty, Input, Popover, Table, Tooltip, Typography } f
 import { MoreOutlined, ReloadOutlined, SearchOutlined } from '@ant-design/icons';
 
 const DEFAULT_PAGINATION = {
-  pageSize: 25,
-  showSizeChanger: true,
+  defaultPageSize: 25,
+  showSizeChanger: { showSearch: false },
   pageSizeOptions: ['10', '25', '50', '100'],
 };
 
@@ -301,7 +301,7 @@ export default function AppTable({
             current: serverPagination.current ?? 1,
             pageSize: serverPagination.pageSize ?? 25,
             total: serverPagination.total ?? 0,
-            showSizeChanger: true,
+            showSizeChanger: { showSearch: false },
             showTotal: (t) => `${t} total`,
             pageSizeOptions: ['10', '25', '50', '100'],
           }
