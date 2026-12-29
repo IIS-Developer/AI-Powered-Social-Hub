@@ -4,7 +4,7 @@ import cors from 'cors';
 import express from 'express';
 import helmet from 'helmet';
 import morgan from 'morgan';
-import { env } from './config/env.js';
+import { env, isAllowedCorsOrigin } from './config/env.js';
 import { errorHandler, notFoundHandler } from './middlewares/error.middleware.js';
 import { createRateLimiter } from './middlewares/rateLimit.middleware.js';
 import { requestIdMiddleware } from './middlewares/requestId.middleware.js';
@@ -37,42 +37,10 @@ export function createApp() {
       },
     })
   );
-  const allowedOrigins = new Set(
-    env.corsOrigin
-      .split(',')
-      .map((origin) => origin.trim())
-      .filter(Boolean)
-  );
-  allowedOrigins.add('http://localhost:3000');
-  allowedOrigins.add('http://127.0.0.1:3000');
-  for (const vercelHost of [
-    process.env.VERCEL_URL,
-    process.env.VERCEL_BRANCH_URL,
-    process.env.VERCEL_PROJECT_PRODUCTION_URL,
-  ]) {
-    if (vercelHost) {
-      allowedOrigins.add(`https://${String(vercelHost).trim()}`);
-    }
-  }
-
-  const baseDomain = String(process.env.APP_BASE_DOMAIN || '').trim().toLowerCase();
-  const escapedBase = baseDomain.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const prodBaseRegex = baseDomain ? new RegExp(`^https:\\/\\/([a-z0-9-]+\\.)?${escapedBase}$`, 'i') : null;
-
   app.use(
     cors({
       origin(origin, callback) {
-        if (!origin) return callback(null, true);
-        if (allowedOrigins.has(origin)) return callback(null, true);
-        if (/^http:\/\/[a-z0-9-]+\.localhost:3000$/i.test(origin)) {
-          return callback(null, true);
-        }
-        if (env.nodeEnv !== 'production' && /^https?:\/\/([a-z0-9-]+\.)?(localhost|127\.0\.0\.1)(:\d+)?$/i.test(origin)) {
-          return callback(null, true);
-        }
-        if (prodBaseRegex && prodBaseRegex.test(origin)) {
-          return callback(null, true);
-        }
+        if (isAllowedCorsOrigin(origin)) return callback(null, true);
         return callback(new AppError('Origin not allowed by CORS policy.', { statusCode: 403, code: 'CORS_FORBIDDEN' }));
       },
       credentials: true,

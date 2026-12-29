@@ -33,17 +33,18 @@ export function subscribeSocketStatus(cb) {
 }
 
 function resolveSocketOrigin() {
-  const base = String(process.env.NEXT_PUBLIC_API_BASE_URL || '').trim();
-  if (!base || base.startsWith('/')) {
-    if (typeof window !== 'undefined') {
-      const { origin, hostname } = window.location;
-      if (hostname !== 'localhost' && hostname !== '127.0.0.1') {
-        return origin;
-      }
+  if (typeof window !== 'undefined') {
+    const { origin, hostname } = window.location;
+    const isLocalHost = hostname === 'localhost' || hostname === '127.0.0.1' || hostname.endsWith('.localhost');
+    if (!isLocalHost) {
+      return origin;
     }
-    return 'http://localhost:4000';
   }
-  return base.replace(/\/api\/v1\/?$/i, '');
+  const base = String(process.env.NEXT_PUBLIC_API_BASE_URL || '').trim();
+  if (base && !base.startsWith('/')) {
+    return base.replace(/\/api\/v1\/?$/i, '');
+  }
+  return 'http://localhost:4000';
 }
 
 function attachAllListeners(sock) {

@@ -1,6 +1,6 @@
 import { Server } from 'socket.io';
 import Redis from 'ioredis';
-import { env } from './env.js';
+import { env, isAllowedCorsOrigin } from './env.js';
 import { query } from './db.js';
 import { parseCookies, verifyAccessToken } from '../utils/jwt.js';
 
@@ -25,7 +25,10 @@ function extractSocketToken(socket) {
 export function initSocketServer(httpServer) {
   const io = new Server(httpServer, {
     cors: {
-      origin: env.corsOrigin,
+      origin(origin, callback) {
+        if (isAllowedCorsOrigin(origin)) return callback(null, true);
+        return callback(new Error('Origin not allowed by CORS policy.'));
+      },
       credentials: true,
     },
   });
@@ -99,38 +102,43 @@ export function initSocketServer(httpServer) {
   });
 
   // Optional Redis pub/sub bridge so background worker processes can push socket events
-  try {
-    redisSub = new Redis(env.redisUrl, {
-      maxRetriesPerRequest: 1,
-      lazyConnect: true,
-      retryStrategy: () => null,
-    });
-    redisSub.on('error', () => {});
-    redisSub
-      .connect()
-      .then(() => redisSub.subscribe(SOCKET_BRIDGE_CHANNEL))
-      .then(() => {
-        redisSub.on('message', (_channel, raw) => {
-          try {
-            const { clientId, event, payload } = JSON.parse(raw);
-            if (event) {
-              if (clientId) {
-                io.to(`client:${Number(clientId)}`).to('admin').emit(event, payload);
-              } else {
-                io.to('admin').emit(event, payload);
-              }
-            }
-          } catch {
-            // ignore malformed bridge message
-          }
-        });
-      })
-      .catch(() => {
-        redisSub?.disconnect();
-        redisSub = null;
+  const skipRedisBridge = Boolean(process.env.VERCEL && !process.env.REDIS_URL);
+  const isTlsRedis = String(env.redisUrl || '').startsWith('rediss://');
+  if (!skipRedisBridge) {
+    try {
+      redisSub = new Redis(env.redisUrl, {
+        maxRetriesPerRequest: 1,
+        lazyConnect: true,
+        ...(isTlsRedis ? { tls: { rejectUnauthorized: false } } : {}),
+        retryStrategy: () => null,
       });
-  } catch {
-    redisSub = null;
+      redisSub.on('error', () => {});
+      redisSub
+        .connect()
+        .then(() => redisSub.subscribe(SOCKET_BRIDGE_CHANNEL))
+        .then(() => {
+          redisSub.on('message', (_channel, raw) => {
+            try {
+              const { clientId, event, payload } = JSON.parse(raw);
+              if (event) {
+                if (clientId) {
+                  io.to(`client:${Number(clientId)}`).to('admin').emit(event, payload);
+                } else {
+                  io.to('admin').emit(event, payload);
+                }
+              }
+            } catch {
+              // ignore malformed bridge message
+            }
+          });
+        })
+        .catch(() => {
+          redisSub?.disconnect();
+          redisSub = null;
+        });
+    } catch {
+      redisSub = null;
+    }
   }
 
   ioInstance = io;
@@ -153,11 +161,14 @@ export async function emitToClient(clientId, event, payload) {
   }
 
   // Called from worker process (no ioInstance): publish over Redis bridge if available
+  if (process.env.VERCEL && !process.env.REDIS_URL) return;
   try {
     if (!redisPub) {
+      const isTlsRedis = String(env.redisUrl || '').startsWith('rediss://');
       redisPub = new Redis(env.redisUrl, {
         maxRetriesPerRequest: 1,
         lazyConnect: true,
+        ...(isTlsRedis ? { tls: { rejectUnauthorized: false } } : {}),
         retryStrategy: () => null,
       });
       redisPub.on('error', () => {});

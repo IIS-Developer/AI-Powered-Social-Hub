@@ -1,5 +1,6 @@
 import React from 'react';
 import Link from 'next/link';
+import { headers } from 'next/headers';
 import {
   ArrowRightOutlined,
   BarChartOutlined,
@@ -44,7 +45,19 @@ async function getLandingContent() {
     baseUrl = /\/api\/v1$/i.test(internalRaw) ? internalRaw : `${internalRaw}/api/v1`;
   } else if (/^https?:\/\//i.test(publicRaw)) {
     baseUrl = publicRaw;
-  } else {
+  } else if (process.env.VERCEL) {
+    try {
+      const hdrs = await headers();
+      const host = hdrs.get('x-forwarded-host') || hdrs.get('host');
+      const proto = hdrs.get('x-forwarded-proto') || 'https';
+      if (host) {
+        baseUrl = `${proto}://${host}/api/v1`;
+      }
+    } catch {
+      // fall through to default
+    }
+  }
+  if (!baseUrl) {
     baseUrl = 'http://localhost:4000/api/v1';
   }
 

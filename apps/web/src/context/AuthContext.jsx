@@ -217,7 +217,7 @@ export function AuthProvider({ children }) {
       try {
         if (!getAccessToken()) {
           if (!hasSessionHint()) {
-            // Pre-warm Render in the background while the user is on the login/landing page
+            // Pre-warm the backend in the background while the user is on the login/landing page
             // so Sign In responds immediately instead of hitting a cold-start wait.
             if (typeof window !== 'undefined') {
               fetch('/api/v1/health', { credentials: 'include' }).catch(() => {});

@@ -31,11 +31,18 @@ function getApiBaseUrl() {
   return envUrl || 'http://localhost:4000/api/v1';
 }
 
-export const SWAGGER_URL =
-  process.env.NEXT_PUBLIC_SWAGGER_URL ||
-  (typeof window !== 'undefined' && window.location.hostname !== 'localhost' && window.location.hostname !== '127.0.0.1'
-    ? '/api-docs'
-    : 'http://localhost:4000/api-docs');
+function getSwaggerUrl() {
+  if (typeof window !== 'undefined') {
+    const h = window.location.hostname;
+    const isLocalHost = h === 'localhost' || h === '127.0.0.1' || h.endsWith('.localhost');
+    if (!isLocalHost) {
+      return '/api-docs';
+    }
+  }
+  return process.env.NEXT_PUBLIC_SWAGGER_URL || 'http://localhost:4000/api-docs';
+}
+
+export const SWAGGER_URL = getSwaggerUrl();
 
 /**
  * Browser sessions persist via HTTP-only cookies managed by Express;

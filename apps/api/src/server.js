@@ -10,7 +10,9 @@ import { processBulkPdfGeneration } from './modules/pdf-generation/pdfGenerate.p
 import { processPdfDelivery, processPdfDeliveryRetry } from './modules/pdf-delivery/pdfDeliver.processor.js';
 import { recordErrorLog } from './services/errorLog.service.js';
 
-markSocketOwnerProcess();
+if (process.env.WHATSAPP_SOCKET_OWNER !== 'worker') {
+  markSocketOwnerProcess();
+}
 
 const isVercelRuntime = Boolean(process.env.VERCEL);
 
@@ -20,6 +22,7 @@ let bootInitialized = false;
 function startEmbeddedBullWorkers() {
   if (process.env.NODE_ENV === 'test') return;
   if (process.env.EMBED_WORKERS === 'false') return;
+  if (isVercelRuntime && !process.env.REDIS_URL) return;
   const shouldEmbed = process.env.EMBED_WORKERS === 'true' || process.env.RENDER === 'true' || isVercelRuntime;
   if (!shouldEmbed) return;
   const opts = { concurrency: 1, drainDelay: 30, stalledInterval: 300_000, lockDuration: 60_000, lockRenewTime: 30_000 };
@@ -38,7 +41,9 @@ function startEmbeddedBullWorkers() {
 function initRuntimeOnce() {
   if (bootInitialized) return;
   bootInitialized = true;
-  whatsappProvider.markStaleDisconnectedOnBoot().catch(() => {});
+  if (!isVercelRuntime && process.env.WHATSAPP_SOCKET_OWNER !== 'worker') {
+    whatsappProvider.markStaleDisconnectedOnBoot().catch(() => {});
+  }
   startEmbeddedBullWorkers();
 }
 
@@ -65,7 +70,9 @@ async function shutdown(signal, exitCode = 0) {
   console.log(JSON.stringify({ level: 'info', scope: 'api_shutdown', signal }));
 
   const forceTimer = setTimeout(() => {
-    process.exit(exitCode || 1);
+    if (!isVercelRuntime) {
+      process.exit(exitCode || 1);
+    }
   }, 10_000);
   if (typeof forceTimer.unref === 'function') forceTimer.unref();
 
@@ -111,7 +118,9 @@ process.on('unhandledRejection', (reason) => {
     message: reason?.message || String(reason),
     stackTrace: reason?.stack || null,
   }).catch(() => {});
-  shutdown('unhandledRejection', 1);
+  if (!isVercelRuntime) {
+    shutdown('unhandledRejection', 1);
+  }
 });
 
 process.on('uncaughtException', (err) => {
@@ -131,5 +140,7 @@ process.on('uncaughtException', (err) => {
     message: err?.message || 'Uncaught exception',
     stackTrace: err?.stack || null,
   }).catch(() => {});
-  shutdown('uncaughtException', 1);
+  if (!isVercelRuntime) {
+    shutdown('uncaughtException', 1);
+  }
 });

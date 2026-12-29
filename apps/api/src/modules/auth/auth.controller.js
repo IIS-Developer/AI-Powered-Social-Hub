@@ -6,10 +6,12 @@ import { sendSuccess } from '../../utils/apiResponse.js';
 import { parseCookies } from '../../utils/jwt.js';
 import * as authService from './auth.service.js';
 
+const isSecureCookieEnv = env.nodeEnv === 'production' || Boolean(process.env.VERCEL);
+
 const COOKIE_BASE_OPTIONS = {
   httpOnly: true,
-  sameSite: env.nodeEnv === 'production' ? 'none' : 'lax',
-  secure: env.nodeEnv === 'production',
+  sameSite: isSecureCookieEnv ? 'none' : 'lax',
+  secure: isSecureCookieEnv,
   path: '/',
 };
 
@@ -151,7 +153,7 @@ function extractSlugFromOrigin(originStr) {
     if (localhostMatch) return localhostMatch[1];
 
     // Production: slug.APP_BASE_DOMAIN
-    const baseDomain = String(env.APP_BASE_DOMAIN || '').trim().toLowerCase();
+    const baseDomain = String(process.env.APP_BASE_DOMAIN || '').trim().toLowerCase();
     if (baseDomain) {
       const prodMatch = host.match(new RegExp(`^([a-z0-9][a-z0-9-]*)\\.${baseDomain.replace(/\./g, '\\.')}$`));
       if (prodMatch) return prodMatch[1];

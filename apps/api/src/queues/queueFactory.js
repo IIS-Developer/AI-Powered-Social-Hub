@@ -132,6 +132,7 @@ export function getBullConnection() {
 
 export async function isRedisReachable() {
   if (process.env.NODE_ENV === 'test') return false;
+  if (process.env.VERCEL && !process.env.REDIS_URL) return false;
   const now = Date.now();
   if (now - redisHealthCache.checkedAt < 10_000) {
     return redisHealthCache.ok;
