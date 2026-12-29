@@ -1,6 +1,6 @@
 import { getCurrentShopSlug } from '../lib/domain.js';
 
-function getApiBaseUrl() {
+export function getApiBaseUrl() {
   const envUrl = String(process.env.NEXT_PUBLIC_API_BASE_URL || '').trim().replace(/\/+$/, '');
   if (typeof window !== 'undefined') {
     const h = window.location.hostname;
