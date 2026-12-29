@@ -242,9 +242,26 @@ router.get(
             return { rows: r.rows, total: null };
           })();
 
+function sanitizeReportError(msg) {
+  if (!msg) return msg;
+  const s = String(msg);
+  if (
+    /column\s+"[^"]+"\s+of\s+relation/i.test(s) ||
+    /relation\s+"[^"]+"\s+does\s+not\s+exist/i.test(s) ||
+    /syntax\s+error\s+at\s+or\s+near/i.test(s)
+  ) {
+    return 'Delivery failed due to a temporary server error.';
+  }
+  return s;
+}
+
+      const sanitizedRows = logsRes.rows.map((r) =>
+        r.error_message ? { ...r, error_message: sanitizeReportError(r.error_message) } : r
+      );
+
       return sendSuccess(res, {
         message: 'Delivery logs retrieved.',
-        data: paginated ? paginatedData(logsRes.rows, logsRes.total, lp) : logsRes.rows,
+        data: paginated ? paginatedData(sanitizedRows, logsRes.total, lp) : sanitizedRows,
       });
     } catch (err) {
       return next(err);

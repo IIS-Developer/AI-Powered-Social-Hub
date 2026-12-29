@@ -395,16 +395,17 @@ function AppShellInner({ children }) {
   }, [authReady, user, isSuperAdmin, activeClientId, pathname, router, preloadRouteChunk, getRouteEndpoints]);
 
   const handleMenuClick = ({ key, domEvent }) => {
-    if (domEvent?.target?.closest('a')) return;
+    if (domEvent && (domEvent.metaKey || domEvent.ctrlKey || domEvent.shiftKey || domEvent.altKey)) {
+      return;
+    }
     if (!key.startsWith('/') || key === pathname) return;
     const item = NAV_ITEMS.find((n) => n.key === key);
     if (item && user && !canAccessNavItem(user, item)) {
       showDeniedToast();
       return;
     }
-    React.startTransition(() => {
-      router.push(key);
-    });
+    domEvent?.preventDefault?.();
+    router.push(key);
   };
 
   // Sidebar:
@@ -677,11 +678,10 @@ function AppShellInner({ children }) {
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
-            flexWrap: 'wrap',
-            gap: 12,
+            gap: 10,
           }}
         >
-          <Space size={10} wrap style={{ minWidth: 0 }}>
+          <Space size={8} style={{ minWidth: 0, flexShrink: 1 }}>
             <AppButton
               size="middle"
               aria-label={collapsed ? 'Expand navigation sidebar' : 'Collapse navigation sidebar'}
@@ -693,7 +693,7 @@ function AppShellInner({ children }) {
                 <Text
                   strong
                   ellipsis
-                  style={{ fontSize: 15, color: 'var(--neu-heading)', maxWidth: 220, lineHeight: 1.2 }}
+                  style={{ fontSize: 15, color: 'var(--neu-heading)', maxWidth: 180, lineHeight: 1.2 }}
                 >
                   {currentNav.label}
                 </Text>
@@ -731,7 +731,7 @@ function AppShellInner({ children }) {
             <SocketStatusChip />
           </Space>
 
-          <Space wrap size={[8, 6]} style={{ justifyContent: 'flex-end', maxWidth: '100%' }}>
+          <Space size={8} style={{ justifyContent: 'flex-end', flexShrink: 0 }}>
             <div id="sh-topbar-actions" style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }} />
             <PageActionsSlot />
             <Tooltip title={density === 'compact' ? 'Switch to Comfortable spacing' : 'Switch to Compact spacing'}>
@@ -743,9 +743,9 @@ function AppShellInner({ children }) {
                 onClick={toggleDensity}
               />
             </Tooltip>
-            <a href={landingHref}>
-              <AppButton icon={<HomeOutlined style={{ color: '#2563EB' }} />}>Landing</AppButton>
-            </a>
+            <AppButton icon={<HomeOutlined style={{ color: '#2563EB' }} />} onClick={() => router.push(landingHref)}>
+              Landing
+            </AppButton>
             <Badge dot={unseenIds.length > 0} offset={[-4, 4]}>
               <AppButton
                 aria-label="Open What's New release notes"
@@ -787,11 +787,9 @@ function AppShellInner({ children }) {
                 </AppButton>
               </>
             ) : authReady ? (
-              <Link href="/login">
-                <AppButton type="primary" icon={<LoginOutlined />}>
-                  Sign In
-                </AppButton>
-              </Link>
+              <AppButton type="primary" icon={<LoginOutlined />} onClick={() => router.push('/login')}>
+                Sign In
+              </AppButton>
             ) : (
               <div style={{ height: 34, width: 96 }} aria-hidden="true" />
             )}

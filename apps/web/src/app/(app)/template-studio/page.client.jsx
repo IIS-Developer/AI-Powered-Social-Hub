@@ -2813,7 +2813,7 @@ export default function TemplateStudioPage() {
                   </Space>
                 ) : (
                   <Text type="secondary">
-                    Click &ldquo;Add Field Spot&rdquo; and click on the PDF to place where Excel details appear.
+                    Click &ldquo;Draw Field Box&rdquo; and click on the PDF to place where Excel details appear.
                   </Text>
                 )}
               </Card>

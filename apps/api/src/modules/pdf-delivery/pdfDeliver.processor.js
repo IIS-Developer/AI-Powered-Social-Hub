@@ -20,6 +20,20 @@ const PAUSE_ERROR_CODES = new Set([
   WHATSAPP_ERROR_CODES.DAILY_CAP_REACHED,
 ]);
 
+function sanitizeDeliveryError(err) {
+  const code = String(err?.code || '');
+  const raw = String(err?.message || err || '').trim();
+  if (
+    /^(42|23|22)/.test(code) ||
+    /column\s+"[^"]+"\s+of\s+relation/i.test(raw) ||
+    /relation\s+"[^"]+"\s+does\s+not\s+exist/i.test(raw) ||
+    /syntax\s+error\s+at\s+or\s+near/i.test(raw)
+  ) {
+    return 'Delivery failed due to a temporary server error. Please try again.';
+  }
+  return raw ? raw.slice(0, 500) : 'Delivery failed.';
+}
+
 async function loadDeliveryPdfBuffer(fileRow) {
   if (fileRow?.storage_provider === 'cloudinary') {
     return fetchBufferFromUrl(fileRow.relative_path);
@@ -396,7 +410,7 @@ export async function processPdfDelivery({
             Number(doc.contact_id),
             accountState.id,
             mobile,
-            String(docErr?.message || docErr).slice(0, 500),
+            sanitizeDeliveryError(docErr),
           ]
         );
       } catch {
@@ -566,7 +580,7 @@ export async function processPdfDeliveryRetry({ tenantId, actorType = 'system', 
     } else {
       await query(
         `UPDATE document_delivery SET attempts = attempts + 1, error_message = $1, updated_at = NOW() WHERE id = $2 AND client_id = $3`,
-        [resSend.error || 'Retry failed', row.delivery_id, tenantId]
+        [sanitizeDeliveryError({ message: resSend.error || 'Retry failed' }), row.delivery_id, tenantId]
       );
       if (PAUSE_ERROR_CODES.has(resSend.errorCode)) {
         retryStoppedReason = resSend.error || 'WhatsApp sender disconnected or daily cap reached.';

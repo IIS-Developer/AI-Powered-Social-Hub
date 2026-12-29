@@ -63,13 +63,16 @@ const IconActionButton = forwardRef(function IconActionButton(
       aria-label={label}
       className={`sh-icon-action-btn${className ? ` ${className}` : ''}`}
       style={{
-        width: 38,
-        minWidth: 38,
+        width: menu ? 44 : 38,
+        minWidth: menu ? 44 : 38,
         height: 38,
         minHeight: 38,
-        padding: 0,
+        padding: menu ? '0 6px' : 0,
         borderRadius: 'var(--neu-radius-sm)',
-        position: 'relative',
+        display: 'inline-flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        gap: 3,
         ...style,
       }}
       {...rest}
@@ -79,11 +82,8 @@ const IconActionButton = forwardRef(function IconActionButton(
         <DownOutlined
           aria-hidden="true"
           style={{
-            fontSize: 8,
-            position: 'absolute',
-            right: 4,
-            bottom: 4,
-            opacity: 0.75,
+            fontSize: 9,
+            opacity: 0.78,
           }}
         />
       )}
@@ -93,8 +93,8 @@ const IconActionButton = forwardRef(function IconActionButton(
   const wrappedButton = (
     <Tooltip
       title={tooltipContent}
-      trigger={['hover', 'focus']}
-      mouseEnterDelay={0.15}
+      trigger={['hover']}
+      mouseEnterDelay={0.2}
       placement={placement}
       open={menuOpen ? false : undefined}
     >

@@ -368,22 +368,7 @@ export default function AppTable({
     [showManager, hiddenCount, hideableColumns, hiddenKeys, handleToggle, handleReset]
   );
 
-  const finalColumns = useMemo(() => {
-    if (!columnManagerBtn || visibleColumns.length === 0) return visibleColumns;
-
-    const lastIdx = visibleColumns.length - 1;
-    return visibleColumns.map((col, idx) => {
-      if (idx !== lastIdx) return col;
-      return {
-        ...col,
-        title: (
-          <div style={{ paddingRight: 28 }}>
-            <span>{col.title}</span>
-          </div>
-        ),
-      };
-    });
-  }, [visibleColumns, columnManagerBtn]);
+  const finalColumns = visibleColumns;
 
   const table = (
     <Table
@@ -416,11 +401,12 @@ export default function AppTable({
     >
       {columnManagerBtn && (
         <div
+          className="app-table-toolbar"
           style={{
-            position: 'absolute',
-            top: 16,
-            right: 16,
-            zIndex: 6,
+            display: 'flex',
+            justifyContent: 'flex-end',
+            alignItems: 'center',
+            padding: '2px 4px 6px',
           }}
         >
           {columnManagerBtn}
