@@ -501,7 +501,7 @@ export default function ReportsPage() {
                 ? [
                     {
                       key: 'audit',
-                      label: `Audit Logs (${((isSuperAdmin ? adminReport?.auditLogs : data?.auditLogs) || []).length})`,
+                      label: `Audit Logs (${(isSuperAdmin ? adminReport?.auditTotal : data?.auditTotal) ?? ((isSuperAdmin ? adminReport?.auditLogs : data?.auditLogs) || []).length})`,
                       children: (() => {
                         const auditRows = (isSuperAdmin ? adminReport?.auditLogs : data?.auditLogs) || [];
                         return (

@@ -204,7 +204,7 @@ router.get('/dashboard', async (_req, res, next) => {
  */
 router.get('/reports', async (_req, res, next) => {
   try {
-    const [clientSummaryRes, failedJobsRes, auditRes, deliveryLogsRes, campaignsRes] = await Promise.all([
+    const [clientSummaryRes, failedJobsRes, auditRes, auditCountRes, deliveryLogsRes, campaignsRes] = await Promise.all([
       query(`
         SELECT c.id, c.client_code, c.name, c.status,
                (SELECT COUNT(*)::int FROM contacts ct WHERE ct.client_id = c.id AND ct.deleted_at IS NULL) AS contacts,
@@ -284,8 +284,9 @@ router.get('/reports', async (_req, res, next) => {
         LEFT JOIN clients c ON c.id = al.client_id
         LEFT JOIN client_users cu ON cu.id = al.actor_id AND al.actor_type = 'client_user'
         LEFT JOIN system_admins sa ON sa.id = al.actor_id AND al.actor_type = 'super_admin'
-        ORDER BY al.created_at DESC LIMIT 500
+        ORDER BY al.created_at DESC LIMIT 2000
       `),
+      query(`SELECT COUNT(*)::int AS total FROM audit_logs`),
       query(`
         SELECT dal.log_id, dal.client_id, c.name AS client_name, dal.delivery_type, dal.recipient_name,
                dal.recipient_mobile, dal.sender_label, dal.item_summary, dal.status, dal.error_message, dal.event_at
@@ -308,6 +309,7 @@ router.get('/reports', async (_req, res, next) => {
         clientSummary: clientSummaryRes.rows,
         failedPdfJobs: failedJobsRes.rows,
         auditLogs: auditRes.rows,
+        auditTotal: Number(auditCountRes.rows[0]?.total ?? auditRes.rows.length),
         deliveryLogs: deliveryLogsRes.rows,
         campaigns: campaignsRes.rows,
       },
