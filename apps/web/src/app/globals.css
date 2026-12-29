@@ -869,10 +869,11 @@ textarea.ant-input:not(.ant-input-status-error):focus-visible,
   box-shadow: -6px 0 18px rgba(196, 198, 208, 0.55) !important;
 }
 
+.ant-modal .ant-modal-body,
 .ant-modal-body {
   overflow-y: auto;
   overflow-x: hidden;
-  padding: 14px 20px 14px 16px;
+  padding: 14px 22px 14px 16px !important;
   scrollbar-gutter: stable;
   flex: 1 1 auto;
 }

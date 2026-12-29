@@ -424,7 +424,18 @@ function AppShellInner({ children }) {
       const allowed = canAccessNavItem(user, item);
       return {
         key: item.key,
-        icon: NAV_ICONS[item.key],
+        icon: allowed ? (
+          <Link
+            href={item.key}
+            aria-label={item.label}
+            onMouseEnter={() => handleNavHover(item.key)}
+            style={{ display: 'inline-flex', alignItems: 'center', color: 'inherit' }}
+          >
+            {NAV_ICONS[item.key]}
+          </Link>
+        ) : (
+          NAV_ICONS[item.key]
+        ),
         label: (
           <span style={{ opacity: allowed ? 1 : 0.45, display: 'inline-flex', alignItems: 'center', gap: 6 }}>
             {allowed ? (
@@ -560,7 +571,17 @@ function AppShellInner({ children }) {
           const dashAllowed = !user || canAccessRoute(user, '/dashboard');
           return {
             key: '/dashboard',
-            icon: <DashboardOutlined style={{ color: '#7B68EE' }} />,
+            icon: dashAllowed ? (
+              <Link
+                href="/dashboard"
+                aria-label="Overview"
+                style={{ display: 'inline-flex', alignItems: 'center', color: 'inherit' }}
+              >
+                <DashboardOutlined style={{ color: '#7B68EE' }} />
+              </Link>
+            ) : (
+              <DashboardOutlined style={{ color: '#7B68EE' }} />
+            ),
             label: (
               <span style={{ opacity: dashAllowed ? 1 : 0.45, display: 'inline-flex', alignItems: 'center', gap: 6 }}>
                 {dashAllowed ? <Link href="/dashboard">Overview</Link> : <span>Overview</span>}

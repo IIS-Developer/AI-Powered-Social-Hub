@@ -1,7 +1,6 @@
 'use client';
 
 import React, { useState } from 'react';
-import { useRouter } from 'next/navigation';
 import { ArrowLeftOutlined, LockOutlined, MailOutlined } from '@ant-design/icons';
 import { Alert, Card, Space, Typography } from 'antd';
 import { AppButton, AppForm, AppInput } from './shared';
@@ -37,7 +36,6 @@ export default function AuthLoginCard({
   onLogin,
   children = null,
 }) {
-  const router = useRouter();
   const { authReady, loading, conflictWarning, clearConflictWarning } = useAuth();
   const [form] = AppForm.useForm();
   const [errorMsg, setErrorMsg] = useState(null);
@@ -74,11 +72,11 @@ export default function AuthLoginCard({
             alignItems: 'center',
           }}
         >
-          <AppButton icon={<ArrowLeftOutlined />} onClick={() => router.push(backHref)}>
+          <AppButton icon={<ArrowLeftOutlined />} href={backHref}>
             Back to Landing Page
           </AppButton>
           {sideLink && (
-            <AppButton type="link" onClick={() => router.push(sideLink.href)}>
+            <AppButton type="link" href={sideLink.href}>
               {sideLink.label}
             </AppButton>
           )}

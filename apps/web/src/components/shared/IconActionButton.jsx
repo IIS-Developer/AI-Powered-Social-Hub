@@ -32,6 +32,7 @@ const IconActionButton = forwardRef(function IconActionButton(
   ref,
 ) {
   const [menuOpen, setMenuOpen] = useState(false);
+  const [tooltipOpen, setTooltipOpen] = useState(false);
 
   const btnType = type ?? (variant === 'primary' ? 'primary' : 'default');
   const label = ariaLabel || title || 'Action';
@@ -59,7 +60,10 @@ const IconActionButton = forwardRef(function IconActionButton(
       danger={danger}
       loading={loading}
       disabled={disabled}
-      onClick={onClick}
+      onClick={(e) => {
+        setTooltipOpen(false);
+        onClick?.(e);
+      }}
       aria-label={label}
       className={`sh-icon-action-btn${className ? ` ${className}` : ''}`}
       style={{
@@ -96,7 +100,8 @@ const IconActionButton = forwardRef(function IconActionButton(
       trigger={['hover']}
       mouseEnterDelay={0.2}
       placement={placement}
-      open={menuOpen ? false : undefined}
+      open={menuOpen ? false : tooltipOpen}
+      onOpenChange={(open) => setTooltipOpen(open)}
     >
       <span style={{ display: 'inline-flex' }}>{buttonNode}</span>
     </Tooltip>
