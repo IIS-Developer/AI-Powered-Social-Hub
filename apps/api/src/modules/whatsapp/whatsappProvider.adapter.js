@@ -589,7 +589,7 @@ async function ensureLiveSocket(account) {
         });
         runtime = activeSockets.get(accountId);
         if (runtime && runtime.status === 'connecting') {
-          for (let i = 0; i < 32; i += 1) {
+          for (let i = 0; i < 48; i += 1) {
             await new Promise((r) => setTimeout(r, 250));
             runtime = activeSockets.get(accountId);
             if (!runtime || runtime.status !== 'connecting') break;
@@ -1306,8 +1306,8 @@ export const whatsappProvider = {
           error: target.error,
         };
       }
-      try {
-        const sent = await runtime.sock.sendMessage(target.jid, { text });
+      const sendOnce = async (rt, targetJid) => {
+        const sent = await rt.sock.sendMessage(targetJid, { text });
         if (!sent?.key?.id) {
           return {
             ok: false,
@@ -1322,8 +1322,27 @@ export const whatsappProvider = {
           providerMessageId: sent.key.id,
           toMobile,
         };
+      };
+      try {
+        return await sendOnce(runtime, target.jid);
       } catch (err) {
         const mapped = mapBaileysSendError(err);
+        if (mapped.errorCode === WHATSAPP_ERROR_CODES.NOT_CONNECTED) {
+          await closeRuntimeSocket(account.id).catch(() => {});
+          await new Promise((r) => setTimeout(r, 800));
+          const freshRt = await ensureLiveSocket(account);
+          if (freshRt?.sock && freshRt.status === 'connected') {
+            try {
+              const freshTarget = await resolveRecipientJid(freshRt, account, toMobile);
+              if (freshTarget.ok) {
+                return await sendOnce(freshRt, freshTarget.jid);
+              }
+            } catch (retryErr) {
+              const retryMapped = mapBaileysSendError(retryErr);
+              return { ok: false, status: 'failed', errorCode: retryMapped.errorCode, error: retryMapped.error };
+            }
+          }
+        }
         return { ok: false, status: 'failed', errorCode: mapped.errorCode, error: mapped.error };
       }
     }
@@ -1424,27 +1443,51 @@ export const whatsappProvider = {
         const pdfBytes = pdfBuffer
           ? Buffer.from(pdfBuffer)
           : await fs.readFile(path.join(env.storageRoot, relativePath));
-        const sent = await runtime.sock.sendMessage(target.jid, {
-          document: pdfBytes,
-          mimetype: 'application/pdf',
-          fileName: filename,
-          caption: filename,
-        });
-        if (!sent?.key?.id) {
+        const sendDocOnce = async (rt, targetJid) => {
+          const sent = await rt.sock.sendMessage(targetJid, {
+            document: pdfBytes,
+            mimetype: 'application/pdf',
+            fileName: filename,
+            caption: filename,
+          });
+          if (!sent?.key?.id) {
+            return {
+              ok: false,
+              status: 'failed',
+              errorCode: WHATSAPP_ERROR_CODES.SEND_FAILED,
+              error: 'WhatsApp did not confirm document delivery (missing message ID).',
+            };
+          }
           return {
-            ok: false,
-            status: 'failed',
-            errorCode: WHATSAPP_ERROR_CODES.SEND_FAILED,
-            error: 'WhatsApp did not confirm document delivery (missing message ID).',
+            ok: true,
+            status: 'sent',
+            providerMessageId: sent.key.id,
+            toMobile,
+            filename,
           };
-        }
-        return {
-          ok: true,
-          status: 'sent',
-          providerMessageId: sent.key.id,
-          toMobile,
-          filename,
         };
+        try {
+          return await sendDocOnce(runtime, target.jid);
+        } catch (sendErr) {
+          const mapped = mapBaileysSendError(sendErr);
+          if (mapped.errorCode === WHATSAPP_ERROR_CODES.NOT_CONNECTED) {
+            await closeRuntimeSocket(account.id).catch(() => {});
+            await new Promise((r) => setTimeout(r, 800));
+            const freshRt = await ensureLiveSocket(account);
+            if (freshRt?.sock && freshRt.status === 'connected') {
+              try {
+                const freshTarget = await resolveRecipientJid(freshRt, account, toMobile);
+                if (freshTarget.ok) {
+                  return await sendDocOnce(freshRt, freshTarget.jid);
+                }
+              } catch (retryErr) {
+                const retryMapped = mapBaileysSendError(retryErr);
+                return { ok: false, status: 'failed', errorCode: retryMapped.errorCode, error: retryMapped.error };
+              }
+            }
+          }
+          return { ok: false, status: 'failed', errorCode: mapped.errorCode, error: mapped.error };
+        }
       } catch (err) {
         const mapped = mapBaileysSendError(err);
         return { ok: false, status: 'failed', errorCode: mapped.errorCode, error: mapped.error };
