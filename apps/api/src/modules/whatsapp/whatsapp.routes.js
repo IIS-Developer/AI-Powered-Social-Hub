@@ -384,8 +384,17 @@ router.get(
         if (closed) return true;
         const rt = whatsappProvider.getRuntimeStatus(accId);
         let payload = rt;
-        if (!payload && acc.status === 'connected') {
-          payload = { accountId: accId, status: 'connected', phoneNumber: acc.phone_number || null };
+        if (!payload && (acc.status === 'connected' || acc.status === 'qr_expired')) {
+          payload = { accountId: accId, status: acc.status, phoneNumber: acc.phone_number || null };
+        } else if (!payload && pingTick % 4 === 0) {
+          const fresh = await query(
+            `SELECT status, phone_number FROM whatsapp_accounts WHERE id = $1 AND client_id IS NOT DISTINCT FROM $2`,
+            [accId, req.tenantId]
+          ).catch(() => ({ rows: [] }));
+          const freshRow = fresh.rows[0];
+          if (freshRow && (freshRow.status === 'connected' || freshRow.status === 'qr_expired')) {
+            payload = { accountId: accId, status: freshRow.status, phoneNumber: freshRow.phone_number || null };
+          }
         }
         if (payload) {
           const fp = `${payload.status}|${payload.qrDataUrl || ''}|${payload.phoneNumber || ''}|${payload.lastError || ''}`;

@@ -111,6 +111,19 @@ export default function WhatsAppPage() {
   const waLockRef = useRef(false);
   const connectedNoticeRef = useRef({ accountId: null, ts: 0 });
 
+  const emitConnectedNotice = useCallback((accountId, displayLabel) => {
+    const accId = Number(accountId);
+    const now = new Date().getTime();
+    const prev = connectedNoticeRef.current;
+    if (prev.accountId === accId && now - prev.ts < 15_000) {
+      return;
+    }
+    connectedNoticeRef.current = { accountId: accId, ts: now };
+    notifySuccess('Connected', `WhatsApp connected (${displayLabel || 'Active'})!`, {
+      key: `wa-connected-${accId}`,
+    });
+  }, []);
+
   const platformOpt = useMemo(
     () => (user?.role === 'super_admin' ? { clientId: false } : {}),
     [user?.role]
@@ -212,17 +225,9 @@ export default function WhatsAppPage() {
 
     const handleConnected = async (d) => {
       const accId = Number(qrInfo.accountId);
-      const now = Date.now();
-      const prev = connectedNoticeRef.current;
       setQrInfo(null);
-      if (prev.accountId === accId && now - prev.ts < 15_000) {
-        return;
-      }
-      connectedNoticeRef.current = { accountId: accId, ts: now };
       clearGetCache('/whatsapp/accounts');
-      notifySuccess('Connected', `WhatsApp connected (${d.phoneNumber || d.label})!`, {
-        key: `wa-connected-${accId}`,
-      });
+      emitConnectedNotice(accId, d.phoneNumber || d.label || qrInfo.label || 'Active');
       await loadData();
     };
 
@@ -255,7 +260,7 @@ export default function WhatsAppPage() {
       stopStream();
       clearInterval(timer);
     };
-  }, [user, qrInfo?.accountId, qrInfo?.status, loadData, platformOpt]);
+  }, [user, qrInfo?.accountId, qrInfo?.status, qrInfo?.label, loadData, platformOpt, emitConnectedNotice]);
 
   const handleQuickConnect = async (force = false) => {
     if (waLockRef.current) return;
@@ -269,8 +274,15 @@ export default function WhatsAppPage() {
         ...platformOpt,
         body: { label: autoLabel, method: 'qr', dailyCap: 250, ...(force ? { force: true } : {}) },
       });
-      setQrInfo({ accountId: res.data.account.id, label: res.data.account.label, ...res.data.pairing });
-      setQrLabelDraft(res.data.account.label);
+      const pairing = res.data.pairing || {};
+      const acc = res.data.account || {};
+      if (pairing.status === 'connected') {
+        setQrInfo(null);
+        emitConnectedNotice(acc.id, pairing.phoneNumber || acc.label || 'Active');
+      } else {
+        setQrInfo({ accountId: acc.id, label: acc.label, ...pairing });
+        setQrLabelDraft(acc.label);
+      }
       await loadData();
     } catch (err) {
       if (err.code === 'ALREADY_CONNECTED' || err.status === 409) {
@@ -294,7 +306,14 @@ export default function WhatsAppPage() {
   const handleOpenQrModal = async (rec) => {
     try {
       const res = await apiRequest(`/whatsapp/${rec.id}/qr`, { auth: true, ...platformOpt });
-      setQrInfo({ accountId: rec.id, label: rec.label, ...(res.data || {}) });
+      const d = res.data || {};
+      if (d.status === 'connected') {
+        setQrInfo(null);
+        emitConnectedNotice(rec.id, d.phoneNumber || rec.label || 'Active');
+        await loadData();
+        return;
+      }
+      setQrInfo({ accountId: rec.id, label: rec.label, ...d });
       setQrLabelDraft(rec.label);
     } catch (err) {
       notifyApiError(err);
@@ -352,8 +371,14 @@ export default function WhatsAppPage() {
         ...platformOpt,
         ...(force ? { body: { force: true } } : {}),
       });
-      setQrInfo({ accountId: rec.id, label: rec.label, ...(res.data || {}) });
-      setQrLabelDraft(rec.label);
+      const d = res.data || {};
+      if (d.status === 'connected') {
+        setQrInfo(null);
+        emitConnectedNotice(rec.id, d.phoneNumber || rec.label || 'Active');
+      } else {
+        setQrInfo({ accountId: rec.id, label: rec.label, ...d });
+        setQrLabelDraft(rec.label);
+      }
       await loadData();
     } catch (err) {
       if (err.code === 'ALREADY_CONNECTED' || err.status === 409) {

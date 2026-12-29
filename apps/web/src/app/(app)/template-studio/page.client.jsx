@@ -470,13 +470,21 @@ export default function TemplateStudioPage() {
         const sentCount = Number(evt.sent || 0);
         const failedCount = Number(evt.failed || 0);
         if (evt.status === 'paused') {
-          notifyWarning('PDF delivery paused', evt.failureReason || 'WhatsApp sender disconnected or daily cap reached.');
+          notifyWarning('PDF delivery paused', evt.failureReason || 'WhatsApp sender disconnected or daily cap reached.', {
+            key: `pdf-delivery-${evt.jobId}`,
+          });
         } else if (failedCount > 0 && sentCount === 0) {
-          notifyWarning('PDF delivery failed', evt.failureReason || `${failedCount} PDF(s) failed to deliver.`);
+          notifyWarning('PDF delivery failed', evt.failureReason || `${failedCount} PDF(s) failed to deliver.`, {
+            key: `pdf-delivery-${evt.jobId}`,
+          });
         } else if (failedCount > 0) {
-          notifyWarning('PDF delivery finished with errors', `Sent ${sentCount}, failed ${failedCount}. Check Reports → Delivery Logs.`);
+          notifyWarning('PDF delivery finished with errors', `Sent ${sentCount}, failed ${failedCount}. Check Reports → Delivery Logs.`, {
+            key: `pdf-delivery-${evt.jobId}`,
+          });
         } else {
-          notifySuccess('PDF delivery completed', `Sent ${sentCount} PDF(s) via WhatsApp!`);
+          notifySuccess('PDF delivery completed', `Sent ${sentCount} PDF(s) via WhatsApp!`, {
+            key: `pdf-delivery-${evt.jobId}`,
+          });
         }
         setBulkResult((prev) => {
           if (!prev) return prev;
@@ -506,11 +514,17 @@ export default function TemplateStudioPage() {
       const sentCount = Number(evt.sent || 0);
       const failedCount = Number(evt.failed || 0);
       if (failedCount > 0 && sentCount === 0) {
-        notifyWarning('PDF delivery failed', evt.stoppedReason || `${failedCount} PDF(s) failed to deliver.`);
+        notifyWarning('PDF delivery failed', evt.stoppedReason || `${failedCount} PDF(s) failed to deliver.`, {
+          key: `pdf-delivery-${evt.jobId}`,
+        });
       } else if (failedCount > 0) {
-        notifyWarning('PDF delivery finished with errors', `Sent ${sentCount}, failed ${failedCount}. Check Reports → Delivery Logs.`);
+        notifyWarning('PDF delivery finished with errors', `Sent ${sentCount}, failed ${failedCount}. Check Reports → Delivery Logs.`, {
+          key: `pdf-delivery-${evt.jobId}`,
+        });
       } else {
-        notifySuccess('PDF delivery completed', `Sent ${sentCount} PDF(s) via WhatsApp!`);
+        notifySuccess('PDF delivery completed', `Sent ${sentCount} PDF(s) via WhatsApp!`, {
+          key: `pdf-delivery-${evt.jobId}`,
+        });
       }
       setBulkResult((prev) => {
         if (!prev) return prev;
@@ -3237,7 +3251,9 @@ export default function TemplateStudioPage() {
         onConnected={async (accId, phoneNumber) => {
           setQrConnectOpen(false);
           setSelectedSenderId(Number(accId));
-          notifySuccess('Connected', `WhatsApp connected (${phoneNumber || 'Active'})! Click Send All via WhatsApp to deliver.`);
+          notifySuccess('Connected', `WhatsApp connected (${phoneNumber || 'Active'})! Click Send All via WhatsApp to deliver.`, {
+            key: `wa-connected-${accId}`,
+          });
           await loadWorkspaceData();
         }}
       />

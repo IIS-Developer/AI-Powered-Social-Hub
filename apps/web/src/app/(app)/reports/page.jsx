@@ -215,7 +215,7 @@ export default function ReportsPage() {
                   rows={deliveryLogs.map((l) => ({
                     delivery_type: l.delivery_type || '',
                     recipient_name: l.recipient_name || '',
-                    mobile_number: l.mobile_number || '',
+                    mobile_number: l.recipient_mobile || l.mobile_number || '',
                     status: l.status || '',
                     event_at: l.event_at || '',
                   }))}

@@ -525,17 +525,28 @@ async function isTestSessionMode(accountId) {
   return res.rows[0]?.mode === 'test_adapter';
 }
 
+let cachedBaileysVersion = null;
+let cachedBaileysVersionAt = 0;
+const BAILEYS_VERSION_TTL_MS = 60 * 60 * 1000;
+
 async function resolveBaileysVersion() {
+  if (cachedBaileysVersion && Date.now() - cachedBaileysVersionAt < BAILEYS_VERSION_TTL_MS) {
+    return cachedBaileysVersion;
+  }
   try {
     const timeout = new Promise((_, reject) =>
       setTimeout(() => reject(new Error('Version check timeout')), 4000)
     );
     const result = await Promise.race([fetchLatestBaileysVersion(), timeout]);
-    if (result?.version) return result.version;
+    if (result?.version) {
+      cachedBaileysVersion = result.version;
+      cachedBaileysVersionAt = Date.now();
+      return result.version;
+    }
   } catch {
     // Fallback to Baileys default bundled protocol version if offline/blocked
   }
-  return undefined;
+  return cachedBaileysVersion || undefined;
 }
 
 async function ensureLiveSocket(account) {
@@ -694,9 +705,39 @@ export const whatsappProvider = {
     }
 
     await closeRuntimeSocket(accId);
+
+    const runtime = {
+      clientId: cId,
+      accountId: accId,
+      label,
+      method,
+      status: 'connecting',
+      qrCount: 0,
+      qrPayload: null,
+      qrDataUrl: null,
+      pairingCode: null,
+      phoneNumber: phoneNumber || null,
+      expectedPhoneNumber: phoneNumber ? String(phoneNumber).replace(/\D/g, '') : null,
+      pushName: null,
+      lastError: null,
+      manualDisconnect: false,
+      pairingRequested: false,
+      reconnectTimer: null,
+      sock: null,
+    };
+    activeSockets.set(accId, runtime);
+
     const authDir = getAuthDir(cId, accId);
     if (clearAuth) {
       await fs.rm(authDir, { recursive: true, force: true }).catch(() => {});
+    } else {
+      const hasLocalCreds = await fs
+        .access(path.join(authDir, 'creds.json'))
+        .then(() => true)
+        .catch(() => false);
+      if (!hasLocalCreds) {
+        await restoreAuthDirFromDb(cId, accId);
+      }
     }
     await fs.mkdir(authDir, { recursive: true });
 
@@ -705,6 +746,7 @@ export const whatsappProvider = {
     try {
       ({ state, saveCreds } = await useMultiFileAuthState(authDir));
     } catch {
+      activeSockets.delete(accId);
       await query(
         `UPDATE whatsapp_accounts SET status = 'needs_reconnect', updated_at = NOW() WHERE id = $1 AND client_id IS NOT DISTINCT FROM $2`,
         [accId, cId]
@@ -727,27 +769,6 @@ export const whatsappProvider = {
       };
     }
     const version = await resolveBaileysVersion();
-
-    const runtime = {
-      clientId: cId,
-      accountId: accId,
-      label,
-      method,
-      status: 'connecting',
-      qrCount: 0,
-      qrPayload: null,
-      qrDataUrl: null,
-      pairingCode: null,
-      phoneNumber: phoneNumber || null,
-      expectedPhoneNumber: phoneNumber ? String(phoneNumber).replace(/\D/g, '') : null,
-      pushName: null,
-      lastError: null,
-      manualDisconnect: false,
-      pairingRequested: false,
-      reconnectTimer: null,
-      sock: null,
-    };
-    activeSockets.set(accId, runtime);
 
     const sockConfig = {
       logger: silentLogger,
@@ -1248,6 +1269,17 @@ export const whatsappProvider = {
       };
     }
 
+    if (isRemoteWorkerSocketMode()) {
+      const bridged = await callWhatsappWorkerRpc('sendText', { account, toMobile, text }, 35_000);
+      if (bridged && typeof bridged.ok === 'boolean') return bridged;
+      return {
+        ok: false,
+        status: 'failed',
+        errorCode: WHATSAPP_ERROR_CODES.NOT_CONNECTED,
+        error: 'WhatsApp worker daemon is offline or unreachable. Ensure the worker daemon is running.',
+      };
+    }
+
     if (!socketOwnerProcess && env.nodeEnv !== 'test') {
       const bridged = await proxyToSocketOwner('send-text', { account, toMobile, text });
       if (bridged && typeof bridged.ok === 'boolean') return bridged;
@@ -1329,6 +1361,27 @@ export const whatsappProvider = {
         status: 'failed',
         errorCode: WHATSAPP_ERROR_CODES.NOT_CONNECTED,
         error: 'WhatsApp account is not connected.',
+      };
+    }
+
+    if (isRemoteWorkerSocketMode()) {
+      const bridged = await callWhatsappWorkerRpc(
+        'sendDocument',
+        {
+          account,
+          toMobile,
+          filename,
+          relativePath,
+          ...(pdfBuffer ? { pdfBase64: Buffer.from(pdfBuffer).toString('base64') } : {}),
+        },
+        35_000
+      );
+      if (bridged && typeof bridged.ok === 'boolean') return bridged;
+      return {
+        ok: false,
+        status: 'failed',
+        errorCode: WHATSAPP_ERROR_CODES.NOT_CONNECTED,
+        error: 'WhatsApp worker daemon is offline or unreachable. Ensure the worker daemon is running.',
       };
     }
 
@@ -1518,15 +1571,23 @@ export const whatsappProvider = {
         },
         35_000
       );
-      if (rpcRes && !rpcRes.ok) {
-        return {
-          ok: false,
-          status: 'failed',
-          errorCode: rpcRes.errorCode || WHATSAPP_ERROR_CODES.SEND_FAILED,
-          error: rpcRes.error || 'Failed to send media on WhatsApp.',
-        };
+      if (rpcRes && typeof rpcRes.ok === 'boolean') {
+        if (!rpcRes.ok) {
+          return {
+            ok: false,
+            status: 'failed',
+            errorCode: rpcRes.errorCode || WHATSAPP_ERROR_CODES.SEND_FAILED,
+            error: rpcRes.error || 'Failed to send media on WhatsApp.',
+          };
+        }
+        return rpcRes;
       }
-      return rpcRes;
+      return {
+        ok: false,
+        status: 'failed',
+        errorCode: WHATSAPP_ERROR_CODES.NOT_CONNECTED,
+        error: 'WhatsApp worker daemon is offline or unreachable. Ensure the worker daemon is running.',
+      };
     }
 
     if (!socketOwnerProcess && env.nodeEnv !== 'test') {

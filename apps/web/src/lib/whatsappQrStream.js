@@ -36,17 +36,18 @@ export function subscribeWhatsappQrStream(accountId, { clientId, onUpdate } = {}
 
       while (true) {
         const { done, value } = await reader.read();
-        if (done) break;
+        if (done || controller.signal.aborted) break;
         buffer += decoder.decode(value, { stream: true });
-        const chunks = buffer.split('\n\n');
+        const chunks = buffer.split(/\r?\n\r?\n/);
         buffer = chunks.pop() || '';
         for (const chunk of chunks) {
           const dataLine = chunk
-            .split('\n')
+            .split(/\r?\n/)
             .find((l) => l.startsWith('data:'));
           if (!dataLine) continue;
           try {
             const payload = JSON.parse(dataLine.slice(5).trim());
+            if (controller.signal.aborted) return;
             onUpdate?.(payload);
             if (payload?.status === 'connected' || payload?.status === 'qr_expired') {
               controller.abort();

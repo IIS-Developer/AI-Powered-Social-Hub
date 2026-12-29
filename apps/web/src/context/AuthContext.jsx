@@ -399,9 +399,11 @@ export function AuthProvider({ children }) {
       if (!getAccessToken()) {
         restoreSession();
       } else if (Date.now() - sessionEstablishedAtRef.current >= 12 * 60 * 1000) {
-        refreshSessionTokens().then((ok) => {
-          if (ok) sessionEstablishedAtRef.current = Date.now();
-        });
+        refreshSessionTokens()
+          .then((ok) => {
+            if (ok) sessionEstablishedAtRef.current = Date.now();
+          })
+          .catch(() => {});
       }
     };
 

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { QrcodeOutlined, ReloadOutlined } from '@ant-design/icons';
 import { Alert, Button, Modal, Space, Typography } from 'antd';
 import { apiRequest } from '../services/apiClient';
@@ -28,8 +28,21 @@ export default function WhatsappQrConnectModal({
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState(null);
   const [qrState, setQrState] = useState(null);
+  const onConnectedRef = useRef(onConnected);
+  const connectedHandledRef = useRef(false);
+
+  useEffect(() => {
+    onConnectedRef.current = onConnected;
+  }, [onConnected]);
+
+  const notifyConnectedOnce = useCallback((accId, phoneNumber) => {
+    if (connectedHandledRef.current || !accId) return;
+    connectedHandledRef.current = true;
+    onConnectedRef.current?.(Number(accId), phoneNumber || null);
+  }, []);
 
   const startQrConnect = useCallback(async () => {
+    connectedHandledRef.current = false;
     setLoading(true);
     setErrorMsg(null);
     try {
@@ -60,7 +73,7 @@ export default function WhatsappQrConnectModal({
       }
 
       if (pairing.status === 'connected' && resolvedId) {
-        onConnected?.(resolvedId, pairing.phoneNumber || null);
+        notifyConnectedOnce(resolvedId, pairing.phoneNumber || null);
         return;
       }
       setQrState({ ...pairing, accountId: resolvedId });
@@ -69,13 +82,14 @@ export default function WhatsappQrConnectModal({
     } finally {
       setLoading(false);
     }
-  }, [accountId, accountLabel, onConnected, platformOpt]);
+  }, [accountId, accountLabel, notifyConnectedOnce, platformOpt]);
 
   useEffect(() => {
     let active = true;
     queueMicrotask(() => {
       if (!active) return;
       if (!open) {
+        connectedHandledRef.current = false;
         setQrState(null);
         setErrorMsg(null);
         return;
@@ -88,11 +102,22 @@ export default function WhatsappQrConnectModal({
   }, [open, startQrConnect]);
 
   useEffect(() => {
-    if (!open || !qrState?.accountId || qrState.status === 'connected' || qrState.status === 'disconnected') return;
+    if (
+      !open ||
+      !qrState?.accountId ||
+      qrState.status === 'connected' ||
+      qrState.status === 'disconnected' ||
+      qrState.status === 'qr_expired'
+    ) {
+      return;
+    }
 
     const unsub = socketClient.subscribe('whatsapp:status', (evt) => {
-      if (Number(evt?.accountId) === Number(qrState.accountId) && evt?.status === 'connected') {
-        onConnected?.(Number(qrState.accountId), evt.phoneNumber || null);
+      if (Number(evt?.accountId) !== Number(qrState.accountId)) return;
+      if (evt?.status === 'connected') {
+        notifyConnectedOnce(Number(qrState.accountId), evt.phoneNumber || null);
+      } else if (evt?.status === 'mismatch') {
+        setErrorMsg(evt.error || 'The scanned phone number does not match this account.');
       }
     });
 
@@ -100,7 +125,7 @@ export default function WhatsappQrConnectModal({
       clientId: platformOpt.clientId,
       onUpdate: (d) => {
         if (d.status === 'connected') {
-          onConnected?.(Number(qrState.accountId), d.phoneNumber || null);
+          notifyConnectedOnce(Number(qrState.accountId), d.phoneNumber || null);
           return;
         }
         setQrState((prev) => (prev ? { ...prev, ...d } : null));
@@ -113,7 +138,7 @@ export default function WhatsappQrConnectModal({
         const res = await apiRequest(`/whatsapp/${qrState.accountId}/qr`, { auth: true, ...platformOpt });
         const d = res.data || {};
         if (d.status === 'connected') {
-          onConnected?.(Number(qrState.accountId), d.phoneNumber || null);
+          notifyConnectedOnce(Number(qrState.accountId), d.phoneNumber || null);
           return;
         }
         setQrState((prev) => (prev ? { ...prev, ...d } : null));
@@ -127,7 +152,7 @@ export default function WhatsappQrConnectModal({
       unsub();
       clearInterval(timer);
     };
-  }, [open, qrState?.accountId, qrState?.status, onConnected, platformOpt]);
+  }, [open, qrState?.accountId, qrState?.status, notifyConnectedOnce, platformOpt]);
 
   return (
     <Modal
@@ -171,6 +196,13 @@ export default function WhatsappQrConnectModal({
             <Space direction="vertical" align="center" size={12}>
               <div className="neu-simple-spinner" aria-hidden="true" />
               <Text type="secondary">Generating WhatsApp QR code...</Text>
+            </Space>
+          ) : qrState?.status === 'qr_expired' ? (
+            <Space direction="vertical" align="center" size={10}>
+              <Text type="secondary">QR code expired. Click Refresh QR to generate a new one.</Text>
+              <Button icon={<ReloadOutlined />} onClick={startQrConnect} loading={loading}>
+                Refresh QR
+              </Button>
             </Space>
           ) : qrState?.qrDataUrl ? (
             <>

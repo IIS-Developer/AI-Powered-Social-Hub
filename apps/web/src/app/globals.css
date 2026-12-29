@@ -332,6 +332,7 @@ code,
   flex-direction: column;
   overflow-y: auto;
   overflow-x: clip;
+  scroll-behavior: smooth;
 }
 
 .neu-sider.ant-layout-sider {
@@ -1544,6 +1545,9 @@ textarea.ant-input:not(.ant-input-status-error):focus-visible,
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .neu-content.ant-layout-content {
+    scroll-behavior: auto;
+  }
   *, *::before, *::after {
     transition-duration: 0.01ms !important;
     animation-duration: 0.01ms !important;

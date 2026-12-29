@@ -948,10 +948,6 @@ router.post('/:id/retry', authenticate, requireTenant, requireModule(MODULE_KEYS
     if (campRes.rowCount === 0) throw new AppError('Campaign not found.', { statusCode: 404, code: 'CAMPAIGN_NOT_FOUND' });
     const campaign = campRes.rows[0];
     await assertStaffWhatsappAccountAccess(req, campaign.whatsapp_account_id);
-    await assertSendVerified(req, 'campaign_resume', {
-      targetId: campId,
-      whatsappAccountId: campaign.whatsapp_account_id,
-    });
     await query(`UPDATE whatsapp_accounts SET messages_sent_today = 0 WHERE id = $1 AND last_activity_at IS NOT NULL AND last_activity_at::date < CURRENT_DATE`, [campaign.whatsapp_account_id]);
     const failedRes = await query(
       `SELECT COUNT(*)::int AS cnt

@@ -191,8 +191,10 @@ export default function MessageCampaignsPage() {
     setExcelMessage(next);
     requestAnimationFrame(() => {
       const el = excelMsgRef.current?.resizableTextArea?.textArea || excelMsgRef.current;
-      if (el) {
+      if (el && typeof el.focus === 'function') {
         el.focus();
+      }
+      if (el && typeof el.setSelectionRange === 'function') {
         el.setSelectionRange(nextPos, nextPos);
       }
     });
@@ -617,7 +619,7 @@ export default function MessageCampaignsPage() {
     setSendingExcel(true);
     try {
       const targetScope = await computeFileTargetScope(
-        excelSheet?.fileName || excelCampaignName.trim() || 'excel',
+        excelSheet?.filename || excelSheet?.fileName || excelCampaignName.trim() || 'excel',
         excelSheet?.rowCount || targetRows.length
       );
       const { cancelled, result: res } = await withSendVerification(
@@ -1228,7 +1230,8 @@ export default function MessageCampaignsPage() {
                                 {excelSheet.columns.map((col) => (
                                   <AppButton
                                     key={col}
-                                    type="button"
+                                    type="default"
+                                    htmlType="button"
                                     onMouseDown={(e) => e.preventDefault()}
                                     onClick={() => insertExcelTagAtCursor(`{${col}}`)}
                                     style={{
