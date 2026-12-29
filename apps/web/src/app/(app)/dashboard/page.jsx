@@ -30,6 +30,7 @@ import {
   AppButton,
   AppTable,
   CardSkeleton,
+  IconActionButton,
   KpiStrip,
   PageContainer,
   PageToolbar,
@@ -459,15 +460,15 @@ export default function DashboardPage() {
                             title: 'Action',
                             render: (_, rec) =>
                               !rec.isCurrent ? (
-                                <AppButton
+                                <IconActionButton
                                   size="small"
                                   danger
+                                  title="Sign Out Session"
+                                  description="Revoke and sign out this active device session."
                                   aria-label={`End session ${rec.id}`}
                                   icon={<DeleteOutlined />}
                                   onClick={() => handleRevokeSession(rec.id)}
-                                >
-                                  Sign Out
-                                </AppButton>
+                                />
                               ) : (
                                 <Text type="secondary">Active</Text>
                               ),

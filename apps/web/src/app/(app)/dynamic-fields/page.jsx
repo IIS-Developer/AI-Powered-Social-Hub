@@ -395,11 +395,14 @@ export default function DynamicFieldsPage() {
                 {
                   title: 'Edit',
                   render: (_, rec) => (
-                    <AppButton
+                    <IconActionButton
                       size="small"
                       icon={<EditOutlined />}
+                      title="Edit Custom Field"
+                      description="Update this field's label, type, or PDF/contact visibility."
                       aria-label={`Edit ${rec.label}`}
                       disabled={!canEdit}
+                      disabledReason="Requires custom field edit permission."
                       onClick={() => openEditField(rec)}
                     />
                   ),

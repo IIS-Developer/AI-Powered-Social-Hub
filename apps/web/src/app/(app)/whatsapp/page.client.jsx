@@ -548,48 +548,50 @@ export default function WhatsAppPage() {
               const isOnlineOrPending =
                 live === 'active' || rec.status === 'connected' || live === 'qr_ready' || live === 'connecting';
               return (
-                <Space wrap size={6}>
+                <Space size={6}>
                   {live === 'qr_ready' && rec.status !== 'connected' && (
-                    <ActionButton size="small" icon={<QrcodeOutlined />} onClick={() => handleOpenQrModal(rec)}>
-                      Show QR / Code
-                    </ActionButton>
+                    <IconActionButton
+                      size="small"
+                      icon={<QrcodeOutlined />}
+                      title="Show QR / Code"
+                      description="Open the QR code scanner to link this WhatsApp number."
+                      onClick={() => handleOpenQrModal(rec)}
+                    />
                   )}
                   {live !== 'active' && rec.status !== 'connected' && (
-                    <AppButton
+                    <IconActionButton
                       size="small"
-                      type={live === 'qr_ready' ? 'default' : 'primary'}
+                      variant={live === 'qr_ready' ? 'default' : 'primary'}
                       icon={<LinkOutlined />}
+                      title="Reconnect"
+                      description="Generate a fresh QR code to reconnect this WhatsApp account."
                       onClick={() => handleReconnect(rec)}
-                    >
-                      Reconnect
-                    </AppButton>
+                    />
                   )}
                   {isOnlineOrPending && (
                     <ConfirmDeleteButton
+                      size="small"
                       title="Log out & unlink this WhatsApp?"
                       description="This signs out the Linked Device session on WhatsApp and logs the event."
                       okText="Log Out"
                       icon={<DisconnectOutlined />}
+                      tooltipTitle="Log Out"
+                      tooltipDescription="Disconnect and unlink this WhatsApp device."
+                      ariaLabel={`Log out ${rec.label}`}
                       onConfirm={() => handleDisconnect(rec.id)}
-                    >
-                      Log Out
-                    </ConfirmDeleteButton>
-                  )}
-                  {canAssignStaff && (
-                    <AppButton size="small" icon={<TeamOutlined />} aria-label={`Assign staff to ${rec.label}`} onClick={() => openStaffAssignModal(rec)}>
-                      Staff
-                    </AppButton>
+                    />
                   )}
                   {live !== 'active' && rec.status !== 'connected' && (
                     <ConfirmDeleteButton
+                      size="small"
                       title="Remove this WhatsApp entry?"
                       description="Hides this offline/unlinked sender from your workspace."
                       okText="Remove"
+                      tooltipTitle="Remove"
+                      tooltipDescription="Remove this offline WhatsApp sender from your workspace."
                       ariaLabel={`Remove ${rec.label}`}
                       onConfirm={() => handleDeleteAccount(rec.id)}
-                    >
-                      Remove
-                    </ConfirmDeleteButton>
+                    />
                   )}
                 </Space>
               );

@@ -3,6 +3,7 @@
 import React from 'react';
 import { DeleteOutlined } from '@ant-design/icons';
 import { Button, Popconfirm } from 'antd';
+import IconActionButton from './IconActionButton';
 
 /**
  * Shared destructive Popconfirm + Button pair.
@@ -18,19 +19,24 @@ export default function ConfirmDeleteButton({
   icon,
   children,
   ariaLabel,
+  tooltipTitle,
+  tooltipDescription,
   buttonProps = {},
   popconfirmProps = {},
 }) {
-  return (
-    <Popconfirm
-      title={title}
-      description={description}
-      okText={okText}
-      cancelText={cancelText}
-      onConfirm={onConfirm}
-      disabled={disabled}
-      {...popconfirmProps}
-    >
+  const triggerNode =
+    !children && tooltipTitle ? (
+      <IconActionButton
+        size={size}
+        danger
+        icon={icon ?? <DeleteOutlined />}
+        disabled={disabled}
+        title={tooltipTitle}
+        description={tooltipDescription}
+        aria-label={ariaLabel || tooltipTitle}
+        {...buttonProps}
+      />
+    ) : (
       <Button
         size={size}
         danger
@@ -41,6 +47,19 @@ export default function ConfirmDeleteButton({
       >
         {children}
       </Button>
+    );
+
+  return (
+    <Popconfirm
+      title={title}
+      description={description}
+      okText={okText}
+      cancelText={cancelText}
+      onConfirm={onConfirm}
+      disabled={disabled}
+      {...popconfirmProps}
+    >
+      {triggerNode}
     </Popconfirm>
   );
 }

@@ -550,14 +550,17 @@ export default function UsersRolesPage() {
             },
             {
               title: 'Actions',
-              width: 220,
+              width: 140,
               render: (_, rec) => (
                 <Space size={6}>
-                  <AppButton
+                  <IconActionButton
                     size="small"
+                    title="Edit Member"
+                    description="Update this team member's name, mobile, role, or active status."
                     aria-label={`Edit ${rec.full_name}`}
                     icon={<EditOutlined />}
                     disabled={!canEdit}
+                    disabledReason="Requires team edit permission."
                     onClick={() => {
                       setEditingUser(rec);
                       editUserForm.setFieldsValue({
@@ -567,37 +570,40 @@ export default function UsersRolesPage() {
                         isActive: rec.is_active,
                       });
                     }}
-                  >
-                    Edit
-                  </AppButton>
+                  />
                   {(rec.user_type !== 'client_admin' || user?.role === 'super_admin') && (
-                    <AppButton
+                    <IconActionButton
                       size="small"
+                      title="Module Access"
+                      description="Configure module and action permissions for this user."
                       aria-label={`Set permissions for ${rec.full_name}`}
                       icon={<KeyOutlined />}
                       disabled={!canEdit || isSelf(rec)}
+                      disabledReason={isSelf(rec) ? 'Cannot edit your own permissions.' : 'Requires team edit permission.'}
                       onClick={() => openPermModal(rec)}
-                    >
-                      Access
-                    </AppButton>
+                    />
                   )}
                   {isSelf(rec) ? null : rec.user_type === 'client_admin' && user?.role !== 'super_admin' ? (
-                    <Tooltip title="Client Admin accounts can only be deactivated by Platform Super Admin">
-                      <AppButton
-                        size="small"
-                        danger
-                        aria-label={`Deactivate ${rec.full_name} (restricted)`}
-                        icon={<DeleteOutlined />}
-                        disabled
-                      />
-                    </Tooltip>
-                  ) : (
-                    <AppButton
+                    <IconActionButton
                       size="small"
                       danger
+                      title="Deactivate Member"
+                      description="Deactivate this team member."
+                      aria-label={`Deactivate ${rec.full_name} (restricted)`}
+                      icon={<DeleteOutlined />}
+                      disabled
+                      disabledReason="Client Admin accounts can only be deactivated by Platform Super Admin."
+                    />
+                  ) : (
+                    <IconActionButton
+                      size="small"
+                      danger
+                      title="Deactivate Member"
+                      description="Deactivate this team member and revoke their access."
                       aria-label={`Deactivate ${rec.full_name}`}
                       icon={<DeleteOutlined />}
                       disabled={!canDelete}
+                      disabledReason="Requires team delete permission."
                       onClick={() => deactivateUser(rec.id)}
                     />
                   )}

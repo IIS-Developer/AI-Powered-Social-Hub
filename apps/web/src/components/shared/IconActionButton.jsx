@@ -16,6 +16,7 @@ const IconActionButton = forwardRef(function IconActionButton(
     description,
     variant = 'default',
     type,
+    size = 'middle',
     disabled = false,
     disabledReason,
     loading = false,
@@ -35,6 +36,8 @@ const IconActionButton = forwardRef(function IconActionButton(
 
   const btnType = type ?? (variant === 'primary' ? 'primary' : 'default');
   const label = ariaLabel || title || 'Action';
+  const dim = size === 'small' ? 32 : 38;
+  const menuDim = size === 'small' ? 40 : 44;
 
   const tooltipContent = (
     <div style={{ maxWidth: 250, lineHeight: 1.4 }}>
@@ -63,11 +66,11 @@ const IconActionButton = forwardRef(function IconActionButton(
       aria-label={label}
       className={`sh-icon-action-btn${className ? ` ${className}` : ''}`}
       style={{
-        width: menu ? 44 : 38,
-        minWidth: menu ? 44 : 38,
-        height: 38,
-        minHeight: 38,
-        padding: menu ? '0 6px' : 0,
+        width: menu ? menuDim : dim,
+        minWidth: menu ? menuDim : dim,
+        height: dim,
+        minHeight: dim,
+        padding: menu ? '0 5px' : 0,
         borderRadius: 'var(--neu-radius-sm)',
         display: 'inline-flex',
         alignItems: 'center',

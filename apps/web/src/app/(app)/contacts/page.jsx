@@ -818,19 +818,25 @@ export default function ContactsPage() {
                             title: 'Action',
                             render: (_, rec) => (
                               <Space size={6}>
-                                <AppButton
+                                <IconActionButton
                                   size="small"
+                                  title="Edit Contact"
+                                  description="Update this contact's name, +91 number, group, or custom fields."
                                   aria-label={`Edit contact ${rec.full_name}`}
                                   icon={<EditOutlined />}
                                   disabled={!canEdit}
+                                  disabledReason="Requires contact edit permission."
                                   onClick={() => openEditModal(rec)}
                                 />
-                                <AppButton
+                                <IconActionButton
                                   size="small"
                                   danger
+                                  title="Remove Contact"
+                                  description="Deactivate and remove this contact from active lists."
                                   aria-label={`Deactivate contact ${rec.full_name}`}
                                   icon={<DeleteOutlined />}
                                   disabled={!canDelete}
+                                  disabledReason="Requires contact delete permission."
                                   onClick={() => handleDeactivate(rec.id)}
                                 />
                               </Space>
@@ -1083,30 +1089,36 @@ export default function ContactsPage() {
                             title: 'Actions',
                             render: (_, g) => (
                               <Space size={6}>
-                                <AppButton
+                                <IconActionButton
                                   size="small"
+                                  icon={<TeamOutlined />}
+                                  title="Manage Members"
+                                  description="Add or remove contacts in this group."
                                   disabled={!canEdit}
+                                  disabledReason="Requires contact edit permission."
                                   onClick={() => openManageMembers(g)}
-                                >
-                                  Members
-                                </AppButton>
-                                <AppButton
+                                />
+                                <IconActionButton
                                   size="small"
                                   icon={<EditOutlined />}
+                                  title="Rename Group"
+                                  description="Change this contact group's name."
                                   disabled={!canEdit}
+                                  disabledReason="Requires contact edit permission."
                                   aria-label={`Rename group ${g.name}`}
                                   onClick={() => {
                                     setEditingGroup(g);
                                     setEditGroupName(g.name);
                                   }}
-                                >
-                                  Rename
-                                </AppButton>
-                                <AppButton
+                                />
+                                <IconActionButton
                                   size="small"
                                   danger
                                   icon={<DeleteOutlined />}
+                                  title="Delete Group"
+                                  description="Delete this group (contacts remain in your directory)."
                                   disabled={!canDelete}
+                                  disabledReason="Requires contact delete permission."
                                   aria-label={`Delete group ${g.name}`}
                                   onClick={() => handleDeleteGroup(g)}
                                 />

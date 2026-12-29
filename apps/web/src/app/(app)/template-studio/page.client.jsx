@@ -72,6 +72,7 @@ import {
   ExcelHeaderNotice,
   ExcelUploadButton,
   FormModal,
+  IconActionButton,
   PageContainer,
   PageToolbar,
   SectionErrorBoundary,
@@ -3103,33 +3104,33 @@ export default function TemplateStudioPage() {
                     title: 'Actions',
                     render: (_, rec) => (
                       <Space size={6}>
-                        <AppButton
+                        <IconActionButton
                           size="small"
-                          type="primary"
+                          variant="primary"
+                          title="View PDF"
+                          description="Preview this generated PDF in the browser."
                           icon={<EyeOutlined />}
                           onClick={() => handleViewDoc(rec.id, rec.filename)}
-                        >
-                          View
-                        </AppButton>
-                        <AppButton
+                        />
+                        <IconActionButton
                           size="small"
+                          title="Download PDF"
+                          description="Download this generated PDF file."
                           icon={<DownloadOutlined />}
                           onClick={() => handleDownloadDoc(rec.id, rec.filename)}
-                        >
-                          PDF
-                        </AppButton>
+                        />
                         {canPdfAdd && rec.status === 'generated' && (
-                          <AppButton
+                          <IconActionButton
                             size="small"
                             icon={<EditOutlined />}
+                            title="Rename PDF"
+                            description="Change this generated PDF's filename before sending."
                             aria-label={`Rename ${rec.filename}`}
                             onClick={() => {
                               setRenamingDocId(rec.id);
                               setRenameDraft(String(rec.filename || '').replace(/\.pdf$/i, ''));
                             }}
-                          >
-                            Rename
-                          </AppButton>
+                          />
                         )}
                       </Space>
                     ),

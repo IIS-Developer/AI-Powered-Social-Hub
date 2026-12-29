@@ -15,6 +15,7 @@ import {
   LeftOutlined,
   LinkOutlined,
   MessageOutlined,
+  MoreOutlined,
   PaperClipOutlined,
   PauseCircleOutlined,
   PlayCircleOutlined,
@@ -1010,54 +1011,60 @@ export default function MessageCampaignsPage() {
                             ];
 
                             return (
-                              <Space>
+                              <Space size={6}>
                                 {(status === 'pending' || status === 'draft' || status === 'scheduled') && (
-                                  <AppButton
+                                  <IconActionButton
                                     size="small"
-                                    type="primary"
+                                    variant="primary"
                                     disabled={!canCampaignSend}
+                                    disabledReason="Requires campaign send permission."
+                                    title="Send Now"
+                                    description="Send this campaign immediately via WhatsApp."
                                     aria-label={`Send campaign ${rec.name}`}
                                     icon={<SendOutlined />}
                                     onClick={() => handleCampaignAction(rec.id, 'send')}
-                                  >
-                                    Send Now
-                                  </AppButton>
+                                  />
                                 )}
                                 {status === 'processing' && (
-                                  <AppButton
+                                  <IconActionButton
                                     size="small"
                                     disabled={!canCampaignEdit}
+                                    disabledReason="Requires campaign edit permission."
+                                    title="Pause Campaign"
+                                    description="Pause sending remaining messages in this campaign."
                                     icon={<PauseCircleOutlined />}
                                     onClick={() => handleCampaignAction(rec.id, 'pause')}
-                                  >
-                                    Pause
-                                  </AppButton>
+                                  />
                                 )}
                                 {status === 'paused' && (
-                                  <AppButton
+                                  <IconActionButton
                                     size="small"
-                                    type="primary"
+                                    variant="primary"
                                     disabled={!canCampaignSend}
+                                    disabledReason="Requires campaign send permission."
+                                    title="Resume Campaign"
+                                    description="Resume sending pending messages in this campaign."
                                     icon={<PlayCircleOutlined />}
                                     onClick={() => handleCampaignAction(rec.id, 'resume')}
-                                  >
-                                    Resume
-                                  </AppButton>
+                                  />
                                 )}
                                 {(status === 'completed' || status === 'failed' || status === 'paused' || status === 'cancelled') && (
-                                  <AppButton
+                                  <IconActionButton
                                     size="small"
+                                    title="Delivery Report"
+                                    description="View sent, failed, and pending recipient details."
                                     icon={<BarChartOutlined />}
                                     onClick={() => handleReportCampaign(rec)}
-                                  >
-                                    Report
-                                  </AppButton>
+                                  />
                                 )}
-                                <AppDropdown menu={{ items: moreItems }}>
-                                  <AppButton size="small" aria-label={`More actions for ${rec.name}`}>
-                                    More ▾
-                                  </AppButton>
-                                </AppDropdown>
+                                <IconActionButton
+                                  size="small"
+                                  icon={<MoreOutlined />}
+                                  title="More Actions"
+                                  description="Preview, retry failed, reschedule, or cancel this campaign."
+                                  aria-label={`More actions for ${rec.name}`}
+                                  menu={{ items: moreItems }}
+                                />
                               </Space>
                             );
                           },
