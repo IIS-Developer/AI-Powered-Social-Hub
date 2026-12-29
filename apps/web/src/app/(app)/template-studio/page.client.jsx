@@ -1811,11 +1811,25 @@ export default function TemplateStudioPage() {
                 <Space direction="vertical" size={8} style={{ width: '100%' }}>
                   <Text strong>No mapped boxes on this PDF yet</Text>
                   <Text style={{ fontSize: 12.5, color: 'var(--neu-muted)' }}>
-                    Open Manual Settings and drag rectangles on any page to map your Excel/CSV or custom fields without overlapping your design.
+                    Add a field box and click or drag on the PDF to map your Excel/CSV or custom fields.
                   </Text>
-                  <AppButton type="primary" size="small" onClick={() => setStudioView('manual')}>
-                    Open Manual Settings
-                  </AppButton>
+                  <Space wrap size={8}>
+                    <AppButton
+                      type="primary"
+                      size="small"
+                      icon={<PlusOutlined />}
+                      onClick={() => {
+                        setStudioView('manual');
+                        setMode('edit');
+                        setClickToPlace(true);
+                      }}
+                    >
+                      Add Field on Page {currentPage}
+                    </AppButton>
+                    <AppButton size="small" onClick={() => setStudioView('manual')}>
+                      Open Manual Settings
+                    </AppButton>
+                  </Space>
                 </Space>
               </div>
             )}
