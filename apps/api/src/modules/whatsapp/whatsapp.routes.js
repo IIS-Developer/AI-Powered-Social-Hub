@@ -299,27 +299,14 @@ router.post(
         return targetAcc;
       });
 
-      let pairing;
-      if (process.env.VERCEL && payload.method === 'qr') {
-        await query(`DELETE FROM whatsapp_sessions WHERE whatsapp_account_id = $1`, [Number(account.id)]).catch(() => {});
-        pairing = {
-          accountId: Number(account.id),
-          status: 'qr_ready',
-          method: 'qr',
-          qrPayload: null,
-          qrDataUrl: null,
-          pairingCode: null,
-        };
-      } else {
-        pairing = await whatsappProvider.initConnection({
-          clientId: req.tenantId,
-          accountId: Number(account.id),
-          label: account.label,
-          phoneNumber: account.phone_number,
-          method: payload.method,
-          clearAuth: true,
-        });
-      }
+      const pairing = await whatsappProvider.initConnection({
+        clientId: req.tenantId,
+        accountId: Number(account.id),
+        label: account.label,
+        phoneNumber: account.phone_number,
+        method: payload.method,
+        clearAuth: true,
+      });
 
       await recordAuditLog({
         clientId: req.tenantId,
@@ -738,30 +725,14 @@ router.post(
       const method = 'qr';
       const phone = req.body?.phoneNumber || acc.phone_number;
       await query(`UPDATE whatsapp_accounts SET status = 'qr_ready', provider = 'baileys', updated_at = NOW() WHERE id = $1`, [accId]);
-      let pairing;
-      const shouldClearAuth = req.body?.clearAuth !== false;
-      if (process.env.VERCEL) {
-        if (shouldClearAuth) {
-          await query(`DELETE FROM whatsapp_sessions WHERE whatsapp_account_id = $1`, [accId]).catch(() => {});
-        }
-        pairing = {
-          accountId: accId,
-          status: 'qr_ready',
-          method,
-          qrPayload: null,
-          qrDataUrl: null,
-          pairingCode: null,
-        };
-      } else {
-        pairing = await whatsappProvider.initConnection({
-          clientId: req.tenantId,
-          accountId: accId,
-          label: acc.label,
-          phoneNumber: phone,
-          method,
-          clearAuth: shouldClearAuth,
-        });
-      }
+      const pairing = await whatsappProvider.initConnection({
+        clientId: req.tenantId,
+        accountId: accId,
+        label: acc.label,
+        phoneNumber: phone,
+        method,
+        clearAuth: req.body?.clearAuth !== false,
+      });
       await recordAuditLog({
         clientId: req.tenantId,
         actorType: req.auth.actorType,

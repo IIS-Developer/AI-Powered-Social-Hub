@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs/promises';
+import os from 'node:os';
 import path from 'node:path';
 import IORedis from 'ioredis';
 import makeWASocket, {
@@ -19,7 +20,12 @@ import { recordErrorLog } from '../../services/errorLog.service.js';
 import { phonesMatch } from '../../utils/phone.js';
 
 const silentLogger = pino({ level: 'silent' });
-const activeSockets = new Map();
+const globalWa = (globalThis.__socialHubWhatsappState ??= {
+  activeSockets: new Map(),
+  initializing: new Map(),
+});
+const activeSockets = globalWa.activeSockets;
+const initializingAccounts = globalWa.initializing;
 const MAX_QR_ATTEMPTS = Number(process.env.WHATSAPP_MAX_QR_ATTEMPTS || 4);
 const WA_RPC_REQ_KEY = 'whatsapp:rpc:req';
 const WA_RPC_RESP_CHANNEL = 'whatsapp:rpc:resp';
@@ -39,7 +45,7 @@ function isRemoteWorkerSocketMode() {
   return (
     env.nodeEnv !== 'test' &&
     !socketOwnerProcess &&
-    (process.env.WHATSAPP_SOCKET_OWNER === 'worker' || process.env.VERCEL === '1')
+    process.env.WHATSAPP_SOCKET_OWNER === 'worker'
   );
 }
 
@@ -297,6 +303,9 @@ export function decryptSessionPayload(encryptedBase64, ivHex) {
 
 function getAuthDir(clientId, accountId) {
   const scopeDir = clientId !== null && clientId !== undefined ? path.join('clients', String(clientId)) : 'platform';
+  if (process.env.VERCEL || process.env.AWS_LAMBDA_FUNCTION_NAME || process.env.LAMBDA_TASK_ROOT) {
+    return path.join(os.tmpdir(), '.whatsapp-session', scopeDir, 'whatsapp', `acc-${accountId}`);
+  }
   return path.join(env.storageRoot, scopeDir, 'whatsapp', `acc-${accountId}`);
 }
 
@@ -704,6 +713,24 @@ export const whatsappProvider = {
       return { status: 'qr_ready', method, pairingCode: null, qrPayload, qrDataUrl: null };
     }
 
+    const existingInit = initializingAccounts.get(accId);
+    if (existingInit && !clearAuth) {
+      await Promise.race([
+        existingInit,
+        new Promise((resolve) => setTimeout(resolve, 8000)),
+      ]).catch(() => {});
+      const existingRt = this.getRuntimeStatus(accId);
+      if (existingRt && (existingRt.qrDataUrl || existingRt.status === 'connected' || existingRt.lastError)) {
+        return existingRt;
+      }
+    }
+
+    let resolveInitLock;
+    const initLockPromise = new Promise((resolve) => {
+      resolveInitLock = resolve;
+    });
+    initializingAccounts.set(accId, initLockPromise);
+
     await closeRuntimeSocket(accId);
 
     const runtime = {
@@ -794,6 +821,10 @@ export const whatsappProvider = {
       resolveReady = resolve;
     });
     const finishReady = () => {
+      if (initializingAccounts.get(accId) === initLockPromise) {
+        initializingAccounts.delete(accId);
+      }
+      resolveInitLock?.();
       if (!settled) {
         settled = true;
         resolveReady({
@@ -807,7 +838,7 @@ export const whatsappProvider = {
         });
       }
     };
-    const initTimer = setTimeout(finishReady, 12000);
+    const initTimer = setTimeout(finishReady, process.env.VERCEL ? 6000 : 12000);
 
     sock.ev.on('creds.update', async () => {
       try {
@@ -853,7 +884,25 @@ export const whatsappProvider = {
             }).catch(() => {});
             clearTimeout(initTimer);
             finishReady();
-            await closeRuntimeSocket(accId);
+            const existingInit = initializingAccounts.get(accId);
+    if (existingInit && !clearAuth) {
+      await Promise.race([
+        existingInit,
+        new Promise((resolve) => setTimeout(resolve, 8000)),
+      ]).catch(() => {});
+      const existingRt = this.getRuntimeStatus(accId);
+      if (existingRt && (existingRt.qrDataUrl || existingRt.status === 'connected' || existingRt.lastError)) {
+        return existingRt;
+      }
+    }
+
+    let resolveInitLock;
+    const initLockPromise = new Promise((resolve) => {
+      resolveInitLock = resolve;
+    });
+    initializingAccounts.set(accId, initLockPromise);
+
+    await closeRuntimeSocket(accId);
             return;
           }
 
@@ -1119,6 +1168,24 @@ export const whatsappProvider = {
       });
       if (bridged) return bridged;
     }
+    const existingInit = initializingAccounts.get(accId);
+    if (existingInit && !clearAuth) {
+      await Promise.race([
+        existingInit,
+        new Promise((resolve) => setTimeout(resolve, 8000)),
+      ]).catch(() => {});
+      const existingRt = this.getRuntimeStatus(accId);
+      if (existingRt && (existingRt.qrDataUrl || existingRt.status === 'connected' || existingRt.lastError)) {
+        return existingRt;
+      }
+    }
+
+    let resolveInitLock;
+    const initLockPromise = new Promise((resolve) => {
+      resolveInitLock = resolve;
+    });
+    initializingAccounts.set(accId, initLockPromise);
+
     await closeRuntimeSocket(accId);
 
     await persistSessionState({

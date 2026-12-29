@@ -1,6 +1,7 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   transpilePackages: ['@social-hub/shared'],
+  serverExternalPackages: ['@whiskeysockets/baileys', 'ws', 'bufferutil', 'utf-8-validate'],
   experimental: {
     optimizePackageImports: ['antd', '@ant-design/icons'],
   },
