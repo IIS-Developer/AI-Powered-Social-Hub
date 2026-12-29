@@ -363,6 +363,22 @@ export default function MessageCampaignsPage() {
     return () => clearInterval(timer);
   }, [campaigns, loadData]);
 
+  // Wake up right when the earliest scheduled campaign becomes due so the backend catchup runs and updates status.
+  useEffect(() => {
+    const scheduledTimes = campaigns
+      .filter((c) => c.status === 'scheduled' && c.scheduled_at)
+      .map((c) => new Date(c.scheduled_at).getTime())
+      .filter((ms) => Number.isFinite(ms));
+    if (scheduledTimes.length === 0) return;
+    const soonestMs = Math.min(...scheduledTimes);
+    const delayMs = Math.max(1000, Math.min(2_147_483_647, soonestMs - Date.now() + 1500));
+    const timer = setTimeout(() => {
+      clearGetCache('/campaigns');
+      loadData();
+    }, delayMs);
+    return () => clearTimeout(timer);
+  }, [campaigns, loadData]);
+
   const handlePreviewCampaign = async (rec) => {
     try {
       const res = await apiRequest(`/campaigns/${rec.id}/preview`, { method: 'POST', auth: true });

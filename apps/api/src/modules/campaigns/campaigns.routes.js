@@ -23,6 +23,7 @@ import { enqueueJob, QUEUE_NAMES, removeDelayedJob } from '../../queues/queueFac
 import { deleteMediaAsset, getMediaUploadSignature, isCloudinaryEnabled, isTrustedCloudinaryUrl, uploadMediaBuffer } from '../../config/cloudinary.js';
 import { idempotency } from '../../middlewares/idempotency.middleware.js';
 import { assertSendVerified } from '../../middlewares/sendVerify.middleware.js';
+import { runDueScheduledCatchup } from '../../services/scheduledCatchup.service.js';
 import { processCampaignSend, validateCampaignBeforeEnqueue } from './campaignSend.processor.js';
 
 const router = Router();
@@ -291,6 +292,7 @@ router.get(
   requirePermission(PERMISSIONS.CAMPAIGNS_VIEW),
   async (req, res, next) => {
     try {
+      await runDueScheduledCatchup().catch(() => {});
       const lp = parseListQuery(req, {
         sortMap: {
           id: 'c.id',

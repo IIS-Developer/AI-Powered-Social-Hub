@@ -3,7 +3,7 @@ import { enqueueJob, QUEUE_NAMES } from '../queues/queueFactory.js';
 import { processCampaignSend } from '../modules/campaigns/campaignSend.processor.js';
 import { processPdfDelivery } from '../modules/pdf-delivery/pdfDeliver.processor.js';
 
-const COOLDOWN_MS = 30_000;
+const COOLDOWN_MS = 10_000;
 let lastCheckedAt = 0;
 let inFlight = null;
 
@@ -44,12 +44,17 @@ export async function runDueScheduledCatchup({ maxBatch = 10 } = {}) {
       );
 
       for (const row of dueCampaigns.rows || []) {
-        await enqueueJob({
-          queueName: QUEUE_NAMES.CAMPAIGN_SEND,
-          jobName: `campaign-catchup-${row.id}`,
-          payload: { campId: Number(row.id), tenantId: Number(row.client_id) },
-          fallbackRunner: processCampaignSend,
-        }).catch(() => {});
+        const jobPayload = { campId: Number(row.id), tenantId: Number(row.client_id) };
+        if (process.env.VERCEL) {
+          await processCampaignSend(jobPayload).catch(() => {});
+        } else {
+          await enqueueJob({
+            queueName: QUEUE_NAMES.CAMPAIGN_SEND,
+            jobName: `campaign-catchup-${row.id}`,
+            payload: jobPayload,
+            fallbackRunner: processCampaignSend,
+          }).catch(() => {});
+        }
         campaignsStarted += 1;
       }
     } catch {
@@ -81,17 +86,22 @@ export async function runDueScheduledCatchup({ maxBatch = 10 } = {}) {
       );
 
       for (const batch of dueDeliveries.rows || []) {
-        await enqueueJob({
-          queueName: QUEUE_NAMES.PDF_DELIVER,
-          jobName: `pdf-catchup-${batch.job_id}-${Date.now()}`,
-          payload: {
-            tenantId: Number(batch.client_id),
-            jobId: Number(batch.job_id),
-            whatsappAccountId: Number(batch.whatsapp_account_id),
-            documentIds: Array.isArray(batch.document_ids) ? batch.document_ids.map(Number) : null,
-          },
-          fallbackRunner: processPdfDelivery,
-        }).catch(() => {});
+        const pdfPayload = {
+          tenantId: Number(batch.client_id),
+          jobId: Number(batch.job_id),
+          whatsappAccountId: Number(batch.whatsapp_account_id),
+          documentIds: Array.isArray(batch.document_ids) ? batch.document_ids.map(Number) : null,
+        };
+        if (process.env.VERCEL) {
+          await processPdfDelivery(pdfPayload).catch(() => {});
+        } else {
+          await enqueueJob({
+            queueName: QUEUE_NAMES.PDF_DELIVER,
+            jobName: `pdf-catchup-${batch.job_id}-${Date.now()}`,
+            payload: pdfPayload,
+            fallbackRunner: processPdfDelivery,
+          }).catch(() => {});
+        }
         pdfBatchesStarted += 1;
       }
     } catch {

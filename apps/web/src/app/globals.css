@@ -975,7 +975,30 @@ textarea.ant-input:not(.ant-input-status-error):focus-visible,
 }
 
 .neu-table-surface .ant-table-tbody > tr:hover > td {
-  background: rgba(123, 104, 238, 0.04) !important;
+  background: #f7f6fe !important;
+}
+
+.neu-table-surface .ant-table-cell-fix-left,
+.neu-table-surface .ant-table-cell-fix-right {
+  background: #ffffff !important;
+  z-index: 2;
+}
+
+.neu-table-surface .ant-table-thead > tr > th.ant-table-cell-fix-left,
+.neu-table-surface .ant-table-thead > tr > th.ant-table-cell-fix-right {
+  background: #f8f8fa !important;
+  z-index: 3;
+}
+
+.neu-table-surface .ant-table-tbody > tr:hover > td.ant-table-cell-fix-left,
+.neu-table-surface .ant-table-tbody > tr:hover > td.ant-table-cell-fix-right {
+  background: #f7f6fe !important;
+}
+
+.neu-table-surface .ant-table-tbody > tr.ant-table-row-selected > td,
+.neu-table-surface .ant-table-tbody > tr.ant-table-row-selected > td.ant-table-cell-fix-left,
+.neu-table-surface .ant-table-tbody > tr.ant-table-row-selected > td.ant-table-cell-fix-right {
+  background: #f3f1fe !important;
 }
 
 /* Compact flat actions inside white tables */
