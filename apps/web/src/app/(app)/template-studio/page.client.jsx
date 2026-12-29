@@ -378,7 +378,11 @@ export default function TemplateStudioPage() {
         if (waList.length > 0) {
           const isWaActive = (a) => a.live_status === 'active' || String(a.status || '').toLowerCase() === 'connected';
           const preferred = waList.find(isWaActive) || waList[0];
-          setSelectedSenderId((prev) => prev || Number(preferred.id));
+          setSelectedSenderId((prev) => {
+            const prevAcc = waList.find((a) => Number(a.id) === Number(prev));
+            if (prevAcc && isWaActive(prevAcc)) return Number(prev);
+            return Number(preferred.id);
+          });
         }
         if (grpList.length > 0) {
           setSelectedGroupId((prev) => prev || Number(grpList[0].id));
@@ -543,6 +547,49 @@ export default function TemplateStudioPage() {
       unsubDone();
     };
   }, [user, bulkResult?.jobId]);
+
+  // Wake up right when the earliest scheduled PDF becomes due so the backend catchup runs and updates status.
+  useEffect(() => {
+    const docs = bulkResult?.documents || [];
+    const scheduledTimes = docs
+      .filter((d) => d.status === 'scheduled' && d.scheduledAt)
+      .map((d) => new Date(d.scheduledAt).getTime())
+      .filter((ms) => Number.isFinite(ms));
+    if (scheduledTimes.length === 0) return undefined;
+    const soonestMs = Math.min(...scheduledTimes);
+    const delayMs = Math.max(500, Math.min(2_147_483_647, soonestMs - Date.now() + 1000));
+    let cancelled = false;
+    const timer = setTimeout(async () => {
+      try {
+        const res = await apiRequest('/pdf/delivery/process-scheduled', {
+          method: 'POST',
+          auth: true,
+          silentSlow: true,
+          timeoutMs: 65_000,
+        });
+        if (!cancelled && Number(res?.data?.pdfBatches || 0) > 0) {
+          const nowMs = Date.now();
+          setBulkResult((prev) => {
+            if (!prev) return prev;
+            return {
+              ...prev,
+              documents: (prev.documents || []).map((d) =>
+                d.status === 'scheduled' && d.scheduledAt && new Date(d.scheduledAt).getTime() <= nowMs
+                  ? { ...d, status: 'sent' }
+                  : d
+              ),
+            };
+          });
+        }
+      } catch {
+        // ignore transient errors
+      }
+    }, delayMs);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [bulkResult?.documents]);
 
   useEffect(() => {
     if (typeof window === 'undefined' || !activeClientId) return;
@@ -1115,10 +1162,6 @@ export default function TemplateStudioPage() {
       activeSender &&
       (activeSender.live_status === 'active' || String(activeSender.status || '').toLowerCase() === 'connected');
     if (!selectedSenderId || !isSenderConnected) {
-      notifyWarning('WhatsApp not connected', 'Please scan the QR code to log in before sending PDFs.', {
-        duration: 0,
-        action: { label: 'Connect WhatsApp', onClick: () => setQrConnectOpen(true) },
-      });
       setQrConnectOpen(true);
       return;
     }

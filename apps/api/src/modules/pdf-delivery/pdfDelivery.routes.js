@@ -13,6 +13,7 @@ import { enqueueJob, QUEUE_NAMES, removeDelayedJob } from '../../queues/queueFac
 import { idempotency } from '../../middlewares/idempotency.middleware.js';
 import { assertSendVerified } from '../../middlewares/sendVerify.middleware.js';
 import { parseFutureScheduledAt as parseScheduledAt } from '../../utils/schedule.js';
+import { runDueScheduledCatchup } from '../../services/scheduledCatchup.service.js';
 import { processPdfDelivery, processPdfDeliveryRetry, validatePdfDeliveryBeforeEnqueue } from './pdfDeliver.processor.js';
 
 const router = Router();
@@ -117,6 +118,25 @@ const sendPdfDeliverySchema = z.object({
  *       202:
  *         description: PDF delivery job queued
  */
+router.post(
+  '/process-scheduled',
+  authenticate,
+  requireTenant,
+  requireModule(MODULE_KEYS.PDF_DELIVERY),
+  requirePermission(PERMISSIONS.PDF_DELIVERY_VIEW),
+  async (req, res, next) => {
+    try {
+      const result = await runDueScheduledCatchup({ force: true });
+      return sendSuccess(res, {
+        message: 'Scheduled PDF catchup checked.',
+        data: result,
+      });
+    } catch (err) {
+      return next(err);
+    }
+  }
+);
+
 router.post(
   '/send',
   authenticate,
