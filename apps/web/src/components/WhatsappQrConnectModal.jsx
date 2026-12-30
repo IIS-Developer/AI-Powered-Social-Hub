@@ -8,6 +8,7 @@ import { subscribeWhatsappQrStream } from '../lib/whatsappQrStream';
 import { socketClient } from '../services/socketClient';
 import { useAuth } from '../context/AuthContext';
 import { resolveErrorInfo } from '../lib/errorMessages';
+import { notifyError, notifySuccess, notifyWarning } from '../lib/notify';
 
 const { Text } = Typography;
 
@@ -112,11 +113,41 @@ export default function WhatsappQrConnectModal({
       return;
     }
 
+    const handleTerminalOutcome = (d) => {
+      if (!d) return false;
+      if (d.status === 'relinked' || d.relinked) {
+        const realId = Number(d.relinkedToAccountId || d.accountId);
+        notifySuccess(
+          'Re-linked',
+          `Re-linked to your existing offline account (${d.label || 'WhatsApp'} · ${d.phoneNumber || ''}). No duplicate was created.`
+        );
+        notifyConnectedOnce(realId, d.phoneNumber || null);
+        return true;
+      }
+      if (d.status === 'already_connected' || d.code === 'PHONE_ALREADY_CONNECTED') {
+        notifyWarning('Already Connected', d.error || `This number is already active on ${d.label || 'another slot'}.`);
+        setQrState(null);
+        onClose?.();
+        return true;
+      }
+      if (d.status === 'not_assigned' || d.code === 'WHATSAPP_NOT_ASSIGNED') {
+        notifyError('Access Denied', d.error || 'Ask your Client Admin for access to this offline WhatsApp account.');
+        setQrState(null);
+        onClose?.();
+        return true;
+      }
+      if (d.status === 'connected') {
+        notifyConnectedOnce(Number(qrState.accountId), d.phoneNumber || null);
+        return true;
+      }
+      return false;
+    };
+
     const unsub = socketClient.subscribe('whatsapp:status', (evt) => {
-      if (Number(evt?.accountId) !== Number(qrState.accountId)) return;
-      if (evt?.status === 'connected') {
-        notifyConnectedOnce(Number(qrState.accountId), evt.phoneNumber || null);
-      } else if (evt?.status === 'mismatch') {
+      const matchesTemp = Number(evt?.relinkedFromTempId) === Number(qrState.accountId);
+      if (Number(evt?.accountId) !== Number(qrState.accountId) && !matchesTemp) return;
+      if (handleTerminalOutcome(evt)) return;
+      if (evt?.status === 'mismatch') {
         setErrorMsg(evt.error || 'The scanned phone number does not match this account.');
       }
     });
@@ -124,10 +155,7 @@ export default function WhatsappQrConnectModal({
     const stopStream = subscribeWhatsappQrStream(qrState.accountId, {
       clientId: platformOpt.clientId,
       onUpdate: (d) => {
-        if (d.status === 'connected') {
-          notifyConnectedOnce(Number(qrState.accountId), d.phoneNumber || null);
-          return;
-        }
+        if (handleTerminalOutcome(d)) return;
         setQrState((prev) => (prev ? { ...prev, ...d } : null));
       },
     });
@@ -137,10 +165,7 @@ export default function WhatsappQrConnectModal({
       try {
         const res = await apiRequest(`/whatsapp/${qrState.accountId}/qr`, { auth: true, ...platformOpt });
         const d = res.data || {};
-        if (d.status === 'connected') {
-          notifyConnectedOnce(Number(qrState.accountId), d.phoneNumber || null);
-          return;
-        }
+        if (handleTerminalOutcome(d)) return;
         setQrState((prev) => (prev ? { ...prev, ...d } : null));
       } catch {
         // ignore transient poll error
@@ -152,7 +177,7 @@ export default function WhatsappQrConnectModal({
       unsub();
       clearInterval(timer);
     };
-  }, [open, qrState?.accountId, qrState?.status, notifyConnectedOnce, platformOpt]);
+  }, [open, qrState?.accountId, qrState?.status, notifyConnectedOnce, platformOpt, onClose]);
 
   return (
     <Modal
@@ -180,6 +205,9 @@ export default function WhatsappQrConnectModal({
           message="WhatsApp is disconnected"
           description="Open WhatsApp on your phone → Linked Devices → Link a Device, and scan this QR code. Once linked, you can send PDFs immediately."
         />
+        <Text type="secondary" style={{ fontSize: 12.5 }}>
+          If this number was linked before and is currently offline, scanning it here will automatically re-link your existing account.
+        </Text>
         {errorMsg && <Alert type="error" showIcon message={errorMsg} />}
 
         <div

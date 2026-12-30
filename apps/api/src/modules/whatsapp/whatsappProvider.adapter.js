@@ -5,6 +5,7 @@ import path from 'node:path';
 import IORedis from 'ioredis';
 import makeWASocket, {
   Browsers,
+  BufferJSON,
   DisconnectReason,
   fetchLatestBaileysVersion,
   makeCacheableSignalKeyStore,
@@ -12,20 +13,23 @@ import makeWASocket, {
 } from '@whiskeysockets/baileys';
 import pino from 'pino';
 import QRCode from 'qrcode';
-import { query } from '../../config/db.js';
+import { query, withTransaction } from '../../config/db.js';
 import { env } from '../../config/env.js';
 import { emitToClient } from '../../config/socket.js';
 import { recordAuditLog } from '../../services/audit.service.js';
 import { recordErrorLog } from '../../services/errorLog.service.js';
-import { phonesMatch } from '../../utils/phone.js';
+import { extractPhoneFromWaJid, maskPhoneForDisplay, phonesMatch } from '../../utils/phone.js';
 
 const silentLogger = pino({ level: 'silent' });
 const globalWa = (globalThis.__socialHubWhatsappState ??= {
   activeSockets: new Map(),
   initializing: new Map(),
+  tempOutcomes: new Map(),
 });
 const activeSockets = globalWa.activeSockets;
 const initializingAccounts = globalWa.initializing;
+const tempOutcomes = (globalWa.tempOutcomes ??= new Map());
+const TEMP_OUTCOME_TTL_MS = 120_000;
 const MAX_QR_ATTEMPTS = Number(process.env.WHATSAPP_MAX_QR_ATTEMPTS || 4);
 const WA_RPC_REQ_KEY = 'whatsapp:rpc:req';
 const WA_RPC_RESP_CHANNEL = 'whatsapp:rpc:resp';
@@ -613,11 +617,366 @@ async function ensureLiveSocket(account) {
   return null;
 }
 
+function setTempOutcome(accountId, payload) {
+  const id = Number(accountId);
+  if (!id) return;
+  const entry = { ...payload, expiresAt: Date.now() + TEMP_OUTCOME_TTL_MS };
+  tempOutcomes.set(id, entry);
+  if (tempOutcomes.size > 200) {
+    const now = Date.now();
+    for (const [k, v] of tempOutcomes.entries()) {
+      if (v.expiresAt <= now) tempOutcomes.delete(k);
+    }
+  }
+  if (env.redisUrl && env.nodeEnv !== 'test' && !process.env.NODE_TEST_CONTEXT) {
+    ensureRpcClients()
+      .then((cli) => cli?.set(`whatsapp:temp_outcome:${id}`, JSON.stringify(entry), 'EX', 120))
+      .catch(() => {});
+  }
+}
+
+async function getTempOutcome(accountId) {
+  const id = Number(accountId);
+  if (!id) return null;
+  const hit = tempOutcomes.get(id);
+  if (hit) {
+    if (hit.expiresAt > Date.now()) return hit;
+    tempOutcomes.delete(id);
+  }
+  if (env.redisUrl && env.nodeEnv !== 'test' && !process.env.NODE_TEST_CONTEXT) {
+    try {
+      const cli = await ensureRpcClients();
+      const raw = await cli?.get(`whatsapp:temp_outcome:${id}`);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && (!parsed.expiresAt || parsed.expiresAt > Date.now())) {
+          tempOutcomes.set(id, parsed);
+          return parsed;
+        }
+      }
+    } catch {
+      // ignore redis read errors
+    }
+  }
+  return null;
+}
+
+async function replaceAuthDir(srcDir, destDir) {
+  if (!srcDir || !destDir || path.resolve(srcDir) === path.resolve(destDir)) return;
+  await fs.rm(destDir, { recursive: true, force: true, maxRetries: 3, retryDelay: 200 }).catch(() => {});
+  await fs.mkdir(path.dirname(destDir), { recursive: true }).catch(() => {});
+  try {
+    await fs.rename(srcDir, destDir);
+  } catch {
+    await fs.mkdir(destDir, { recursive: true });
+    await fs.cp(srcDir, destDir, { recursive: true, force: true });
+    await fs.rm(srcDir, { recursive: true, force: true, maxRetries: 3, retryDelay: 200 }).catch(() => {});
+  }
+}
+
+async function cleanupTempAccount({ clientId, tempAccountId, tempAuthDir }) {
+  const tempId = Number(tempAccountId);
+  await fs.rm(tempAuthDir, { recursive: true, force: true, maxRetries: 3, retryDelay: 200 }).catch(() => {});
+  await query(`DELETE FROM whatsapp_sessions WHERE whatsapp_account_id = $1`, [tempId]).catch(() => {});
+  const refCheck = await query(
+    `SELECT
+       (SELECT COUNT(*)::int FROM messages WHERE whatsapp_account_id = $1) AS msg_cnt,
+       (SELECT COUNT(*)::int FROM campaigns WHERE whatsapp_account_id = $1) AS camp_cnt,
+       (SELECT COUNT(*)::int FROM document_delivery WHERE whatsapp_account_id = $1) AS del_cnt`,
+    [tempId]
+  ).catch(() => ({ rows: [{ msg_cnt: 0, camp_cnt: 0, del_cnt: 0 }] }));
+  const counts = refCheck.rows?.[0] || {};
+  if ((counts.msg_cnt || 0) === 0 && (counts.camp_cnt || 0) === 0 && (counts.del_cnt || 0) === 0) {
+    await query(`DELETE FROM whatsapp_account_users WHERE whatsapp_account_id = $1`, [tempId]).catch(() => {});
+    await query(
+      `DELETE FROM whatsapp_accounts WHERE id = $1 AND client_id IS NOT DISTINCT FROM $2`,
+      [tempId, clientId]
+    ).catch(() => {});
+  } else {
+    await query(
+      `UPDATE whatsapp_accounts SET is_active = FALSE, status = 'disconnected', updated_at = NOW() WHERE id = $1`,
+      [tempId]
+    ).catch(() => {});
+  }
+}
+
+export async function handleOpenWhatsappConnection({
+  sock,
+  state,
+  runtime,
+  sessionRef,
+  clientId,
+  tempAccountId,
+  label,
+  resolveAuthDir = getAuthDir,
+}) {
+  const cId = normalizeClientId(clientId);
+  const accId = Number(tempAccountId);
+  const rawId = sock?.user?.id || state?.creds?.me?.id || '';
+  const extracted = extractPhoneFromWaJid(rawId);
+  const linkedPhone = extracted ? normalizeWhatsappDigits(extracted) : runtime.phoneNumber || null;
+
+  // Explicit reconnect flow: enforce strict phone match on existing slot
+  if (runtime.expectedPhoneNumber && linkedPhone && !phonesMatch(runtime.expectedPhoneNumber, linkedPhone)) {
+    const mismatchMsg = `Different WhatsApp account detected. This slot is linked to ${maskPhoneForDisplay(runtime.expectedPhoneNumber)}. Please scan using the original phone or create a new WhatsApp account slot.`;
+    runtime.manualDisconnect = true;
+    runtime.status = 'disconnected';
+    runtime.lastError = mismatchMsg;
+    activeSockets.delete(sessionRef.accountId);
+    await sock?.logout?.().catch(() => {});
+    await sock?.end?.(undefined).catch(() => {});
+    await fs.rm(sessionRef.authDir, { recursive: true, force: true, maxRetries: 3, retryDelay: 200 }).catch(() => {});
+    await query(
+      `UPDATE whatsapp_accounts SET status = 'disconnected', updated_at = NOW() WHERE id = $1 AND client_id IS NOT DISTINCT FROM $2`,
+      [sessionRef.accountId, cId]
+    ).catch(() => {});
+    emitToClient(cId, 'whatsapp:status', {
+      accountId: sessionRef.accountId,
+      status: 'mismatch',
+      expectedPhone: maskPhoneForDisplay(runtime.expectedPhoneNumber),
+      scannedPhone: maskPhoneForDisplay(linkedPhone),
+      error: mismatchMsg,
+    }).catch(() => {});
+    return { outcome: 'mismatch', accountId: sessionRef.accountId };
+  }
+
+  // New-slot QR scan: check if scanned phone matches an existing account in the same owner scope
+  if (!runtime.expectedPhoneNumber && linkedPhone) {
+    const matchResult = await withTransaction(async (tx) => {
+      const candidates = await tx.query(
+        `SELECT id, label, phone_number, status
+         FROM whatsapp_accounts
+         WHERE client_id IS NOT DISTINCT FROM $1
+           AND is_active = TRUE
+           AND id <> $2
+           AND phone_number IS NOT NULL
+         ORDER BY id ASC
+         FOR UPDATE`,
+        [cId, accId]
+      );
+      const matched = candidates.rows.find((row) => phonesMatch(row.phone_number, linkedPhone));
+      if (!matched) return { kind: 'new' };
+
+      const existingRt = activeSockets.get(Number(matched.id));
+      const isLiveConnected = matched.status === 'connected' || existingRt?.status === 'connected';
+      if (isLiveConnected) {
+        return { kind: 'already_connected', existing: matched };
+      }
+
+      if (runtime.initiatedByRole === 'client_staff' && cId && runtime.initiatedByUserId) {
+        const assigned = await tx.query(
+          `SELECT 1 FROM whatsapp_account_users
+           WHERE client_id = $1 AND whatsapp_account_id = $2 AND user_id = $3 LIMIT 1`,
+          [cId, matched.id, Number(runtime.initiatedByUserId)]
+        );
+        if (assigned.rowCount === 0) {
+          return { kind: 'not_assigned', existing: matched };
+        }
+      }
+
+      const preservedLabel = String(matched.label || '').trim() || label;
+      await tx.query(
+        `UPDATE whatsapp_accounts
+         SET status = 'connected',
+             provider = 'baileys',
+             phone_number = $1,
+             label = $2,
+             last_activity_at = NOW(),
+             updated_at = NOW()
+         WHERE id = $3 AND client_id IS NOT DISTINCT FROM $4`,
+        [linkedPhone, preservedLabel, matched.id, cId]
+      );
+
+      return { kind: 'relink', existing: matched, preservedLabel };
+    });
+
+    if (matchResult.kind === 'already_connected') {
+      const existing = matchResult.existing;
+      const masked = maskPhoneForDisplay(linkedPhone);
+      const msg = `This WhatsApp number (${masked}) is already active on "${existing.label}".`;
+      runtime.manualDisconnect = true;
+      runtime.status = 'disconnected';
+      runtime.lastError = msg;
+      activeSockets.delete(accId);
+      await sock?.logout?.().catch(() => {});
+      await sock?.end?.(undefined).catch(() => {});
+      await cleanupTempAccount({ clientId: cId, tempAccountId: accId, tempAuthDir: sessionRef.authDir });
+      const outcomePayload = {
+        status: 'already_connected',
+        code: 'PHONE_ALREADY_CONNECTED',
+        existingAccountId: Number(existing.id),
+        label: existing.label,
+        phoneNumber: masked,
+        error: msg,
+      };
+      setTempOutcome(accId, outcomePayload);
+      emitToClient(cId, 'whatsapp:status', { accountId: accId, ...outcomePayload }).catch(() => {});
+      return { outcome: 'already_connected', accountId: Number(existing.id), tempAccountId: accId };
+    }
+
+    if (matchResult.kind === 'not_assigned') {
+      const msg = 'This WhatsApp number belongs to an offline account you are not assigned to. Ask your Client Admin for access.';
+      runtime.manualDisconnect = true;
+      runtime.status = 'disconnected';
+      runtime.lastError = msg;
+      activeSockets.delete(accId);
+      await sock?.logout?.().catch(() => {});
+      await sock?.end?.(undefined).catch(() => {});
+      await cleanupTempAccount({ clientId: cId, tempAccountId: accId, tempAuthDir: sessionRef.authDir });
+      const outcomePayload = {
+        status: 'not_assigned',
+        code: 'WHATSAPP_NOT_ASSIGNED',
+        error: msg,
+      };
+      setTempOutcome(accId, outcomePayload);
+      emitToClient(cId, 'whatsapp:status', { accountId: accId, ...outcomePayload }).catch(() => {});
+      return { outcome: 'not_assigned', tempAccountId: accId };
+    }
+
+    if (matchResult.kind === 'relink') {
+      const existingId = Number(matchResult.existing.id);
+      const existingLabel = matchResult.preservedLabel;
+      const tempAuthDir = sessionRef.authDir;
+      const existingAuthDir = resolveAuthDir(cId, existingId);
+
+      await replaceAuthDir(tempAuthDir, existingAuthDir);
+
+      activeSockets.delete(accId);
+      runtime.accountId = existingId;
+      runtime.label = existingLabel;
+      runtime.connectedAt = Date.now();
+      runtime.phoneNumber = linkedPhone;
+      runtime.pushName = sock?.user?.name || state?.creds?.me?.name || existingLabel;
+      runtime.qrPayload = null;
+      runtime.qrDataUrl = null;
+      runtime.pairingCode = null;
+      runtime.lastError = null;
+      runtime.status = 'connected';
+      activeSockets.set(existingId, runtime);
+
+      sessionRef.accountId = existingId;
+      sessionRef.authDir = existingAuthDir;
+      sessionRef.label = existingLabel;
+      sessionRef.relinked = true;
+
+      scheduleSessionExpiryTimer(runtime, cId, existingId, runtime.connectedAt);
+
+      const authFiles = await snapshotAuthDir(existingAuthDir);
+      await persistSessionState({
+        clientId: cId,
+        accountId: existingId,
+        secretSnapshot: { registered: true, me: sock?.user || state?.creds?.me || null, authFiles },
+        stateObj: {
+          mode: 'baileys',
+          method: runtime.method,
+          label: existingLabel,
+          phoneNumber: runtime.phoneNumber,
+          pushName: runtime.pushName,
+          connectedAt: runtime.connectedAt,
+        },
+      }).catch(() => {});
+
+      await cleanupTempAccount({ clientId: cId, tempAccountId: accId, tempAuthDir });
+
+      await recordAuditLog({
+        clientId: cId,
+        actorType: 'system',
+        actorId: null,
+        action: 'WHATSAPP_ACCOUNT_RELINKED',
+        entityType: 'whatsapp_account',
+        entityId: existingId,
+        metadata: {
+          existingAccountId: existingId,
+          removedTempAccountId: accId,
+          phoneMasked: maskPhoneForDisplay(linkedPhone),
+        },
+      }).catch(() => {});
+
+      const relinkPayload = {
+        status: 'relinked',
+        relinked: true,
+        accountId: existingId,
+        relinkedToAccountId: existingId,
+        relinkedFromTempId: accId,
+        label: existingLabel,
+        phoneNumber: runtime.phoneNumber,
+      };
+      setTempOutcome(accId, relinkPayload);
+      emitToClient(cId, 'whatsapp:status', {
+        ...relinkPayload,
+        status: 'connected',
+      }).catch(() => {});
+
+      return { outcome: 'relinked', accountId: existingId, relinkedFromTempId: accId };
+    }
+  }
+
+  // Case D: Brand-new number or explicit reconnect match
+  const targetId = Number(sessionRef.accountId);
+  runtime.connectedAt = runtime.connectedAt || Date.now();
+  scheduleSessionExpiryTimer(runtime, cId, targetId, runtime.connectedAt);
+  runtime.phoneNumber = linkedPhone || runtime.phoneNumber;
+  runtime.pushName = sock?.user?.name || state?.creds?.me?.name || sessionRef.label;
+  runtime.qrPayload = null;
+  runtime.qrDataUrl = null;
+  runtime.pairingCode = null;
+  runtime.lastError = null;
+
+  const authFiles = await snapshotAuthDir(sessionRef.authDir);
+  await persistSessionState({
+    clientId: cId,
+    accountId: targetId,
+    secretSnapshot: { registered: true, me: sock?.user || state?.creds?.me || null, authFiles },
+    stateObj: {
+      mode: 'baileys',
+      method: runtime.method,
+      label: sessionRef.label,
+      phoneNumber: runtime.phoneNumber,
+      pushName: runtime.pushName,
+      connectedAt: runtime.connectedAt,
+    },
+  }).catch(() => {});
+
+  await query(
+    `UPDATE whatsapp_accounts
+     SET status = 'connected',
+         provider = 'baileys',
+         phone_number = COALESCE($1, phone_number),
+         last_activity_at = NOW(),
+         updated_at = NOW()
+     WHERE id = $2 AND client_id IS NOT DISTINCT FROM $3`,
+    [runtime.phoneNumber, targetId, cId]
+  ).catch(() => {});
+
+  runtime.status = 'connected';
+  emitToClient(cId, 'whatsapp:status', {
+    accountId: targetId,
+    status: 'connected',
+    phoneNumber: runtime.phoneNumber || null,
+  }).catch(() => {});
+
+  await recordAuditLog({
+    clientId: cId,
+    actorType: 'system',
+    actorId: null,
+    action: 'WHATSAPP_ACTIVE',
+    entityType: 'whatsapp_account',
+    entityId: targetId,
+    metadata: { label: sessionRef.label, phoneNumber: runtime.phoneNumber },
+  }).catch(() => {});
+
+  return { outcome: 'connected', accountId: targetId };
+}
+
 /**
  * Real Baileys (@whiskeysockets/baileys) WhatsApp Web Multi-Device provider.
  * Stores isolated multi-file Signal keys per tenant/account and backs up encrypted state in PostgreSQL.
  */
 export const whatsappProvider = {
+  getTempOutcome(accountId) {
+    return getTempOutcome(accountId);
+  },
+
   getRuntimeStatus(accountId) {
     const rt = activeSockets.get(Number(accountId));
     if (!rt) return null;
@@ -676,7 +1035,17 @@ export const whatsappProvider = {
     return 'disconnected';
   },
 
-  async initConnection({ clientId, accountId, label, phoneNumber, method = 'qr', clearAuth = false, retryCount = 0 }) {
+  async initConnection({
+    clientId,
+    accountId,
+    label,
+    phoneNumber,
+    method = 'qr',
+    clearAuth = false,
+    retryCount = 0,
+    initiatedByUserId = null,
+    initiatedByRole = null,
+  }) {
     const accId = Number(accountId);
     const cId = normalizeClientId(clientId);
 
@@ -745,6 +1114,9 @@ export const whatsappProvider = {
       pairingCode: null,
       phoneNumber: phoneNumber || null,
       expectedPhoneNumber: phoneNumber ? String(phoneNumber).replace(/\D/g, '') : null,
+      initiatedByUserId: initiatedByUserId ? Number(initiatedByUserId) : null,
+      initiatedByRole: initiatedByRole || null,
+      openHandled: false,
       pushName: null,
       lastError: null,
       manualDisconnect: false,
@@ -755,6 +1127,12 @@ export const whatsappProvider = {
     activeSockets.set(accId, runtime);
 
     const authDir = getAuthDir(cId, accId);
+    const sessionRef = {
+      accountId: accId,
+      authDir,
+      label,
+      relinked: false,
+    };
     if (clearAuth) {
       await fs.rm(authDir, { recursive: true, force: true }).catch(() => {});
     } else {
@@ -842,16 +1220,24 @@ export const whatsappProvider = {
 
     sock.ev.on('creds.update', async () => {
       try {
-        await saveCreds();
-        const authFiles = await snapshotAuthDir(authDir);
+        if (sessionRef.relinked) {
+          await fs.mkdir(sessionRef.authDir, { recursive: true });
+          await fs.writeFile(
+            path.join(sessionRef.authDir, 'creds.json'),
+            JSON.stringify(state.creds, BufferJSON.replacer, 2)
+          );
+        } else {
+          await saveCreds();
+        }
+        const authFiles = await snapshotAuthDir(sessionRef.authDir);
         await persistSessionState({
           clientId: cId,
-          accountId: accId,
+          accountId: sessionRef.accountId,
           secretSnapshot: { registered: Boolean(state.creds?.registered), me: state.creds?.me || null, authFiles },
           stateObj: {
             mode: 'baileys',
             method: runtime.method,
-            label,
+            label: sessionRef.label,
             phoneNumber: runtime.phoneNumber,
             pairingCode: runtime.pairingCode,
             qrPayload: runtime.qrPayload,
@@ -940,99 +1326,21 @@ export const whatsappProvider = {
         }
 
         if (connection === 'open') {
-          const rawId = sock.user?.id || state.creds?.me?.id || '';
-          const linkedPhone = rawId ? rawId.split(':')[0].split('@')[0] : runtime.phoneNumber;
-
-          if (runtime.expectedPhoneNumber && linkedPhone && !phonesMatch(runtime.expectedPhoneNumber, linkedPhone)) {
-            const mask = (p) => {
-              const d = String(p || '').replace(/\D/g, '');
-              return d.length > 4 ? `+${d.slice(0, 3)} XXXXX-${d.slice(-4)}` : 'unknown';
-            };
-            const mismatchMsg = `Different WhatsApp account detected. This slot is linked to ${mask(runtime.expectedPhoneNumber)}. Please scan using the original phone or create a new WhatsApp account slot.`;
-            runtime.manualDisconnect = true;
-            runtime.status = 'disconnected';
-            runtime.lastError = mismatchMsg;
-            activeSockets.delete(accId);
-            // logout() sends the companion-device unlink to WhatsApp; end()
-            // guarantees the socket is torn down even if logout stalls.
-            await sock.logout().catch(() => {});
-            await sock.end(undefined).catch(() => {});
-            await fs.rm(authDir, { recursive: true, force: true }).catch(() => {});
-            // phone_number & label intentionally untouched — original identity preserved.
-            await query(
-              `UPDATE whatsapp_accounts SET status = 'disconnected', updated_at = NOW() WHERE id = $1 AND client_id IS NOT DISTINCT FROM $2`,
-              [accId, cId]
-            ).catch(() => {});
-            emitToClient(cId, 'whatsapp:status', {
-              accountId: accId,
-              status: 'mismatch',
-              expectedPhone: mask(runtime.expectedPhoneNumber),
-              scannedPhone: mask(linkedPhone),
-              error: mismatchMsg,
-            }).catch(() => {});
-            clearTimeout(initTimer);
-            finishReady();
-            return;
-          }
-
+          if (runtime.openHandled) return;
+          runtime.openHandled = true;
           retryCount = 0;
-          runtime.connectedAt = runtime.connectedAt || Date.now();
-          scheduleSessionExpiryTimer(runtime, cId, accId, runtime.connectedAt);
-          runtime.phoneNumber = linkedPhone || runtime.phoneNumber;
-          runtime.pushName = sock.user?.name || state.creds?.me?.name || label;
-          runtime.qrPayload = null;
-          runtime.qrDataUrl = null;
-          runtime.pairingCode = null;
-          runtime.lastError = null;
-
-          // Persist full Baileys authFiles + connected DB status BEFORE
-          // flipping runtime.status to 'connected', so Vercel's SSE qr-stream
-          // never closes and freezes the lambda before creds reach PostgreSQL.
-          const authFiles = await snapshotAuthDir(authDir);
-          await persistSessionState({
+          await handleOpenWhatsappConnection({
+            sock,
+            state,
+            runtime,
+            sessionRef,
             clientId: cId,
-            accountId: accId,
-            secretSnapshot: { registered: true, me: sock.user || state.creds?.me || null, authFiles },
-            stateObj: {
-              mode: 'baileys',
-              method: runtime.method,
-              label,
-              phoneNumber: runtime.phoneNumber,
-              pushName: runtime.pushName,
-              connectedAt: runtime.connectedAt,
-            },
-          }).catch(() => {});
-
-          await query(
-            `UPDATE whatsapp_accounts
-             SET status = 'connected',
-                 provider = 'baileys',
-                 phone_number = COALESCE($1, phone_number),
-                 last_activity_at = NOW(),
-                 updated_at = NOW()
-             WHERE id = $2 AND client_id IS NOT DISTINCT FROM $3`,
-            [runtime.phoneNumber, accId, cId]
-          ).catch(() => {});
-
-          runtime.status = 'connected';
-          emitToClient(cId, 'whatsapp:status', {
-            accountId: accId,
-            status: 'connected',
-            phoneNumber: runtime.phoneNumber || null,
-          }).catch(() => {});
-
-          await recordAuditLog({
-            clientId: cId,
-            actorType: 'system',
-            actorId: null,
-            action: 'WHATSAPP_ACTIVE',
-            entityType: 'whatsapp_account',
-            entityId: accId,
-            metadata: { label, phoneNumber: runtime.phoneNumber },
-          }).catch(() => {});
-
+            tempAccountId: accId,
+            label: sessionRef.label,
+          });
           clearTimeout(initTimer);
           finishReady();
+          return;
         }
 
         if (connection === 'close') {

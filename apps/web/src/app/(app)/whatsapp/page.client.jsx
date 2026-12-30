@@ -28,7 +28,7 @@ import { subscribeWhatsappQrStream } from '../../../lib/whatsappQrStream';
 import { socketClient } from '../../../services/socketClient';
 import { hasPermission } from '../../../lib/permissions';
 import { formatDateTime, formatDisplayPhone, formatSenderNumberDisplay } from '../../../lib/format';
-import { notifyApiError, notifySuccess, notifyWarning } from '../../../lib/notify';
+import { notifyApiError, notifyError, notifySuccess, notifyWarning } from '../../../lib/notify';
 import { PERMISSIONS } from '@social-hub/shared';
 
 import {
@@ -186,6 +186,45 @@ export default function WhatsAppPage() {
 
   useEffect(() => {
     if (!user) return;
+    const handleSpecialOutcome = (evt) => {
+      if (!evt) return false;
+      const tempId = Number(evt.relinkedFromTempId || evt.accountId);
+      if (evt.relinked || evt.status === 'relinked') {
+        const realId = Number(evt.relinkedToAccountId || evt.accountId);
+        const now = Date.now();
+        const prev = connectedNoticeRef.current;
+        if (prev.accountId === realId && now - prev.ts < 15_000) return true;
+        connectedNoticeRef.current = { accountId: realId, ts: now };
+        setQrInfo(null);
+        setAccounts((prevList) => prevList.filter((a) => Number(a.id) !== tempId));
+        clearGetCache('/whatsapp/accounts');
+        notifySuccess(
+          'Re-linked',
+          `Re-linked to your existing offline account (${evt.label || 'WhatsApp'} · ${evt.phoneNumber || ''}). No duplicate was created.`,
+          { key: `wa-relinked-${realId}` }
+        );
+        loadData();
+        return true;
+      }
+      if (evt.status === 'already_connected' || evt.code === 'PHONE_ALREADY_CONNECTED') {
+        setQrInfo(null);
+        setAccounts((prevList) => prevList.filter((a) => Number(a.id) !== tempId));
+        clearGetCache('/whatsapp/accounts');
+        notifyWarning('Already Connected', evt.error || `This number is already active on ${evt.label || 'another account'}.`);
+        loadData();
+        return true;
+      }
+      if (evt.status === 'not_assigned' || evt.code === 'WHATSAPP_NOT_ASSIGNED') {
+        setQrInfo(null);
+        setAccounts((prevList) => prevList.filter((a) => Number(a.id) !== tempId));
+        clearGetCache('/whatsapp/accounts');
+        notifyError('Not Assigned', evt.error || 'Ask your Client Admin for access to this offline WhatsApp account.');
+        loadData();
+        return true;
+      }
+      return false;
+    };
+
     const unsubWa = socketClient.subscribe('whatsapp:status', (evt) => {
       if (evt?.status === 'mismatch') {
         if (qrInfo?.accountId && Number(evt.accountId) === Number(qrInfo.accountId)) {
@@ -199,6 +238,7 @@ export default function WhatsAppPage() {
         loadData();
         return;
       }
+      if (handleSpecialOutcome(evt)) return;
       if (evt?.status === 'connected' && qrInfo?.accountId && Number(evt.accountId) === Number(qrInfo.accountId)) {
         const now = Date.now();
         const prev = connectedNoticeRef.current;
@@ -224,6 +264,36 @@ export default function WhatsAppPage() {
     if (!user || !qrInfo?.accountId || qrInfo.status === 'connected' || qrInfo.status === 'disconnected' || qrInfo.status === 'qr_expired') return;
 
     const handleConnected = async (d) => {
+      if (d?.relinked || d?.status === 'relinked') {
+        const realId = Number(d.relinkedToAccountId || d.accountId);
+        const tempId = Number(d.relinkedFromTempId || qrInfo.accountId);
+        setQrInfo(null);
+        setAccounts((prevList) => prevList.filter((a) => Number(a.id) !== tempId));
+        clearGetCache('/whatsapp/accounts');
+        notifySuccess(
+          'Re-linked',
+          `Re-linked to your existing offline account (${d.label || 'WhatsApp'} · ${d.phoneNumber || ''}). No duplicate was created.`,
+          { key: `wa-relinked-${realId}` }
+        );
+        await loadData();
+        return;
+      }
+      if (d?.status === 'already_connected' || d?.code === 'PHONE_ALREADY_CONNECTED') {
+        setQrInfo(null);
+        setAccounts((prevList) => prevList.filter((a) => Number(a.id) !== Number(qrInfo.accountId)));
+        clearGetCache('/whatsapp/accounts');
+        notifyWarning('Already Connected', d.error || `This number is already active on ${d.label || 'another account'}.`);
+        await loadData();
+        return;
+      }
+      if (d?.status === 'not_assigned' || d?.code === 'WHATSAPP_NOT_ASSIGNED') {
+        setQrInfo(null);
+        setAccounts((prevList) => prevList.filter((a) => Number(a.id) !== Number(qrInfo.accountId)));
+        clearGetCache('/whatsapp/accounts');
+        notifyError('Not Assigned', d.error || 'Ask your Client Admin for access to this offline WhatsApp account.');
+        await loadData();
+        return;
+      }
       const accId = Number(qrInfo.accountId);
       setQrInfo(null);
       clearGetCache('/whatsapp/accounts');
@@ -234,7 +304,13 @@ export default function WhatsAppPage() {
     const stopStream = subscribeWhatsappQrStream(qrInfo.accountId, {
       clientId: platformOpt.clientId,
       onUpdate: (d) => {
-        if (d.status === 'connected') {
+        if (
+          d.status === 'connected' ||
+          d.status === 'relinked' ||
+          d.relinked ||
+          d.status === 'already_connected' ||
+          d.status === 'not_assigned'
+        ) {
           void handleConnected(d);
           return;
         }
@@ -247,7 +323,13 @@ export default function WhatsAppPage() {
       try {
         const res = await apiRequest(`/whatsapp/${qrInfo.accountId}/qr`, { auth: true, ...platformOpt });
         const d = res.data || {};
-        if (d.status === 'connected') {
+        if (
+          d.status === 'connected' ||
+          d.status === 'relinked' ||
+          d.relinked ||
+          d.status === 'already_connected' ||
+          d.status === 'not_assigned'
+        ) {
           await handleConnected(d);
           return;
         }
@@ -835,6 +917,9 @@ export default function WhatsAppPage() {
       >
         {qrInfo && (
           <Space direction="vertical" size={14} style={{ width: '100%', textAlign: 'center' }}>
+            <Text type="secondary" style={{ fontSize: 12.5 }}>
+              If this number was linked before and is currently offline, scanning it here will automatically re-link your existing account.
+            </Text>
             {qrInfo.lastError && <Alert type="warning" showIcon message={qrInfo.lastError} />}
             <div style={{ textAlign: 'left' }}>
               <Text type="secondary" style={{ fontSize: 12.5, display: 'block', marginBottom: 4 }}>

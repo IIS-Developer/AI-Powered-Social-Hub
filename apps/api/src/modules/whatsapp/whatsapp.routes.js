@@ -11,6 +11,7 @@ import { AppError } from '../../utils/appError.js';
 import { sendSuccess } from '../../utils/apiResponse.js';
 import { whatsappProvider } from './whatsappProvider.adapter.js';
 import { parseListQuery, buildOrderBy, paginatedData, wantsPagination } from '../../utils/pagination.js';
+import { maskPhoneForDisplay, phonesMatch } from '../../utils/phone.js';
 
 const router = Router();
 
@@ -202,9 +203,31 @@ router.post(
   resolveWhatsappScope,
   requireModule(MODULE_KEYS.WHATSAPP),
   requirePermission(PERMISSIONS.WHATSAPP_ADD),
-  checkWhatsappLimitIfTenant,
   async (req, res, next) => {
     try {
+      const hasOptionalPhone = Boolean(String(req.body?.phoneNumber || '').trim());
+      if (!hasOptionalPhone) {
+        try {
+          await new Promise((resolve, reject) => {
+            checkWhatsappLimitIfTenant(req, res, (err) => (err ? reject(err) : resolve()));
+          });
+        } catch (limitErr) {
+          const offlineRes = await query(
+            `SELECT id, label FROM whatsapp_accounts
+             WHERE client_id IS NOT DISTINCT FROM $1 AND is_active = TRUE AND status <> 'connected'
+             LIMIT 1`,
+            [req.tenantId]
+          ).catch(() => ({ rowCount: 0 }));
+          if (offlineRes.rowCount > 0) {
+            throw new AppError(
+              `${limitErr.message} You have an offline WhatsApp account ("${offlineRes.rows[0].label}") — click Reconnect on it instead of adding a new slot.`,
+              { statusCode: limitErr.statusCode || 403, code: limitErr.code || 'LIMIT_EXCEEDED' }
+            );
+          }
+          throw limitErr;
+        }
+      }
+
       const payload = connectSchema.parse(req.body);
       const rawDigits = String(payload.phoneNumber || '').replace(/\D/g, '').replace(/^0+/, '');
       const ccDigits = String(payload.countryCode || '').replace(/\D/g, '');
@@ -213,6 +236,91 @@ router.post(
             ? rawDigits
             : `${ccDigits}${rawDigits}`)
         : '';
+
+      let relinkTarget = null;
+      if (fullPhone) {
+        const phoneCandidates = await query(
+          `SELECT id, client_id, label, phone_number, provider, status, daily_cap, messages_sent_today, created_at
+           FROM whatsapp_accounts
+           WHERE client_id IS NOT DISTINCT FROM $1
+             AND is_active = TRUE
+             AND phone_number IS NOT NULL
+           ORDER BY id ASC`,
+          [req.tenantId]
+        );
+        const matched = phoneCandidates.rows.find((row) => phonesMatch(row.phone_number, fullPhone));
+        if (matched) {
+          const runtime = whatsappProvider.getRuntimeStatus(matched.id);
+          if (runtime?.status === 'connected' || matched.status === 'connected') {
+            const linkedAs = `${matched.label} (${maskPhoneForDisplay(runtime?.phoneNumber || matched.phone_number)})`;
+            throw new AppError(`This number is already connected on ${linkedAs}.`, {
+              statusCode: 409,
+              code: 'ALREADY_CONNECTED',
+              details: [{ accountId: matched.id, phoneNumber: matched.phone_number, label: matched.label }],
+            });
+          }
+          await assertStaffAssigned(req, matched.id);
+          const updated = await query(
+            `UPDATE whatsapp_accounts
+             SET status = 'qr_ready', provider = 'baileys', updated_at = NOW()
+             WHERE id = $1
+             RETURNING id, client_id, label, phone_number, provider, status, daily_cap, messages_sent_today, created_at`,
+            [matched.id]
+          );
+          relinkTarget = updated.rows[0];
+        }
+      }
+
+      if (relinkTarget) {
+        const pairing = await whatsappProvider.initConnection({
+          clientId: req.tenantId,
+          accountId: Number(relinkTarget.id),
+          label: relinkTarget.label,
+          phoneNumber: relinkTarget.phone_number,
+          method: payload.method,
+          clearAuth: true,
+          initiatedByUserId: req.auth.userId,
+          initiatedByRole: req.auth.role,
+        });
+        await recordAuditLog({
+          clientId: req.tenantId,
+          actorType: req.auth.actorType,
+          actorId: req.auth.userId,
+          action: 'WHATSAPP_CONNECTION_STARTED',
+          entityType: 'whatsapp_account',
+          entityId: Number(relinkTarget.id),
+          metadata: { label: relinkTarget.label, relinked: true },
+          req,
+        });
+        return sendSuccess(res, {
+          statusCode: 200,
+          message: 'Re-linking existing offline WhatsApp account.',
+          data: { account: relinkTarget, pairing, relinked: true },
+        });
+      }
+
+      // Enforce workspace WhatsApp quota when creating a new slot (if not already checked above)
+      if (hasOptionalPhone) {
+        try {
+          await new Promise((resolve, reject) => {
+            checkWhatsappLimitIfTenant(req, res, (err) => (err ? reject(err) : resolve()));
+          });
+        } catch (limitErr) {
+          const offlineRes = await query(
+            `SELECT id, label FROM whatsapp_accounts
+             WHERE client_id IS NOT DISTINCT FROM $1 AND is_active = TRUE AND status <> 'connected'
+             LIMIT 1`,
+            [req.tenantId]
+          ).catch(() => ({ rowCount: 0 }));
+          if (offlineRes.rowCount > 0) {
+            throw new AppError(
+              `${limitErr.message} You have an offline WhatsApp account ("${offlineRes.rows[0].label}") — click Reconnect on it instead of adding a new slot.`,
+              { statusCode: limitErr.statusCode || 403, code: limitErr.code || 'LIMIT_EXCEEDED' }
+            );
+          }
+          throw limitErr;
+        }
+      }
 
       if (!payload.force) {
         const candidatesRes = await query(
@@ -306,6 +414,8 @@ router.post(
         phoneNumber: account.phone_number,
         method: payload.method,
         clearAuth: true,
+        initiatedByUserId: req.auth.userId,
+        initiatedByRole: req.auth.role,
       });
 
       await recordAuditLog({
@@ -339,6 +449,13 @@ router.get(
   async (req, res, next) => {
     try {
       const accId = Number(req.params.id);
+      const tempOutcome = await whatsappProvider.getTempOutcome(accId);
+      if (tempOutcome) {
+        return sendSuccess(res, {
+          message: 'QR / pairing outcome retrieved.',
+          data: tempOutcome,
+        });
+      }
       await assertStaffAssigned(req, accId);
       const accRes = await query(
         `SELECT id, client_id, label, phone_number, status
@@ -448,6 +565,13 @@ router.get(
   async (req, res, next) => {
     try {
       const accId = Number(req.params.id);
+      const tempOutcome = await whatsappProvider.getTempOutcome(accId);
+      if (tempOutcome) {
+        return sendSuccess(res, {
+          message: 'QR / pairing outcome retrieved.',
+          data: tempOutcome,
+        });
+      }
       await assertStaffAssigned(req, accId);
       const sessRes = await query(
         `SELECT ws.session_state, wa.status, wa.label, wa.phone_number
@@ -492,6 +616,13 @@ router.get(
   async (req, res, next) => {
     try {
       const accId = Number(req.params.id);
+      const tempOutcome = await whatsappProvider.getTempOutcome(accId);
+      if (tempOutcome) {
+        return sendSuccess(res, {
+          message: 'QR / pairing outcome retrieved.',
+          data: tempOutcome,
+        });
+      }
       await assertStaffAssigned(req, accId);
       const accRes = await query(
         `SELECT id, label, phone_number, status, daily_cap, messages_sent_today, last_activity_at
@@ -555,6 +686,13 @@ router.post(
   async (req, res, next) => {
     try {
       const accId = Number(req.params.id);
+      const tempOutcome = await whatsappProvider.getTempOutcome(accId);
+      if (tempOutcome) {
+        return sendSuccess(res, {
+          message: 'QR / pairing outcome retrieved.',
+          data: tempOutcome,
+        });
+      }
       await assertStaffAssigned(req, accId);
       const exists = await query(
         `SELECT id FROM whatsapp_accounts WHERE id = $1 AND client_id IS NOT DISTINCT FROM $2 AND is_active = TRUE`,
@@ -589,6 +727,13 @@ router.delete(
   async (req, res, next) => {
     try {
       const accId = Number(req.params.id);
+      const tempOutcome = await whatsappProvider.getTempOutcome(accId);
+      if (tempOutcome) {
+        return sendSuccess(res, {
+          message: 'QR / pairing outcome retrieved.',
+          data: tempOutcome,
+        });
+      }
       await assertStaffAssigned(req, accId);
       const exists = await query(
         `SELECT id, label, is_active FROM whatsapp_accounts WHERE id = $1 AND client_id IS NOT DISTINCT FROM $2`,
@@ -636,6 +781,13 @@ router.patch(
   async (req, res, next) => {
     try {
       const accId = Number(req.params.id);
+      const tempOutcome = await whatsappProvider.getTempOutcome(accId);
+      if (tempOutcome) {
+        return sendSuccess(res, {
+          message: 'QR / pairing outcome retrieved.',
+          data: tempOutcome,
+        });
+      }
       await assertStaffAssigned(req, accId);
       const body = updateAccountSchema.parse(req.body || {});
       if (body.label !== undefined) {
@@ -702,6 +854,13 @@ router.post(
   async (req, res, next) => {
     try {
       const accId = Number(req.params.id);
+      const tempOutcome = await whatsappProvider.getTempOutcome(accId);
+      if (tempOutcome) {
+        return sendSuccess(res, {
+          message: 'QR / pairing outcome retrieved.',
+          data: tempOutcome,
+        });
+      }
       await assertStaffAssigned(req, accId);
       const accRes = await query(
         `SELECT id, label, phone_number FROM whatsapp_accounts WHERE id = $1 AND client_id IS NOT DISTINCT FROM $2 AND is_active = TRUE`,

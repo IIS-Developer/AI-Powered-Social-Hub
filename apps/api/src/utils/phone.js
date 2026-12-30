@@ -35,3 +35,22 @@ export function phonesMatch(a, b) {
   }
   return false;
 }
+
+/**
+ * Extracts real phone digits from a Baileys JID (e.g. "919876543210:12@s.whatsapp.net" -> "919876543210").
+ * Ignores opaque "@lid" identifiers so they are never treated as phone numbers.
+ */
+export function extractPhoneFromWaJid(rawJid) {
+  const str = String(rawJid || '').trim();
+  if (!str || str.includes('@lid')) return '';
+  const userPart = str.split('@')[0].split(':')[0];
+  const digits = digitsOnly(userPart);
+  return digits.length >= 7 ? digits : '';
+}
+
+/** Masks a phone number for safe UI/audit display without leaking full digits. */
+export function maskPhoneForDisplay(phone) {
+  const d = digitsOnly(phone);
+  if (d.length <= 4) return 'unknown';
+  return `+${d.slice(0, 3)} XXXXX-${d.slice(-4)}`;
+}
