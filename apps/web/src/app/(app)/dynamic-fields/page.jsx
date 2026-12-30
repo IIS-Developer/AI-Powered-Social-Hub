@@ -3,7 +3,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import {
-  DownloadOutlined,
   EditOutlined,
   PlusOutlined,
   TableOutlined,
@@ -24,7 +23,7 @@ import { FIELD_TYPES, PERMISSIONS } from '@social-hub/shared';
 import AppShell from '../../../components/AppShell';
 import ModuleDisabledState, { useIsModuleEnabled } from '../../../components/ModuleDisabledState';
 import { useAuth } from '../../../context/AuthContext';
-import { apiDownloadBlob, apiRequest, getCachedResponse } from '../../../services/apiClient';
+import { apiRequest, getCachedResponse } from '../../../services/apiClient';
 import { hasPermission } from '../../../lib/permissions';
 import { normalizeKey } from '../../../lib/format';
 import { applyFieldErrors, notifyApiError } from '../../../lib/notify';
@@ -222,22 +221,6 @@ export default function DynamicFieldsPage() {
     }
   };
 
-  const handleDownloadSampleExcel = async () => {
-    try {
-      const blob = await apiDownloadBlob('/config/excel-template/client', { auth: true, ...targetClientOpt });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = 'client-contacts-sample.xlsx';
-      a.click();
-      URL.revokeObjectURL(url);
-    } catch (err) {
-      if (!applyFieldErrors(editForm, err, { fieldKey: 'field_key' })) {
-        notifyApiError(err);
-      }
-    }
-  };
-
   const activeFields = fields.filter((f) => f.is_active);
 
   return (
@@ -306,14 +289,6 @@ export default function DynamicFieldsPage() {
                   is_required: f.is_required ? 'Yes' : 'No',
                   status: f.is_active ? 'Active' : 'Inactive',
                 }))}
-              />
-              <IconActionButton
-                icon={<DownloadOutlined />}
-                title="Sample Excel (.xlsx)"
-                description="Download a sample Excel sheet containing all active custom field columns."
-                onClick={handleDownloadSampleExcel}
-                disabled={!user || (isSuperAdmin && !selectedClientId)}
-                disabledReason={isSuperAdmin && !selectedClientId ? 'Select an organization first.' : 'Sign in to download sample.'}
               />
               <IconActionButton
                 variant="primary"

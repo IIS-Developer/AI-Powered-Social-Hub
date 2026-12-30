@@ -553,7 +553,7 @@ export default function ContactsPage() {
       {!contactsEnabled ? (
         <ModuleDisabledState featureName="Contacts & Groups" />
       ) : (
-      <PageContainer scrollMode="table">
+      <PageContainer scrollMode={activeTab === 'excel' ? 'auto' : 'table'}>
         {authReady && !user && (
           <Alert
             type="info"
@@ -972,7 +972,9 @@ export default function ContactsPage() {
                             tableId="contacts-excel-preview"
                             size="small"
                             rowKey="rowNumber"
-                            pagination={{ pageSize: 25, showSizeChanger: true }}
+                            autoHeight={false}
+                            maxBodyHeight={380}
+                            pagination={{ defaultPageSize: 25, showSizeChanger: { showSearch: false } }}
                             dataSource={(excelValidation.previewRows || []).filter((r) => {
                               if (previewFilter === 'new_ready') return r.syncStatus === 'new' && r.whatsappStatus !== 'not_on_whatsapp';
                               if (previewFilter === 'already_added') return r.syncStatus === 'already_added';

@@ -472,8 +472,40 @@ export default function MessageCampaignsPage() {
 
   // Same resolution as renderExcelMessagePreview, but returns React nodes so
   // unresolved {tags} render with a red outline inside the WhatsApp bubble.
+  const linkifyPreviewText = (text, keyPrefix = 'lnk') => {
+    const str = String(text ?? '');
+    if (!str) return null;
+    const urlRe = /(https?:\/\/[^\s<]+|www\.[^\s<]+)/gi;
+    const parts = [];
+    let lastIdx = 0;
+    let match;
+    while ((match = urlRe.exec(str)) !== null) {
+      if (match.index > lastIdx) {
+        parts.push(<span key={`${keyPrefix}-t-${lastIdx}`}>{str.slice(lastIdx, match.index)}</span>);
+      }
+      const rawUrl = match[0];
+      const href = /^https?:\/\//i.test(rawUrl) ? rawUrl : `https://${rawUrl}`;
+      parts.push(
+        <a
+          key={`${keyPrefix}-u-${match.index}`}
+          href={href}
+          target="_blank"
+          rel="noopener noreferrer"
+          style={{ color: '#027EB5', textDecoration: 'underline', wordBreak: 'break-all' }}
+        >
+          {rawUrl}
+        </a>
+      );
+      lastIdx = match.index + rawUrl.length;
+    }
+    if (lastIdx < str.length) {
+      parts.push(<span key={`${keyPrefix}-t-${lastIdx}`}>{str.slice(lastIdx)}</span>);
+    }
+    return parts.length > 0 ? parts : str;
+  };
+
   const renderExcelPreviewNodes = (row) => {
-    if (!row) return excelMessage;
+    if (!row) return linkifyPreviewText(excelMessage, 'raw');
     const lowerMap = {};
     Object.entries(row).forEach(([k, v]) => {
       lowerMap[String(k).trim().toLowerCase()] = v;
@@ -483,7 +515,11 @@ export default function MessageCampaignsPage() {
     let last = 0;
     let m;
     while ((m = re.exec(excelMessage)) !== null) {
-      if (m.index > last) nodes.push(<span key={`x${m.index}`}>{excelMessage.slice(last, m.index)}</span>);
+      if (m.index > last) {
+        nodes.push(
+          <span key={`x${m.index}`}>{linkifyPreviewText(excelMessage.slice(last, m.index), `x${m.index}`)}</span>
+        );
+      }
       const key = m[1];
       let resolved = '';
       if (row[key] !== undefined && row[key] !== '') resolved = String(row[key]);
@@ -492,7 +528,7 @@ export default function MessageCampaignsPage() {
         if (lv !== undefined && lv !== '') resolved = String(lv);
       }
       if (resolved) {
-        nodes.push(<span key={`v${m.index}`}>{resolved}</span>);
+        nodes.push(<span key={`v${m.index}`}>{linkifyPreviewText(resolved, `v${m.index}`)}</span>);
       } else {
         nodes.push(
           <span
@@ -512,7 +548,9 @@ export default function MessageCampaignsPage() {
       }
       last = m.index + m[0].length;
     }
-    if (last < excelMessage.length) nodes.push(<span key={`x${last}`}>{excelMessage.slice(last)}</span>);
+    if (last < excelMessage.length) {
+      nodes.push(<span key={`x${last}`}>{linkifyPreviewText(excelMessage.slice(last), `x${last}`)}</span>);
+    }
     return nodes;
   };
 
@@ -1682,7 +1720,7 @@ export default function MessageCampaignsPage() {
                                 <div style={{ padding: mediaAttachment ? '0 4px' : 0 }}>
                                 {excelMessageMode === 'column'
                                   ? (excelMessageColumn && previewRow?.[excelMessageColumn]
-                                      ? String(previewRow[excelMessageColumn])
+                                      ? linkifyPreviewText(String(previewRow[excelMessageColumn]), 'col')
                                       : <span style={{ color: '#667781', fontStyle: 'italic' }}>Choose a message column to preview...</span>)
                                   : excelMessage.trim()
                                     ? renderExcelPreviewNodes(previewRow)

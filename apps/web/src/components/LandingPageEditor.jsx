@@ -5,7 +5,6 @@ import {
   DeleteOutlined,
   EyeOutlined,
   PlusOutlined,
-  ReloadOutlined,
   SaveOutlined,
   UndoOutlined,
 } from '@ant-design/icons';
@@ -844,9 +843,6 @@ export default function LandingPageEditor() {
           </div>
 
           <Space wrap>
-            <AppButton icon={<ReloadOutlined />} onClick={loadContent} disabled={saving || resetting}>
-              Reload
-            </AppButton>
             <AppButton icon={<EyeOutlined />} href="/" target="_blank" rel="noreferrer">
               View Landing Page
             </AppButton>

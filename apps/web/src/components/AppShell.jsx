@@ -7,13 +7,11 @@ import {
   ApiOutlined,
   BarChartOutlined,
   BellOutlined,
-  CompressOutlined,
   ContactsOutlined,
   CrownOutlined,
   DashboardOutlined,
   DatabaseOutlined,
   EditOutlined,
-  ExpandOutlined,
   FilePdfOutlined,
   FormOutlined,
   HomeOutlined,
@@ -30,7 +28,6 @@ import {
 } from '@ant-design/icons';
 import { Avatar, Badge, Layout, List, Menu, Space, Tooltip, Typography } from 'antd';
 import { useAuth } from '../context/AuthContext';
-import { useThemeDensity } from '../context/ThemeDensityContext';
 import { apiRequest, getAccessToken, prefetchGet, SWAGGER_URL } from '../services/apiClient';
 import { canAccessNavItem, canAccessRoute, hasModule, hasPermission, NAV_ITEMS, ROUTE_ACCESS } from '../lib/permissions';
 import { getNavItemByPath, getPageDocumentTitle } from '../lib/navigation';
@@ -75,7 +72,6 @@ function AppShellInner({ children }) {
   const pathname = usePathname();
   const router = useRouter();
   const { user, authReady, activeClientId, logout } = useAuth();
-  const { density, toggleDensity } = useThemeDensity();
   const currentNav = getNavItemByPath(pathname);
 
   useEffect(() => {
@@ -755,15 +751,6 @@ function AppShellInner({ children }) {
           <Space size={8} wrap style={{ justifyContent: 'flex-end', maxWidth: '100%' }}>
             <div id="sh-topbar-actions" style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }} />
             <PageActionsSlot />
-            <Tooltip title={density === 'compact' ? 'Switch to Comfortable spacing' : 'Switch to Compact spacing'}>
-              <AppButton
-                size="small"
-                type="text"
-                aria-label="Toggle UI density"
-                icon={density === 'compact' ? <ExpandOutlined /> : <CompressOutlined />}
-                onClick={toggleDensity}
-              />
-            </Tooltip>
             <AppButton icon={<HomeOutlined style={{ color: '#2563EB' }} />} onClick={() => router.push(landingHref)}>
               Landing
             </AppButton>
