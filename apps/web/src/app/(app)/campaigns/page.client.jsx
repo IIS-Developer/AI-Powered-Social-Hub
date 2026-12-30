@@ -921,7 +921,7 @@ export default function MessageCampaignsPage() {
                   });
                   return (
                     <Space direction="vertical" size={10} style={{ width: '100%' }}>
-                      <FilterBar style={{ justifyContent: 'space-between' }}>
+                      <FilterBar>
                         <Space wrap size={8}>
                           <SearchInput
                             placeholder="Search campaigns..."
@@ -938,11 +938,6 @@ export default function MessageCampaignsPage() {
                             ]}
                           />
                         </Space>
-                        {user && canCampaignAdd && (
-                          <ActionButton size="small" icon={<SendOutlined />} onClick={() => setCampaignModalOpen(true)}>
-                            + New Bulk Campaign
-                          </ActionButton>
-                        )}
                       </FilterBar>
                         <AppTable
                           tableId="campaigns-list"
@@ -1066,6 +1061,7 @@ export default function MessageCampaignsPage() {
                                 {status === 'processing' && (
                                   <IconActionButton
                                     size="small"
+                                    tone="warning"
                                     disabled={!canCampaignEdit}
                                     disabledReason="Requires campaign edit permission."
                                     title="Pause Campaign"
@@ -1089,6 +1085,7 @@ export default function MessageCampaignsPage() {
                                 {(status === 'completed' || status === 'failed' || status === 'paused' || status === 'cancelled') && (
                                   <IconActionButton
                                     size="small"
+                                    tone="info"
                                     title="Delivery Report"
                                     description="View sent, failed, and pending recipient details."
                                     icon={<BarChartOutlined />}

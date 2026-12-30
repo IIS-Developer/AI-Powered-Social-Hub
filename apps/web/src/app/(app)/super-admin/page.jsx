@@ -54,7 +54,6 @@ import {
   StatusTag,
   validatePhoneValue,
 } from '../../../components/shared';
-import AdminDataBackupTab from '../../../components/super-admin/AdminDataBackupTab';
 const { Title, Text } = Typography;
 
 const INDUSTRY_OPTIONS = [
@@ -844,11 +843,6 @@ export default function SuperAdminPage() {
                     />
                   </Space>
                 ),
-              },
-              {
-                key: 'data-backup',
-                label: 'Data & Backup',
-                children: <AdminDataBackupTab />,
               },
             ]}
           />

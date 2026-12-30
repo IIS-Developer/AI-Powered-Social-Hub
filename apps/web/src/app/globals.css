@@ -571,7 +571,31 @@ code,
 }
 
 .ant-btn:not(.ant-btn-primary):not(.ant-btn-dangerous) .anticon {
+  color: inherit;
+}
+
+.sh-icon-tone-neutral:not(.ant-btn-primary):not(.ant-btn-dangerous) .anticon {
+  color: var(--neu-heading);
+}
+
+.sh-icon-tone-accent:not(.ant-btn-primary):not(.ant-btn-dangerous) .anticon {
   color: var(--neu-accent);
+}
+
+.sh-icon-tone-info:not(.ant-btn-primary):not(.ant-btn-dangerous) .anticon {
+  color: var(--neu-info);
+}
+
+.sh-icon-tone-success:not(.ant-btn-primary):not(.ant-btn-dangerous) .anticon {
+  color: var(--neu-success);
+}
+
+.sh-icon-tone-warning:not(.ant-btn-primary):not(.ant-btn-dangerous) .anticon {
+  color: var(--neu-warning);
+}
+
+.sh-icon-tone-danger:not(.ant-btn-primary):not(.ant-btn-dangerous) .anticon {
+  color: var(--neu-danger);
 }
 
 .ant-btn-primary:not(.ant-btn-dangerous):not(:disabled):not(.ant-btn-disabled) {

@@ -3,6 +3,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   CopyOutlined,
+  DatabaseOutlined,
   EditOutlined,
   GlobalOutlined,
   MessageOutlined,
@@ -21,6 +22,7 @@ import {
 } from 'antd';
 import AppShell from '../../../components/AppShell';
 import LandingPageEditor from '../../../components/LandingPageEditor';
+import AdminDataBackupTab from '../../../components/super-admin/AdminDataBackupTab';
 import { useAuth } from '../../../context/AuthContext';
 import { useSessionTab } from '../../../hooks/useSessionTab';
 import { apiRequest, getCachedResponse } from '../../../services/apiClient';
@@ -392,6 +394,7 @@ export default function SettingsPage() {
                 options={[
                   { label: 'Message Templates', value: 'templates', icon: <MessageOutlined /> },
                   { label: 'Landing Page', value: 'landing', icon: <GlobalOutlined /> },
+                  { label: 'Data & Backup', value: 'data-backup', icon: <DatabaseOutlined /> },
                 ]}
               />
             ) : (
@@ -424,6 +427,8 @@ export default function SettingsPage() {
 
         {isSuperAdmin && activeTab === 'landing' ? (
           <LandingPageEditor />
+        ) : isSuperAdmin && activeTab === 'data-backup' ? (
+          <AdminDataBackupTab />
         ) : (
           <Space direction="vertical" size={12} style={{ width: '100%' }}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>

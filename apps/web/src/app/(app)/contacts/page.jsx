@@ -615,6 +615,7 @@ export default function ContactsPage() {
                 <Space size={8} align="center">
                   {(canImport || canExport) && (
                     <IconActionButton
+                      tone="success"
                       icon={<FileExcelOutlined />}
                       title="Excel Tools"
                       description="Download a ready-to-fill sample Excel template or export contacts as .xlsx."
@@ -668,6 +669,7 @@ export default function ContactsPage() {
                     }}
                   />
                   <IconActionButton
+                    tone="accent"
                     icon={<TeamOutlined />}
                     title="Bulk Add"
                     description="Paste or enter multiple contacts at once with +91 validation."

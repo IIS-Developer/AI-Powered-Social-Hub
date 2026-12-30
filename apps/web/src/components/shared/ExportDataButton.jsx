@@ -161,6 +161,7 @@ export default function ExportDataButton({
   if (iconOnly) {
     return (
       <IconActionButton
+        tone="info"
         icon={<DownloadOutlined />}
         title={tooltipTitle || `Export ${title}`}
         description={tooltipDescription || `Download the current ${title.toLowerCase()} list as Excel or PDF.`}

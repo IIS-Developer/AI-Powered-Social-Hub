@@ -15,6 +15,7 @@ const IconActionButton = forwardRef(function IconActionButton(
     title,
     description,
     variant = 'default',
+    tone = 'neutral',
     type,
     size = 'middle',
     disabled = false,
@@ -55,6 +56,8 @@ const IconActionButton = forwardRef(function IconActionButton(
     </div>
   );
 
+  const toneClass = btnType !== 'primary' && !danger && tone ? ` sh-icon-tone-${tone}` : '';
+
   const buttonNode = (
     <Button
       ref={ref}
@@ -64,7 +67,7 @@ const IconActionButton = forwardRef(function IconActionButton(
       disabled={disabled}
       onClick={onClick}
       aria-label={label}
-      className={`sh-icon-action-btn${className ? ` ${className}` : ''}`}
+      className={`sh-icon-action-btn${toneClass}${className ? ` ${className}` : ''}`}
       style={{
         width: menu ? menuDim : dim,
         minWidth: menu ? menuDim : dim,
