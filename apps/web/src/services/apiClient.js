@@ -681,9 +681,14 @@ export async function apiRequest(
 export async function apiUpload(
   path,
   formData,
-  { auth = true, timeoutMs = 60_000, signal = null, idempotencyKey = null } = {}
+  { auth = true, timeoutMs = 60_000, signal = null, idempotencyKey = null, sendVerifyToken = null, headers = null } = {}
 ) {
-  const extraHeaders = idempotencyKey ? { 'Idempotency-Key': String(idempotencyKey) } : null;
+  const mergedExtraHeaders = {
+    ...(headers && typeof headers === 'object' ? headers : {}),
+    ...(idempotencyKey ? { 'Idempotency-Key': String(idempotencyKey) } : {}),
+    ...(sendVerifyToken ? { 'x-send-verify-token': String(sendVerifyToken) } : {}),
+  };
+  const extraHeaders = Object.keys(mergedExtraHeaders).length > 0 ? mergedExtraHeaders : null;
   const res = await fetchWithRefresh(
     `${getApiBaseUrl()}${path}`,
     () => ({

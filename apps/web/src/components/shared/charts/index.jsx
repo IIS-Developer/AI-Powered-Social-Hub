@@ -453,8 +453,10 @@ export function BarChart({
   const padL = 38;
   const padR = 12;
   const padT = 18;
-  const padB = 28;
   const plotW = Math.max(120, w - padL - padR);
+  const slotW = plotW / Math.max(items.length, 1);
+  const needsTilt = !horizontal && items.some((it) => String(it.label || '').length * 7.2 > slotW - 6);
+  const padB = needsTilt ? 48 : 28;
   const plotH = Math.max(80, height - padT - padB);
 
   return (
@@ -508,13 +510,15 @@ export function BarChart({
               );
             })}
             {items.map((it, idx) => {
-              const slotW = plotW / Math.max(items.length, 1);
               const barW = Math.min(46, Math.max(18, slotW * 0.56));
               const x = padL + idx * slotW + (slotW - barW) / 2;
+              const cx = x + barW / 2;
               const val = Number(it.value || 0);
               const barH = (val / maxVal) * plotH;
               const y = padT + plotH - barH;
               const color = it.color || CHART_PALETTE[idx % CHART_PALETTE.length];
+              const labelText = String(it.label).slice(0, 14);
+              const labelY = needsTilt ? padT + plotH + 14 : height - 6;
               return (
                 <g
                   key={it.label}
@@ -526,11 +530,18 @@ export function BarChart({
                   onBlur={() => setHoverIdx(null)}
                 >
                   <rect x={x} y={y} width={barW} height={Math.max(2, barH)} rx="6" fill={color} opacity={hoverIdx === null || hoverIdx === idx ? 0.95 : 0.6} />
-                  <text x={x + barW / 2} y={Math.max(12, y - 5)} textAnchor="middle" fontSize="12" fontWeight="600" fill="var(--neu-heading)">
+                  <text x={cx} y={Math.max(12, y - 5)} textAnchor="middle" fontSize="12" fontWeight="600" fill="var(--neu-heading)">
                     {val}
                   </text>
-                  <text x={x + barW / 2} y={height - 6} textAnchor="middle" fontSize="12" fill="var(--neu-muted)">
-                    {String(it.label).slice(0, 12)}
+                  <text
+                    x={cx}
+                    y={labelY}
+                    textAnchor={needsTilt ? 'end' : 'middle'}
+                    transform={needsTilt ? `rotate(-28 ${cx} ${labelY})` : undefined}
+                    fontSize={needsTilt ? '11.5' : '12'}
+                    fill="var(--neu-muted)"
+                  >
+                    {labelText}
                   </text>
                 </g>
               );

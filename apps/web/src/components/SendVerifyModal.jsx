@@ -147,6 +147,7 @@ export default function SendVerifyModal({
       footer={null}
       centered
       width={440}
+      zIndex={1200}
       destroyOnHidden
       title={
         <Space size={8}>

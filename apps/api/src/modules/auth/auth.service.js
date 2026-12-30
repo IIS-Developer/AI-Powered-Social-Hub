@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import { ACTOR_TYPES, USER_ROLES } from '@social-hub/shared';
 import { query, withTransaction } from '../../config/db.js';
+import { env } from '../../config/env.js';
 import { recordAuditLog } from '../../services/audit.service.js';
 import { whatsappProvider } from '../whatsapp/whatsappProvider.adapter.js';
 import { invalidateAuthContextUser } from '../../services/authContextCache.js';
@@ -182,6 +183,7 @@ export async function loginUser({ email, password, clientCode, deviceName, devic
           clientName: 'Platform Administration',
           permissions: ['*'],
           enabledModules: ['*'],
+          requireSendVerification: Boolean(env.requireSendVerification),
         },
       };
     }
@@ -356,6 +358,7 @@ export async function loginUser({ email, password, clientCode, deviceName, devic
       clientName: user.client_name,
       permissions: permCodes,
       enabledModules: modRes.rows.map((r) => r.module_key),
+      requireSendVerification: Boolean(env.requireSendVerification),
     },
   };
 }

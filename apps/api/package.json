@@ -12,6 +12,7 @@
     "db:seed": "node src/database/seed.js",
     "db:verify": "node src/database/verifyWorkflow.js",
     "db:audit-indexes": "node src/database/auditIndexes.js",
+    "docs:generate": "node scripts/generate-openapi.mjs",
     "test:font": "node src/scripts/fontTest.js",
     "test": "node --test tests/*.test.js"
   },

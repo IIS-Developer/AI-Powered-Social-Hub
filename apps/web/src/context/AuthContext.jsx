@@ -232,7 +232,7 @@ export function AuthProvider({ children }) {
             return null;
           }
         }
-        const meRes = await apiRequest('/auth/me', { auth: true });
+        const meRes = await apiRequest('/auth/me', { auth: true, fresh: true });
         const meUser = meRes.data?.user || null;
         if (meUser) setSessionHint();
         if (meUser?.role === 'super_admin') {
@@ -474,7 +474,7 @@ export function AuthProvider({ children }) {
         }
 
         try {
-          const meRes = await apiRequest('/auth/me', { auth: true });
+          const meRes = await apiRequest('/auth/me', { auth: true, fresh: true });
           setUser(meRes.data.user);
           setLimits(meRes.data.limits || null);
         } catch {

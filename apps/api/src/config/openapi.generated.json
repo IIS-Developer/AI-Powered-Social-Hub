@@ -1,0 +1,2808 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "AI Powered Social Hub API",
+    "version": "0.1.0",
+    "description": "Multi-tenant SaaS API for WhatsApp messaging, dynamic fields, interactive PDF template placement, and personalized PDF generation. Phase 1 foundation includes PostgreSQL schema, JWT + refresh auth, active sessions, tenant isolation, RBAC permissions, and health diagnostics."
+  },
+  "servers": [
+    {
+      "url": "/api/v1",
+      "description": "API v1 Base Path"
+    }
+  ],
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT"
+      }
+    },
+    "schemas": {
+      "ApiSuccess": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "example": true
+          },
+          "message": {
+            "type": "string",
+            "example": "Request completed successfully"
+          },
+          "data": {
+            "type": "object",
+            "nullable": true
+          },
+          "meta": {
+            "type": "object",
+            "nullable": true
+          },
+          "timestamp": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "ApiError": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "example": false
+          },
+          "error": {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "example": "VALIDATION_ERROR"
+              },
+              "message": {
+                "type": "string",
+                "example": "Invalid request input"
+              },
+              "details": {
+                "type": "object",
+                "nullable": true
+              }
+            }
+          },
+          "requestId": {
+            "type": "string",
+            "example": "a1b2c3d4"
+          },
+          "timestamp": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "OptimisticConcurrencyField": {
+        "type": "object",
+        "properties": {
+          "expectedUpdatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Optional ISO timestamp for optimistic concurrency; returns 409 STALE_RECORD if row changed."
+          }
+        }
+      }
+    },
+    "parameters": {
+      "IdempotencyKeyHeader": {
+        "in": "header",
+        "name": "Idempotency-Key",
+        "required": false,
+        "schema": {
+          "type": "string",
+          "pattern": "^[\\w-]{8,64}$"
+        },
+        "description": "Optional idempotency key (TTL 24h). Repeat requests return stored response with Idempotent-Replay: true."
+      }
+    }
+  },
+  "paths": {
+    "/whatsapp/accounts": {
+      "get": {
+        "tags": [
+          "WhatsApp"
+        ],
+        "summary": "List WhatsApp accounts for the active tenant (encrypted session credentials never exposed)",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "WhatsApp accounts list"
+          }
+        }
+      }
+    },
+    "/whatsapp/connect": {
+      "post": {
+        "tags": [
+          "WhatsApp"
+        ],
+        "summary": "Initialize a Baileys WhatsApp connection (QR or Pairing Code)",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Pairing initialized"
+          }
+        }
+      }
+    },
+    "/whatsapp/{id}/qr": {
+      "get": {
+        "tags": [
+          "WhatsApp"
+        ],
+        "summary": "Get QR code / pairing code and connection status",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "QR or pairing info"
+          }
+        }
+      }
+    },
+    "/whatsapp/{id}/status": {
+      "get": {
+        "tags": [
+          "WhatsApp"
+        ],
+        "summary": "Get WhatsApp account status and runtime socket state",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Account status"
+          }
+        }
+      }
+    },
+    "/whatsapp/{id}/disconnect": {
+      "post": {
+        "tags": [
+          "WhatsApp"
+        ],
+        "summary": "Disconnect and clear local Baileys session keys",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Account disconnected"
+          }
+        }
+      }
+    },
+    "/whatsapp/{id}/reconnect": {
+      "post": {
+        "tags": [
+          "WhatsApp"
+        ],
+        "summary": "Reinitialize Baileys pairing for a WhatsApp account",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Reconnection initialized"
+          }
+        }
+      }
+    },
+    "/whatsapp/{id}/users": {
+      "get": {
+        "tags": [
+          "WhatsApp"
+        ],
+        "summary": "List staff assigned to a WhatsApp account",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Assigned staff"
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "WhatsApp"
+        ],
+        "summary": "Assign staff access to a WhatsApp account",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Assignments updated"
+          }
+        }
+      }
+    },
+    "/users": {
+      "get": {
+        "tags": [
+          "Users"
+        ],
+        "summary": "List staff and admin users for the active client tenant",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Users list"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Users"
+        ],
+        "summary": "Create a staff or admin user within client user limits",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "User created"
+          }
+        }
+      }
+    },
+    "/users/{id}": {
+      "put": {
+        "tags": [
+          "Users"
+        ],
+        "summary": "Update a staff or admin user and assigned role",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "User updated"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Users"
+        ],
+        "summary": "Soft-deactivate a user and revoke active sessions",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "User deactivated"
+          }
+        }
+      }
+    },
+    "/users/{id}/permissions": {
+      "get": {
+        "tags": [
+          "Users"
+        ],
+        "summary": "Get per-user permission overrides",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "User permission overrides"
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Users"
+        ],
+        "summary": "Save per-user allow/deny permission overrides",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "User overrides saved"
+          }
+        }
+      }
+    },
+    "/roles": {
+      "get": {
+        "tags": [
+          "Roles"
+        ],
+        "summary": "List tenant-scoped roles and assigned permissions plus catalog",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Roles and permissions"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Roles"
+        ],
+        "summary": "Create a tenant-scoped custom role",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Role created"
+          }
+        }
+      }
+    },
+    "/roles/{id}/permissions": {
+      "put": {
+        "tags": [
+          "Roles"
+        ],
+        "summary": "Assign module permissions to a role",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Role permissions updated"
+          }
+        }
+      }
+    },
+    "/reports/overview": {
+      "get": {
+        "tags": [
+          "Reports"
+        ],
+        "summary": "Live PostgreSQL usage and delivery counts for the active tenant",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Usage counts and campaign metrics"
+          }
+        }
+      }
+    },
+    "/reports/charts": {
+      "get": {
+        "tags": [
+          "Reports"
+        ],
+        "summary": "Time-series and breakdown chart datasets scoped by tenant and user permissions",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "query",
+            "name": "days",
+            "schema": {
+              "type": "integer",
+              "enum": [
+                7,
+                30,
+                90
+              ],
+              "default": 30
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Chart series data"
+          }
+        }
+      }
+    },
+    "/admin/releases": {
+      "get": {
+        "tags": [
+          "Releases"
+        ],
+        "summary": "List all platform releases with view counts (Super Admin)",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Releases list"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Releases"
+        ],
+        "summary": "Create a draft or published What's New release (Super Admin)",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Release created"
+          }
+        }
+      }
+    },
+    "/admin/releases/{id}": {
+      "put": {
+        "tags": [
+          "Releases"
+        ],
+        "summary": "Edit a release and its targets (Super Admin)",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Release updated"
+          }
+        }
+      }
+    },
+    "/admin/releases/{id}/status": {
+      "patch": {
+        "tags": [
+          "Releases"
+        ],
+        "summary": "Publish or unpublish a release (Super Admin)",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Release status updated"
+          }
+        }
+      }
+    },
+    "/releases/unseen": {
+      "get": {
+        "tags": [
+          "Releases"
+        ],
+        "summary": "Fetch unseen published releases for the current user",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Unseen releases"
+          }
+        }
+      }
+    },
+    "/releases/{id}/seen": {
+      "post": {
+        "tags": [
+          "Releases"
+        ],
+        "summary": "Mark a release as seen by the current user",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Release marked seen"
+          }
+        }
+      }
+    },
+    "/releases": {
+      "get": {
+        "tags": [
+          "Releases"
+        ],
+        "summary": "List visible release history for the current user",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Release history"
+          }
+        }
+      }
+    },
+    "/pdf/templates": {
+      "get": {
+        "tags": [
+          "PDF"
+        ],
+        "summary": "List PDF templates owned by the active tenant",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "List of PDF templates"
+          }
+        }
+      }
+    },
+    "/pdf/templates/upload": {
+      "post": {
+        "tags": [
+          "PDF"
+        ],
+        "summary": "Upload a single or multi-page PDF template privately",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Template uploaded"
+          }
+        }
+      }
+    },
+    "/pdf/templates/{id}": {
+      "get": {
+        "tags": [
+          "PDF"
+        ],
+        "summary": "Get a single PDF template and its active field mappings",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "PDF template details"
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "PDF"
+        ],
+        "summary": "Update PDF template metadata or archive status",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Template updated"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "PDF"
+        ],
+        "summary": "Soft-delete a PDF template",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Template deleted"
+          }
+        }
+      }
+    },
+    "/pdf/templates/{id}/file": {
+      "get": {
+        "tags": [
+          "PDF"
+        ],
+        "summary": "Stream the private PDF template file for authorized preview",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "PDF binary stream"
+          }
+        }
+      }
+    },
+    "/pdf/templates/{id}/mappings": {
+      "post": {
+        "tags": [
+          "PDF"
+        ],
+        "summary": "Save normalized coordinate placements for a PDF template",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Mappings saved"
+          }
+        }
+      }
+    },
+    "/pdf/templates/{id}/mappings/{mappingId}": {
+      "put": {
+        "tags": [
+          "PDF"
+        ],
+        "summary": "Update an individual field placement box on a PDF template",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "mappingId",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Mapping updated"
+          }
+        }
+      }
+    },
+    "/pdf/excel/parse": {
+      "post": {
+        "tags": [
+          "PDF"
+        ],
+        "summary": "Parse an uploaded Excel (.xlsx) file and return headers + rows for automatic template population",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Parsed Excel columns and rows"
+          }
+        }
+      }
+    },
+    "/pdf/excel/sample": {
+      "post": {
+        "tags": [
+          "PDF"
+        ],
+        "summary": "Generate a downloadable sample Excel (.xlsx) matching placed template fields",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Excel .xlsx download"
+          }
+        }
+      }
+    },
+    "/pdf/generate/preview": {
+      "post": {
+        "tags": [
+          "PDF"
+        ],
+        "summary": "Generate a single personalized test PDF from template + Excel row or manual details",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Generated PDF binary stream"
+          }
+        }
+      }
+    },
+    "/pdf/generate/bulk": {
+      "post": {
+        "tags": [
+          "PDF"
+        ],
+        "summary": "Enqueue bulk personalized PDF generation job in background queue",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Bulk PDF generation queued"
+          }
+        }
+      }
+    },
+    "/pdf/jobs/{id}": {
+      "get": {
+        "tags": [
+          "PDF"
+        ],
+        "summary": "Get PDF generation job progress and generated document list",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Job status"
+          }
+        }
+      }
+    },
+    "/pdf/documents": {
+      "get": {
+        "tags": [
+          "PDF"
+        ],
+        "summary": "List generated personalized PDFs for the active tenant",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Generated documents"
+          }
+        }
+      }
+    },
+    "/pdf/documents/{id}/download": {
+      "get": {
+        "tags": [
+          "PDF"
+        ],
+        "summary": "Download a single generated personalized PDF",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "PDF binary download"
+          }
+        }
+      }
+    },
+    "/pdf/jobs/{id}/download-all": {
+      "get": {
+        "tags": [
+          "PDF"
+        ],
+        "summary": "Download all generated PDFs in a job as a ZIP archive",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "ZIP download"
+          }
+        }
+      }
+    },
+    "/pdf/delivery/send": {
+      "post": {
+        "tags": [
+          "PDF"
+        ],
+        "summary": "Enqueue personalized PDF delivery over WhatsApp in background queue",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "PDF delivery completed"
+          },
+          "202": {
+            "description": "PDF delivery job queued"
+          }
+        },
+        "parameters": [
+          {
+            "in": "header",
+            "name": "x-send-verify-token",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/pdf/delivery/{jobId}/preview": {
+      "get": {
+        "tags": [
+          "PDF"
+        ],
+        "summary": "Preview ID-locked recipient eligibility before sending PDFs",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "jobId",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Recipient preview"
+          }
+        }
+      }
+    },
+    "/pdf/delivery/{jobId}/retry": {
+      "post": {
+        "tags": [
+          "PDF"
+        ],
+        "summary": "Retry failed PDF deliveries for a generation job",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "jobId",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-send-verify-token",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Retried failed deliveries"
+          }
+        }
+      }
+    },
+    "/pdf/delivery/{jobId}/schedule": {
+      "patch": {
+        "tags": [
+          "PDF"
+        ],
+        "summary": "Reschedule PDF delivery for a generation job",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "jobId",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-send-verify-token",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "PDF delivery rescheduled"
+          }
+        }
+      }
+    },
+    "/pdf/delivery/{jobId}/report": {
+      "get": {
+        "tags": [
+          "PDF"
+        ],
+        "summary": "Get PDF delivery report for a generation job",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "jobId",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Delivery report"
+          }
+        }
+      }
+    },
+    "/public/workspace/{slug}": {
+      "get": {
+        "tags": [
+          "Public"
+        ],
+        "summary": "Public workspace lookup by shop slug (no auth required)",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "slug",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Workspace public metadata"
+          },
+          "404": {
+            "description": "Workspace not found"
+          }
+        }
+      }
+    },
+    "/health": {
+      "get": {
+        "tags": [
+          "Foundation"
+        ],
+        "summary": "Check Express API, PostgreSQL, schema migrations, and Redis connectivity",
+        "responses": {
+          "200": {
+            "description": "Health and Phase 1 infrastructure status"
+          }
+        }
+      }
+    },
+    "/foundation/blueprint": {
+      "get": {
+        "tags": [
+          "Foundation"
+        ],
+        "summary": "Get Phase 1 PostgreSQL schema blueprint, module roadmap, and field types",
+        "responses": {
+          "200": {
+            "description": "Non-sensitive architectural blueprint metadata"
+          }
+        }
+      }
+    },
+    "/exports/table": {
+      "post": {
+        "tags": [
+          "Exports"
+        ],
+        "summary": "Export tabular data as Excel (.xlsx) or Unicode PDF",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Binary file download"
+          }
+        }
+      }
+    },
+    "/config/fields": {
+      "get": {
+        "tags": [
+          "Dynamic Fields"
+        ],
+        "summary": "List configured dynamic fields for the active tenant",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Dynamic fields list"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Dynamic Fields"
+        ],
+        "summary": "Create a dynamic field for the active tenant",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Dynamic field created"
+          }
+        }
+      }
+    },
+    "/config/fields/{id}": {
+      "put": {
+        "tags": [
+          "Dynamic Fields"
+        ],
+        "summary": "Update a dynamic field for the active tenant (fieldKey stays locked)",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Dynamic field updated"
+          }
+        }
+      }
+    },
+    "/config/excel-template/{key}": {
+      "get": {
+        "tags": [
+          "Dynamic Fields"
+        ],
+        "summary": "Download a dynamically generated Excel (.xlsx) import template for the client",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Excel .xlsx file download"
+          }
+        }
+      }
+    },
+    "/contacts": {
+      "get": {
+        "tags": [
+          "Contacts"
+        ],
+        "summary": "List tenant-isolated contacts",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Contacts list"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Contacts"
+        ],
+        "summary": "Add a single contact",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Contact created"
+          }
+        }
+      }
+    },
+    "/contacts/export": {
+      "get": {
+        "tags": [
+          "Contacts"
+        ],
+        "summary": "Export tenant contacts and custom fields as Excel (.xlsx)",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Excel file download"
+          }
+        }
+      }
+    },
+    "/contacts/bulk": {
+      "post": {
+        "tags": [
+          "Contacts"
+        ],
+        "summary": "Bulk create contacts for the active tenant",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Contacts added"
+          }
+        }
+      }
+    },
+    "/contacts/{id}": {
+      "put": {
+        "tags": [
+          "Contacts"
+        ],
+        "summary": "Update contact details and record custom_data history",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Contact updated"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Contacts"
+        ],
+        "summary": "Soft-deactivate a contact",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Contact deactivated"
+          }
+        }
+      }
+    },
+    "/contacts/{id}/opt-out": {
+      "patch": {
+        "tags": [
+          "Contacts"
+        ],
+        "summary": "Toggle DPDP opt-out flag and log opt_out_records",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Opt-out updated"
+          }
+        }
+      }
+    },
+    "/contacts/import/validate": {
+      "post": {
+        "tags": [
+          "Contacts"
+        ],
+        "summary": "Validate an uploaded Excel (.xlsx) file row-by-row without inserting",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Validation preview"
+          }
+        }
+      }
+    },
+    "/contacts/import": {
+      "post": {
+        "tags": [
+          "Contacts"
+        ],
+        "summary": "Import valid rows from an uploaded Excel (.xlsx) file into contacts",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Import completed"
+          }
+        }
+      }
+    },
+    "/contact-groups": {
+      "get": {
+        "tags": [
+          "Contacts"
+        ],
+        "summary": "List contact groups with member counts",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Contact groups list"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Contacts"
+        ],
+        "summary": "Create a contact group with optional initial members",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Contact group created"
+          }
+        }
+      }
+    },
+    "/contact-groups/{id}/members": {
+      "post": {
+        "tags": [
+          "Contacts"
+        ],
+        "summary": "Add contacts to a group",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Members added"
+          }
+        }
+      }
+    },
+    "/contact-groups/{id}": {
+      "put": {
+        "tags": [
+          "Contacts"
+        ],
+        "summary": "Rename a contact group",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Group renamed"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Contacts"
+        ],
+        "summary": "Delete a contact group (members are NOT deleted)",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Group deleted"
+          }
+        }
+      }
+    },
+    "/contact-groups/{id}/members/{contactId}": {
+      "delete": {
+        "tags": [
+          "Contacts"
+        ],
+        "summary": "Remove one contact from a group without deleting the contact",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "contactId",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Member removed"
+          }
+        }
+      }
+    },
+    "/client-errors": {
+      "post": {
+        "tags": [
+          "Diagnostics"
+        ],
+        "summary": "Report a sanitized frontend error (in-house replacement for Sentry)",
+        "responses": {
+          "201": {
+            "description": "Error report recorded"
+          }
+        }
+      }
+    },
+    "/message-templates": {
+      "get": {
+        "tags": [
+          "Templates"
+        ],
+        "summary": "List premade platform templates plus the workspace's custom templates",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Message templates list"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Templates"
+        ],
+        "summary": "Create a workspace custom message template",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Message template created"
+          }
+        }
+      }
+    },
+    "/message-templates/{id}/clone": {
+      "post": {
+        "tags": [
+          "Templates"
+        ],
+        "summary": "Customize & save a premade template as a workspace copy",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Workspace copy created"
+          }
+        }
+      }
+    },
+    "/campaigns": {
+      "get": {
+        "tags": [
+          "Campaigns"
+        ],
+        "summary": "List bulk WhatsApp campaigns",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Campaigns list"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Campaigns"
+        ],
+        "summary": "Create a campaign excluding opted-out contacts",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Campaign created"
+          }
+        }
+      }
+    },
+    "/campaigns/{id}/preview": {
+      "post": {
+        "tags": [
+          "Campaigns"
+        ],
+        "summary": "Preview rendered campaign messages",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Preview messages"
+          }
+        }
+      }
+    },
+    "/campaigns/{id}/send": {
+      "post": {
+        "tags": [
+          "Campaigns"
+        ],
+        "summary": "Execute campaign sending with cap and opt-out checks",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-send-verify-token",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Campaign processed"
+          }
+        }
+      }
+    },
+    "/campaigns/{id}/pause": {
+      "post": {
+        "tags": [
+          "Campaigns"
+        ],
+        "summary": "Pause a running campaign",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Campaign paused"
+          }
+        }
+      }
+    },
+    "/campaigns/{id}/resume": {
+      "post": {
+        "tags": [
+          "Campaigns"
+        ],
+        "summary": "Resume a paused campaign",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-send-verify-token",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Campaign resumed"
+          }
+        }
+      }
+    },
+    "/campaigns/{id}/retry": {
+      "post": {
+        "tags": [
+          "Campaigns"
+        ],
+        "summary": "Retry failed campaign recipients",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-send-verify-token",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Retried failed messages"
+          }
+        }
+      }
+    },
+    "/campaigns/from-excel": {
+      "post": {
+        "tags": [
+          "Campaigns"
+        ],
+        "summary": "Create and optionally send or schedule a campaign from Excel rows",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "header",
+            "name": "x-send-verify-token",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Draft Excel campaign created"
+          },
+          "202": {
+            "description": "Excel campaign queued or scheduled"
+          }
+        }
+      }
+    },
+    "/campaigns/{id}/schedule": {
+      "patch": {
+        "tags": [
+          "Campaigns"
+        ],
+        "summary": "Reschedule a campaign",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-send-verify-token",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Campaign rescheduled"
+          }
+        }
+      }
+    },
+    "/campaigns/{id}/cancel": {
+      "post": {
+        "tags": [
+          "Campaigns"
+        ],
+        "summary": "Cancel a campaign and pending recipients",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Campaign cancelled"
+          }
+        }
+      }
+    },
+    "/campaigns/{id}/report": {
+      "get": {
+        "tags": [
+          "Campaigns"
+        ],
+        "summary": "Get campaign delivery report per recipient",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Campaign report"
+          }
+        }
+      }
+    },
+    "/auth/verify-send-credentials": {
+      "post": {
+        "tags": [
+          "Auth"
+        ],
+        "summary": "Re-authenticate logged-in user and mint a single-use send verification token",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "email",
+                  "password",
+                  "whatsappAccountId",
+                  "purpose"
+                ],
+                "properties": {
+                  "email": {
+                    "type": "string",
+                    "format": "email"
+                  },
+                  "password": {
+                    "type": "string",
+                    "format": "password"
+                  },
+                  "whatsappAccountId": {
+                    "type": "integer"
+                  },
+                  "purpose": {
+                    "type": "string",
+                    "enum": [
+                      "campaign_send",
+                      "campaign_from_excel",
+                      "campaign_retry",
+                      "campaign_resume",
+                      "campaign_schedule",
+                      "campaign_reschedule",
+                      "pdf_delivery_send",
+                      "pdf_delivery_retry",
+                      "pdf_delivery_reschedule"
+                    ]
+                  },
+                  "targetId": {
+                    "type": "integer",
+                    "nullable": true
+                  },
+                  "targetScope": {
+                    "type": "string",
+                    "nullable": true
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Single-use send verification token minted (expires in 120s)"
+          },
+          "400": {
+            "description": "Validation error"
+          },
+          "403": {
+            "description": "Invalid credentials or missing send permission"
+          },
+          "404": {
+            "description": "Target campaign, delivery job, or WhatsApp account not found"
+          },
+          "409": {
+            "description": "WhatsApp account not connected (WHATSAPP_NOT_CONNECTED) or account mismatch"
+          },
+          "429": {
+            "description": "Too many failed attempts (includes Retry-After header)"
+          }
+        }
+      }
+    },
+    "/auth/login": {
+      "post": {
+        "tags": [
+          "Auth"
+        ],
+        "summary": "Login as Super Admin, Client Admin, or Client Staff",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "email",
+                  "password"
+                ],
+                "properties": {
+                  "email": {
+                    "type": "string",
+                    "example": "admin@election-demo.local"
+                  },
+                  "password": {
+                    "type": "string",
+                    "example": "Client@12345"
+                  },
+                  "clientCode": {
+                    "type": "string",
+                    "example": "election-demo"
+                  },
+                  "deviceName": {
+                    "type": "string",
+                    "example": "Chrome Windows"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Access + Refresh tokens and user permissions"
+          }
+        }
+      }
+    },
+    "/auth/refresh": {
+      "post": {
+        "tags": [
+          "Auth"
+        ],
+        "summary": "Refresh access and refresh tokens",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "refreshToken"
+                ],
+                "properties": {
+                  "refreshToken": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Rotated JWT tokens"
+          }
+        }
+      }
+    },
+    "/auth/logout": {
+      "post": {
+        "tags": [
+          "Auth"
+        ],
+        "summary": "Logout and revoke current device session",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Logged out"
+          }
+        }
+      }
+    },
+    "/auth/me": {
+      "get": {
+        "tags": [
+          "Auth"
+        ],
+        "summary": "Get current authenticated user, tenant context, modules, and limits",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Authenticated user context"
+          }
+        }
+      }
+    },
+    "/auth/sessions": {
+      "get": {
+        "tags": [
+          "Auth"
+        ],
+        "summary": "List active login sessions for the current user",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "List of active device sessions"
+          }
+        }
+      }
+    },
+    "/auth/sessions/{id}": {
+      "delete": {
+        "tags": [
+          "Auth"
+        ],
+        "summary": "End a specific active session owned by the current user",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Session terminated"
+          }
+        }
+      }
+    },
+    "/admin/dashboard": {
+      "get": {
+        "tags": [
+          "Super Admin"
+        ],
+        "summary": "Platform-wide counts, client-by-client usage, and recent audit logs",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Super Admin dashboard metrics"
+          }
+        }
+      }
+    },
+    "/admin/reports": {
+      "get": {
+        "tags": [
+          "Super Admin",
+          "Reports"
+        ],
+        "summary": "Platform-wide reports across all clients, failed jobs, and audit logs",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Platform reports"
+          }
+        }
+      }
+    },
+    "/admin/clients/{id}/assign-admin": {
+      "post": {
+        "tags": [
+          "Super Admin"
+        ],
+        "summary": "Assign a new Client Admin user to a client workspace",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Client Admin assigned"
+          }
+        }
+      }
+    },
+    "/admin/clients": {
+      "get": {
+        "tags": [
+          "Super Admin"
+        ],
+        "summary": "List all clients with limits, enabled modules, and usage counts",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "List of clients"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Super Admin"
+        ],
+        "summary": "Create a new client workspace, limits, default modules, roles, and optional Client Admin user",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Client created"
+          }
+        }
+      }
+    },
+    "/admin/clients/{id}": {
+      "put": {
+        "tags": [
+          "Super Admin"
+        ],
+        "summary": "Update client workspace details",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Client updated"
+          }
+        }
+      }
+    },
+    "/admin/clients/{id}/status": {
+      "patch": {
+        "tags": [
+          "Super Admin"
+        ],
+        "summary": "Activate, suspend, or deactivate a client workspace",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Client status updated"
+          }
+        }
+      }
+    },
+    "/admin/clients/{id}/limits": {
+      "put": {
+        "tags": [
+          "Super Admin"
+        ],
+        "summary": "Update client resource quotas and limits",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Client limits updated"
+          }
+        }
+      }
+    },
+    "/admin/clients/{id}/modules": {
+      "put": {
+        "tags": [
+          "Super Admin"
+        ],
+        "summary": "Enable or disable platform modules for a client",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Client modules updated"
+          }
+        }
+      }
+    },
+    "/admin/clients/{id}/usage": {
+      "get": {
+        "tags": [
+          "Super Admin"
+        ],
+        "summary": "Get client usage metrics",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Client usage metrics"
+          }
+        }
+      }
+    },
+    "/admin/clients/{id}/fields": {
+      "get": {
+        "tags": [
+          "Super Admin",
+          "Dynamic Fields"
+        ],
+        "summary": "List dynamic fields for a specific client",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Client dynamic fields"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Super Admin",
+          "Dynamic Fields"
+        ],
+        "summary": "Super Admin creates a dynamic field for a specific client",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Dynamic field created"
+          }
+        }
+      }
+    },
+    "/admin/fields/{id}": {
+      "put": {
+        "tags": [
+          "Super Admin",
+          "Dynamic Fields"
+        ],
+        "summary": "Super Admin updates a dynamic field without changing its field_key",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Dynamic field updated"
+          }
+        }
+      }
+    },
+    "/admin/audit-logs": {
+      "get": {
+        "tags": [
+          "Super Admin"
+        ],
+        "summary": "View recent platform security & activity audit logs",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Recent audit logs"
+          }
+        }
+      }
+    },
+    "/admin/error-logs": {
+      "get": {
+        "tags": [
+          "Super Admin"
+        ],
+        "summary": "List website-wide error logs with filters and summary counts",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Error logs retrieved"
+          }
+        }
+      }
+    },
+    "/admin/error-logs/prune": {
+      "delete": {
+        "tags": [
+          "Super Admin"
+        ],
+        "summary": "Prune error logs older than N days (default 90)",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Pruned old error logs"
+          }
+        }
+      }
+    },
+    "/admin/error-logs/{errorId}": {
+      "get": {
+        "tags": [
+          "Super Admin"
+        ],
+        "summary": "Get single error log details by error_id",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Error log detail"
+          }
+        }
+      }
+    },
+    "/admin/charts": {
+      "get": {
+        "tags": [
+          "Super Admin"
+        ],
+        "summary": "Platform-wide chart datasets for Super Admin dashboard",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "query",
+            "name": "days",
+            "schema": {
+              "type": "integer",
+              "enum": [
+                7,
+                30,
+                90
+              ],
+              "default": 30
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Platform chart datasets"
+          }
+        }
+      }
+    }
+  },
+  "tags": []
+}

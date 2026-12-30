@@ -1,6 +1,7 @@
-import swaggerJsdoc from 'swagger-jsdoc';
+import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import swaggerJsdoc from 'swagger-jsdoc';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -80,4 +81,31 @@ const options = {
   apis: [path.resolve(__dirname, '../modules/**/*.routes.js').replace(/\\/g, '/')],
 };
 
-export const swaggerSpec = swaggerJsdoc(options);
+export const swaggerOptions = options;
+
+function loadSwaggerSpec() {
+  try {
+    const liveSpec = swaggerJsdoc(options);
+    if (liveSpec?.paths && Object.keys(liveSpec.paths).length > 0) {
+      return liveSpec;
+    }
+  } catch {
+    // Fall back to pre-generated OpenAPI JSON in bundled serverless runtimes
+  }
+
+  try {
+    const generatedPath = path.resolve(__dirname, './openapi.generated.json');
+    if (fs.existsSync(generatedPath)) {
+      const parsed = JSON.parse(fs.readFileSync(generatedPath, 'utf8'));
+      if (parsed?.paths && Object.keys(parsed.paths).length > 0) {
+        return parsed;
+      }
+    }
+  } catch {
+    // ignore fallback read errors
+  }
+
+  return swaggerJsdoc({ ...options, apis: [] });
+}
+
+export const swaggerSpec = loadSwaggerSpec();
