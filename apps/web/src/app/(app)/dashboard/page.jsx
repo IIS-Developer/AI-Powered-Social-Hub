@@ -256,7 +256,7 @@ export default function DashboardPage() {
                 {
                   label: 'Contacts',
                   value: clientOverview?.summary?.contacts_count ?? 0,
-                  hint: limits ? `Team limit: ${limits.max_users ?? 0} users` : undefined,
+                  hint: limits ? `Limit: ${limits.max_users ?? 0} users` : undefined,
                   trend: chartsData?.contactsPerDay ? <Sparkline data={chartsData.contactsPerDay} color="#2563EB" /> : null,
                 },
                 {
@@ -269,7 +269,7 @@ export default function DashboardPage() {
                   value: clientOverview?.summary?.messages_sent ?? 0,
                   suffix: limits ? `/ ${limits.max_monthly_messages ?? 0}` : undefined,
                   hint: limits?.max_monthly_messages > 0
-                    ? `${Math.min(100, Math.round(((clientOverview?.summary?.messages_sent ?? 0) / limits.max_monthly_messages) * 100))}% of monthly limit`
+                    ? `${Math.min(100, Math.round(((clientOverview?.summary?.messages_sent ?? 0) / limits.max_monthly_messages) * 100))}% of limit`
                     : undefined,
                   trend: chartsData?.messagesPerDay?.sent ? <Sparkline data={chartsData.messagesPerDay.sent} /> : null,
                 },
@@ -278,7 +278,7 @@ export default function DashboardPage() {
                   value: clientOverview?.summary?.pdfs_generated ?? 0,
                   suffix: limits ? `/ ${limits.max_monthly_pdfs ?? 0}` : undefined,
                   hint: limits?.max_monthly_pdfs > 0
-                    ? `${Math.min(100, Math.round(((clientOverview?.summary?.pdfs_generated ?? 0) / limits.max_monthly_pdfs) * 100))}% of monthly limit`
+                    ? `${Math.min(100, Math.round(((clientOverview?.summary?.pdfs_generated ?? 0) / limits.max_monthly_pdfs) * 100))}% of limit`
                     : undefined,
                   trend: chartsData?.pdfsPerDay ? <Sparkline data={chartsData.pdfsPerDay} color="#0D9488" /> : null,
                 },

@@ -306,8 +306,9 @@ export default function AppTable({
             pageSizeOptions: ['10', '25', '50', '100'],
           }
         : { ...DEFAULT_PAGINATION, ...(pagination || {}) };
+  const isEmptyData = Array.isArray(props.dataSource) && props.dataSource.length === 0;
   const mergedScroll =
-    scroll === false
+    scroll === false || isEmptyData
       ? undefined
       : {
           x: 'max-content',

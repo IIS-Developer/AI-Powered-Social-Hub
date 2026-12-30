@@ -1432,7 +1432,10 @@ export default function TemplateStudioPage() {
     }));
 
   const handlePreviewSinglePdf = async () => {
-    if (!selectedTemplateId) return;
+    if (!selectedTemplateId) {
+      notifyWarning('Select a PDF template', 'Upload or choose a PDF template first.');
+      return;
+    }
     setBusyMsg('Rendering personalized PDF preview...');
     try {
       const mappingsOverride = buildMappingsOverride();
@@ -3154,7 +3157,7 @@ export default function TemplateStudioPage() {
             <Segmented
               block
               options={[
-                { label: 'Excel / CSV / Dynamic Field', value: 'dynamic_field' },
+                { label: 'Excel / Dynamic Field', value: 'dynamic_field' },
                 { label: 'Fixed Manual Text', value: 'manual_entry' },
               ]}
             />

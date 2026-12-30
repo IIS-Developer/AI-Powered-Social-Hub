@@ -422,7 +422,6 @@ export default function ReportsPage() {
                               tableId="reports-storage"
                               size="small"
                               rowKey="id"
-                              pagination={{ pageSize: 10, showSizeChanger: true, pageSizeOptions: ['10', '25', '50', '100'] }}
                               dataSource={(adminReport.clientSummary || []).filter((c) => {
                                 if (clientStatusFilter !== 'all' && c.status !== clientStatusFilter) return false;
                                 const q = clientSearch.trim().toLowerCase();
@@ -457,7 +456,6 @@ export default function ReportsPage() {
                           tableId="reports-failed-jobs"
                           size="small"
                           rowKey={(rec) => String(rec.id || `${rec.job_type || 'job'}-${rec.job_id || rec.created_at}`)}
-                          pagination={{ pageSize: 10, showSizeChanger: true, pageSizeOptions: ['10', '25', '50', '100'] }}
                           dataSource={(isSuperAdmin ? adminReport?.failedPdfJobs : data?.failedJobs) || []}
                           columns={[
                             {

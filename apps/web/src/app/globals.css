@@ -845,13 +845,18 @@ textarea.ant-input:not(.ant-input-status-error):focus-visible,
   box-shadow: none !important;
 }
 
+.ant-modal .ant-modal-content,
 .ant-modal-content,
+.ant-drawer .ant-drawer-content,
 .ant-drawer-content,
+.ant-dropdown .ant-dropdown-menu,
 .ant-dropdown-menu,
 .ant-select-dropdown,
+.ant-popover .ant-popover-inner,
 .ant-popover-inner,
 .ant-picker-dropdown .ant-picker-panel-container {
   background: #ffffff !important;
+  opacity: 1 !important;
   border-radius: var(--neu-radius-md) !important;
   border: 1px solid #e4e4e7 !important;
   box-shadow: none !important;
@@ -1518,6 +1523,13 @@ textarea.ant-input:not(.ant-input-status-error):focus-visible,
 }
 
 @media (max-width: 768px) {
+  .neu-sider:not(.ant-layout-sider-collapsed) {
+    position: fixed !important;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    z-index: 1050;
+  }
   .ant-modal-content {
     padding: 16px !important;
     border-radius: 18px !important;
@@ -1552,6 +1564,11 @@ textarea.ant-input:not(.ant-input-status-error):focus-visible,
 }
 
 @media (max-width: 640px) {
+  .neu-header.ant-layout-header {
+    flex-wrap: wrap !important;
+    padding: 8px 10px !important;
+    gap: 6px !important;
+  }
   .neu-sider.ant-layout-sider-collapsed {
     width: 0 !important;
     min-width: 0 !important;

@@ -373,7 +373,7 @@ export function LineChart({
                   width={hitW}
                   height={plotH}
                   fill="transparent"
-                  style={{ cursor: 'pointer' }}
+                  style={{ cursor: 'pointer', outline: 'none' }}
                   tabIndex={0}
                   onMouseEnter={() => setHoverIdx(i)}
                   onMouseLeave={() => setHoverIdx(null)}
@@ -523,7 +523,7 @@ export function BarChart({
                 <g
                   key={it.label}
                   tabIndex={0}
-                  style={{ cursor: 'pointer' }}
+                  style={{ cursor: 'pointer', outline: 'none' }}
                   onMouseEnter={() => setHoverIdx(idx)}
                   onMouseLeave={() => setHoverIdx(null)}
                   onFocus={() => setHoverIdx(idx)}

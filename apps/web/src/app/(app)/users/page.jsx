@@ -31,6 +31,7 @@ import {
   AppInput,
   AppSelect,
   AppTable,
+  ConfirmDeleteButton,
   ExportDataButton,
   FieldRow,
   FilterBar,
@@ -595,16 +596,16 @@ export default function UsersRolesPage() {
                       disabledReason="Client Admin accounts can only be deactivated by Platform Super Admin."
                     />
                   ) : (
-                    <IconActionButton
+                    <ConfirmDeleteButton
                       size="small"
-                      danger
-                      title="Deactivate Member"
-                      description="Deactivate this team member and revoke their access."
-                      aria-label={`Deactivate ${rec.full_name}`}
-                      icon={<DeleteOutlined />}
+                      title={`Deactivate ${rec.full_name}?`}
+                      description="This user will be deactivated and signed out immediately."
+                      okText="Deactivate"
+                      tooltipTitle="Deactivate Member"
+                      tooltipDescription="Deactivate this team member and revoke their access."
+                      ariaLabel={`Deactivate ${rec.full_name}`}
                       disabled={!canDelete}
-                      disabledReason="Requires team delete permission."
-                      onClick={() => deactivateUser(rec.id)}
+                      onConfirm={() => deactivateUser(rec.id)}
                     />
                   )}
                 </Space>

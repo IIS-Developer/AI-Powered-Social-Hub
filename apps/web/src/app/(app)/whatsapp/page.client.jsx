@@ -680,7 +680,9 @@ export default function WhatsAppPage() {
               <div>
                 <Text strong style={{ display: 'block', fontSize: 14 }}>{activeConversation.name}</Text>
                 <Text type="secondary" style={{ fontSize: 12 }}>
-                  {formatDisplayPhone(activeConversation.mobile) || ''}
+                  {activeConversation.mobile
+                    ? `${formatDisplayPhone(activeConversation.mobile)} · `
+                    : ''}
                   {activeConversation.messages.length} message{activeConversation.messages.length === 1 ? '' : 's'}
                 </Text>
               </div>

@@ -644,11 +644,11 @@ function AppShellInner({ children }) {
             <FilePdfOutlined />
           </span>
           {!collapsed && (
-            <div style={{ minWidth: 0 }}>
-              <Text strong style={{ color: 'var(--neu-heading)', fontSize: 15, display: 'block', lineHeight: 1.2 }}>
+            <div style={{ minWidth: 0, whiteSpace: 'nowrap', overflow: 'hidden' }}>
+              <Text strong style={{ color: 'var(--neu-heading)', fontSize: 15, display: 'block', lineHeight: 1.2, whiteSpace: 'nowrap' }}>
                 Social Hub
               </Text>
-              <Text style={{ color: 'var(--neu-muted)', fontSize: 11.5 }}>
+              <Text style={{ color: 'var(--neu-muted)', fontSize: 11.5, whiteSpace: 'nowrap' }}>
                 WhatsApp &amp; PDF Studio
               </Text>
             </div>
@@ -752,7 +752,7 @@ function AppShellInner({ children }) {
             <SocketStatusChip />
           </Space>
 
-          <Space size={8} style={{ justifyContent: 'flex-end', flexShrink: 0 }}>
+          <Space size={8} wrap style={{ justifyContent: 'flex-end', maxWidth: '100%' }}>
             <div id="sh-topbar-actions" style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }} />
             <PageActionsSlot />
             <Tooltip title={density === 'compact' ? 'Switch to Comfortable spacing' : 'Switch to Compact spacing'}>
