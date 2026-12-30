@@ -74,6 +74,12 @@ router.get('/jobs', async (_req, res, next) => {
     );
     return sendSuccess(res, { message: 'Backup jobs retrieved.', data: r.rows });
   } catch (err) {
+    if (err?.code === '42P01') {
+      return sendSuccess(res, {
+        message: 'Backup jobs table not initialized yet (run migration 009_db_backup_jobs.sql).',
+        data: [],
+      });
+    }
     return next(err);
   }
 });
