@@ -933,7 +933,8 @@ textarea.ant-input:not(.ant-input-status-error):focus-visible,
   z-index: 1080 !important;
 }
 
-.ant-tooltip .ant-tooltip-inner {
+.ant-tooltip .ant-tooltip-inner,
+.ant-menu-inline-collapsed-tooltip .ant-tooltip-inner {
   background: var(--neu-surface) !important;
   color: var(--neu-heading) !important;
   font-size: var(--font-sm);
@@ -943,6 +944,12 @@ textarea.ant-input:not(.ant-input-status-error):focus-visible,
   border-radius: var(--neu-radius-sm);
   border: var(--neu-border-light);
   box-shadow: var(--neu-shadow-raised-sm) !important;
+}
+
+.ant-tooltip .ant-tooltip-inner a,
+.ant-menu-inline-collapsed-tooltip .ant-tooltip-inner,
+.ant-menu-inline-collapsed-tooltip .ant-tooltip-inner * {
+  color: var(--neu-heading) !important;
 }
 
 .ant-tooltip .ant-tooltip-arrow::before,
