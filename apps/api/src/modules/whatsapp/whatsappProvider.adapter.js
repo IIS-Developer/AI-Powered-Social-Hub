@@ -1374,7 +1374,9 @@ export const whatsappProvider = {
         if (connection === 'close') {
           const err = lastDisconnect?.error;
           const statusCode = err?.output?.statusCode;
-          runtime.lastError = friendlySocketError(err?.message);
+          const isNormalRestartRequired =
+            (statusCode === 515 || statusCode === DisconnectReason.restartRequired) && retryCount < 5;
+          runtime.lastError = isNormalRestartRequired ? null : friendlySocketError(err?.message);
 
           if (runtime.manualDisconnect) {
             runtime.status = 'disconnected';
@@ -1383,8 +1385,6 @@ export const whatsappProvider = {
             return;
           }
 
-          const isNormalRestartRequired =
-            (statusCode === 515 || statusCode === DisconnectReason.restartRequired) && retryCount < 5;
           if (err && !isNormalRestartRequired) {
             recordErrorLog({
               errorName: err?.name || 'WhatsAppSocketClose',
