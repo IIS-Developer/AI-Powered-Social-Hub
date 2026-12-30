@@ -387,24 +387,49 @@ function inferSenderCountryCode(account, runtime = null) {
   return '';
 }
 
+const jidResolutionCache = new Map();
+const JID_CACHE_TTL_MS = 15 * 60_000;
+
+async function sendMessageWithTimeout(sock, jid, content, timeoutMs = 20_000) {
+  let timer;
+  return Promise.race([
+    sock.sendMessage(jid, content),
+    new Promise((_, reject) => {
+      timer = setTimeout(() => reject(new Error('WhatsApp connection timed out while sending message.')), timeoutMs);
+    }),
+  ]).finally(() => clearTimeout(timer));
+}
+
 async function resolveRecipientJid(runtime, account, toMobile) {
   const fallbackCc = inferSenderCountryCode(account, runtime);
   const digits = normalizeWhatsappDigits(toMobile, fallbackCc);
   if (!digits) {
     return { ok: false, errorCode: WHATSAPP_ERROR_CODES.SEND_FAILED, error: 'Invalid recipient phone number.' };
   }
+  const cached = jidResolutionCache.get(digits);
+  if (cached && cached.expiresAt > Date.now()) {
+    return cached.value;
+  }
   let jid = `${digits}@s.whatsapp.net`;
   if (runtime?.sock && typeof runtime.sock.onWhatsApp === 'function') {
     try {
-      const results = await runtime.sock.onWhatsApp(jid);
+      let lookupTimer;
+      const results = await Promise.race([
+        runtime.sock.onWhatsApp(jid),
+        new Promise((resolve) => {
+          lookupTimer = setTimeout(() => resolve(null), 4000);
+        }),
+      ]).finally(() => clearTimeout(lookupTimer));
       if (Array.isArray(results)) {
         const match = results[0] || null;
         if (results.length === 0 || match?.exists === false) {
-          return {
+          const notFound = {
             ok: false,
             errorCode: WHATSAPP_ERROR_CODES.NOT_ON_WHATSAPP,
             error: `Number +${digits} is not registered on WhatsApp (verify country code).`,
           };
+          jidResolutionCache.set(digits, { value: notFound, expiresAt: Date.now() + 60_000 });
+          return notFound;
         }
         if (match?.jid) {
           jid = match.jid;
@@ -414,7 +439,10 @@ async function resolveRecipientJid(runtime, account, toMobile) {
       // Proceed with normalized JID if lookup is temporarily unavailable
     }
   }
-  return { ok: true, jid };
+  const resolved = { ok: true, jid };
+  if (jidResolutionCache.size > 2000) jidResolutionCache.clear();
+  jidResolutionCache.set(digits, { value: resolved, expiresAt: Date.now() + JID_CACHE_TTL_MS });
+  return resolved;
 }
 
 async function snapshotAuthDir(authDir) {
@@ -1682,13 +1710,7 @@ export const whatsappProvider = {
         };
       }
       const sendOnce = async (rt, targetJid) => {
-        let timer;
-        const sent = await Promise.race([
-          rt.sock.sendMessage(targetJid, { text }),
-          new Promise((_, reject) => {
-            timer = setTimeout(() => reject(new Error('WhatsApp connection timed out while sending message.')), 20_000);
-          }),
-        ]).finally(() => clearTimeout(timer));
+        const sent = await sendMessageWithTimeout(rt.sock, targetJid, { text });
         if (!sent?.key?.id) {
           return {
             ok: false,
@@ -1825,7 +1847,7 @@ export const whatsappProvider = {
           ? Buffer.from(pdfBuffer)
           : await fs.readFile(path.join(env.storageRoot, relativePath));
         const sendDocOnce = async (rt, targetJid) => {
-          const sent = await rt.sock.sendMessage(targetJid, {
+          const sent = await sendMessageWithTimeout(rt.sock, targetJid, {
             document: pdfBytes,
             mimetype: 'application/pdf',
             fileName: filename,
@@ -2050,7 +2072,7 @@ export const whatsappProvider = {
       try {
         const bytes = Buffer.from(mediaBuffer);
         if (mediaType === 'image') {
-          const sent = await runtime.sock.sendMessage(target.jid, {
+          const sent = await sendMessageWithTimeout(runtime.sock, target.jid, {
             image: bytes,
             mimetype: mediaMime || 'image/jpeg',
             caption: caption || undefined,
@@ -2058,7 +2080,7 @@ export const whatsappProvider = {
           return { ok: Boolean(sent?.key?.id), status: 'sent', providerMessageId: sent?.key?.id || null, toMobile };
         }
         if (mediaType === 'video') {
-          const sent = await runtime.sock.sendMessage(target.jid, {
+          const sent = await sendMessageWithTimeout(runtime.sock, target.jid, {
             video: bytes,
             mimetype: mediaMime || 'video/mp4',
             caption: caption || undefined,
@@ -2066,13 +2088,13 @@ export const whatsappProvider = {
           return { ok: Boolean(sent?.key?.id), status: 'sent', providerMessageId: sent?.key?.id || null, toMobile };
         }
         if (mediaType === 'audio') {
-          const sent = await runtime.sock.sendMessage(target.jid, {
+          const sent = await sendMessageWithTimeout(runtime.sock, target.jid, {
             audio: bytes,
             mimetype: mediaMime || 'audio/mpeg',
             ptt: false,
           });
           if (caption && String(caption).trim()) {
-            await runtime.sock.sendMessage(target.jid, { text: String(caption).trim() }).catch(() => {});
+            await sendMessageWithTimeout(runtime.sock, target.jid, { text: String(caption).trim() }).catch(() => {});
           }
           return { ok: Boolean(sent?.key?.id), status: 'sent', providerMessageId: sent?.key?.id || null, toMobile };
         }
