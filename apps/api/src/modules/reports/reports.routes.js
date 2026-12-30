@@ -4,6 +4,7 @@ import { query } from '../../config/db.js';
 import { authenticate } from '../../middlewares/auth.middleware.js';
 import { requireModule, requirePermission } from '../../middlewares/permission.middleware.js';
 import { requireTenant } from '../../middlewares/tenant.middleware.js';
+import { getClientChartsCache, setClientChartsCache } from '../../services/chartCache.service.js';
 import { sendSuccess } from '../../utils/apiResponse.js';
 import { parseListQuery, buildSearchClause, buildOrderBy, paginatedData, wantsPagination } from '../../utils/pagination.js';
 
@@ -269,9 +270,6 @@ function sanitizeReportError(msg) {
   }
 );
 
-const CHART_CACHE = new Map();
-const CHART_CACHE_TTL_MS = 60_000;
-
 function parseDaysParam(raw) {
   const n = Number(raw);
   return n === 7 || n === 30 || n === 90 ? n : 30;
@@ -320,9 +318,9 @@ router.get(
       const allowPdfDel = canViewChartModule(req, MODULE_KEYS.PDF_DELIVERY, PERMISSIONS.PDF_DELIVERY_VIEW);
 
       const cacheKey = `${tenantId}:${req.auth.role}:${userId}:${days}:${allowCampaigns ? 1 : 0}${allowContacts ? 1 : 0}${allowWhatsapp ? 1 : 0}${allowPdfGen ? 1 : 0}${allowPdfDel ? 1 : 0}`;
-      const hit = CHART_CACHE.get(cacheKey);
-      if (hit && Date.now() - hit.at < CHART_CACHE_TTL_MS) {
-        return sendSuccess(res, { message: 'Chart data retrieved.', data: hit.data });
+      const hit = getClientChartsCache(cacheKey);
+      if (hit) {
+        return sendSuccess(res, { message: 'Chart data retrieved.', data: hit });
       }
 
       const daysRes = await query(
@@ -468,8 +466,7 @@ router.get(
         }
       }
 
-      if (CHART_CACHE.size > 200) CHART_CACHE.clear();
-      CHART_CACHE.set(cacheKey, { at: Date.now(), data: result });
+      setClientChartsCache(cacheKey, result);
 
       return sendSuccess(res, { message: 'Chart data retrieved.', data: result });
     } catch (err) {

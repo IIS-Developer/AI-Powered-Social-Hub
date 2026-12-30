@@ -37,7 +37,7 @@ import { useBeforeUnload } from '../../../hooks/useBeforeUnload';
 import { useRetryAfterCountdown } from '../../../hooks/useRetryAfterCountdown';
 import { hasPermission } from '../../../lib/permissions';
 import { formatDateTime } from '../../../lib/format';
-import { applyFieldErrors, notifyApiError, notifyError, notifySuccess, notifyWarning } from '../../../lib/notify';
+import { applyFieldErrors, notifyApiError, notifyError, notifyInfo, notifySuccess, notifyWarning } from '../../../lib/notify';
 import { PERMISSIONS } from '@social-hub/shared';
 
 import {
@@ -126,10 +126,13 @@ export default function ContactsPage() {
   const [editForm] = AppForm.useForm();
   const [bulkForm] = AppForm.useForm();
   const [importingExcel, setImportingExcel] = useState(false);
+  const [committingImport, setCommittingImport] = useState(false);
   const submitLockRef = useRef(false);
   const importIdemKeyRef = useRef(null);
+  const validateAbortRef = useRef(null);
+  const validateReqIdRef = useRef(0);
   const { isCoolingDown, cooldownLabel, triggerFromError } = useRetryAfterCountdown();
-  useBeforeUnload(importingExcel);
+  useBeforeUnload(importingExcel || committingImport);
 
   // Server-side paginated contacts table (q/page/limit/sortBy -> API envelope)
   const serverTable = useServerTable('/contacts', {
@@ -498,27 +501,62 @@ export default function ContactsPage() {
     }
   };
 
+  const handleRemoveExcelFile = useCallback(() => {
+    if (committingImport) return;
+    validateReqIdRef.current += 1;
+    if (validateAbortRef.current) {
+      validateAbortRef.current.abort();
+      validateAbortRef.current = null;
+    }
+    importIdemKeyRef.current = null;
+    setSelectedExcelFile(null);
+    setExcelValidation(null);
+    setPreviewFilter('all');
+    setSkipAlreadyAdded(true);
+    setSkipNotOnWhatsapp(true);
+    setImportingExcel(false);
+    notifyInfo('Uploaded file removed.');
+  }, [committingImport]);
+
   const validateExcelFile = async (file, headerRowOverride = null) => {
-    if (!file) return;
+    if (!file || committingImport) return;
+    validateReqIdRef.current += 1;
+    const reqId = validateReqIdRef.current;
+    if (validateAbortRef.current) {
+      validateAbortRef.current.abort();
+    }
+    const controller = new AbortController();
+    validateAbortRef.current = controller;
+
     setSelectedExcelFile(file);
+    if (!headerRowOverride) {
+      setExcelValidation(null);
+      setPreviewFilter('all');
+    }
     importIdemKeyRef.current = newIdempotencyKey();
     setImportingExcel(true);
     try {
       const data = await uploadSpreadsheetFile('/contacts/import/validate', file, {
         headerRow: headerRowOverride,
+        signal: controller.signal,
       });
+      if (reqId !== validateReqIdRef.current) return;
       setExcelValidation(data);
     } catch (err) {
+      if (err?.name === 'AbortError' || reqId !== validateReqIdRef.current) return;
       triggerFromError(err);
       notifyApiError(err);
     } finally {
-      setImportingExcel(false);
+      if (reqId === validateReqIdRef.current) {
+        setImportingExcel(false);
+      }
     }
   };
 
   const handleConfirmImport = async () => {
     if (!selectedExcelFile || submitLockRef.current || isCoolingDown) return;
     submitLockRef.current = true;
+    setCommittingImport(true);
     setImportingExcel(true);
     if (!importIdemKeyRef.current) {
       importIdemKeyRef.current = newIdempotencyKey();
@@ -538,11 +576,13 @@ export default function ContactsPage() {
       );
       setExcelValidation(null);
       setSelectedExcelFile(null);
+      setPreviewFilter('all');
       await loadData();
     } catch (err) {
       triggerFromError(err);
       notifyApiError(err);
     } finally {
+      setCommittingImport(false);
       setImportingExcel(false);
       submitLockRef.current = false;
     }
@@ -852,18 +892,36 @@ export default function ContactsPage() {
                 label: 'Upload & Validate (.xlsx / .csv)',
                 children: (
                   <Space direction="vertical" size={12} style={{ width: '100%' }}>
-                    <Space wrap>
+                    <Space wrap align="center">
                       <ExcelUploadButton
                         icon={<UploadOutlined />}
                         label="Choose .xlsx or .csv File"
-                        disabled={!user || !canImport}
+                        disabled={!user || !canImport || committingImport}
                         onFileSelected={(file) => validateExcelFile(file, null)}
                       />
+                      {selectedExcelFile && canImport && (
+                        <>
+                          <Text type="secondary" style={{ fontSize: 13 }}>
+                            {selectedExcelFile.name} ({Math.max(1, Math.round(selectedExcelFile.size / 1024))} KB)
+                          </Text>
+                          <Tooltip title="Clear uploaded file, validation summary, and preview rows">
+                            <AppButton
+                              danger
+                              size="small"
+                              icon={<DeleteOutlined />}
+                              disabled={committingImport}
+                              onClick={handleRemoveExcelFile}
+                            >
+                              Remove
+                            </AppButton>
+                          </Tooltip>
+                        </>
+                      )}
                       {excelValidation && canImport && (
                         <ActionButton
                           icon={<FileExcelOutlined />}
-                          loading={importingExcel}
-                          disabled={isCoolingDown}
+                          loading={committingImport}
+                          disabled={isCoolingDown || importingExcel}
                           onClick={handleConfirmImport}
                         >
                           {cooldownLabel || `Import ${excelValidation.validRows} Valid Rows`}

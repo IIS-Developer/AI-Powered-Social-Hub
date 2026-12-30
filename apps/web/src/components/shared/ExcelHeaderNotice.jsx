@@ -1,7 +1,8 @@
 'use client';
 
 import React from 'react';
-import { Alert, Select, Typography } from 'antd';
+import { DeleteOutlined } from '@ant-design/icons';
+import { Alert, Button, Select, Typography } from 'antd';
 
 const { Text } = Typography;
 
@@ -16,6 +17,8 @@ function ExcelHeaderNotice({
   mobileColumn = null,
   onChangeHeaderRow,
   onChangeMobileColumn,
+  onRemove = null,
+  removeDisabled = false,
   loading = false,
 }) {
   if (!headerRow) return null;
@@ -46,10 +49,23 @@ function ExcelHeaderNotice({
       style={{ padding: '10px 14px', marginTop: 8, marginBottom: 8 }}
       message={
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8, width: '100%' }}>
-          <Text style={{ fontSize: 12.5 }}>
-            Header found on <strong>row {headerRow}</strong>
-            {skippedLabel}
-          </Text>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+            <Text style={{ fontSize: 12.5 }}>
+              Header found on <strong>row {headerRow}</strong>
+              {skippedLabel}
+            </Text>
+            {typeof onRemove === 'function' && (
+              <Button
+                size="small"
+                danger
+                icon={<DeleteOutlined />}
+                disabled={removeDisabled}
+                onClick={onRemove}
+              >
+                Remove
+              </Button>
+            )}
+          </div>
           <div
             style={{
               display: 'grid',

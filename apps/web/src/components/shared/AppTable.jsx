@@ -403,7 +403,7 @@ export default function AppTable({
       role="region"
       aria-label={ariaLabel || 'Data table'}
       className={`neu-table-surface${effectiveTableFill ? ' sh-table-autoheight' : ''}${surfaceClassName ? ` ${surfaceClassName}` : ''}`}
-      style={effectiveTableFill ? { flex: '1 1 0%', minHeight: 0, display: 'flex', flexDirection: 'column' } : undefined}
+      style={effectiveTableFill ? { flex: '0 1 auto', minHeight: 0, maxHeight: '100%', display: 'flex', flexDirection: 'column' } : undefined}
     >
       {columnManagerBtn && (
         <div

@@ -20,14 +20,13 @@ import {
   Card,
   Checkbox,
   Col,
-  InputNumber,
   Row,
   Segmented,
   Space,
   Switch,
   Typography,
 } from 'antd';
-import { PERMISSIONS, PLATFORM_MODULES } from '@social-hub/shared';
+import { DEFAULT_CLIENT_LIMITS, PERMISSIONS, PLATFORM_MODULES } from '@social-hub/shared';
 import AppShell from '../../../components/AppShell';
 import { useAuth } from '../../../context/AuthContext';
 import { useSessionTab } from '../../../hooks/useSessionTab';
@@ -44,6 +43,7 @@ import {
   AppInput,
   AppSelect,
   AppTable,
+  ClientQuotaFields,
   ExportDataButton,
   FormModal,
   IconActionButton,
@@ -282,12 +282,12 @@ export default function SuperAdminPage() {
           adminPassword: values.adminPassword || undefined,
           enabledModules: values.enabledModules,
           limits: {
-            maxUsers: Number(values.maxUsers || 15),
-            maxDevicesPerUser: 3,
-            maxWhatsappAccounts: 2,
-            maxMonthlyMessages: Number(values.maxMonthlyMessages || 10000),
-            maxMonthlyPdfs: Number(values.maxMonthlyPdfs || 5000),
-            maxStorageMb: 2048,
+            maxUsers: Number(values.maxUsers ?? DEFAULT_CLIENT_LIMITS.maxUsers),
+            maxDevicesPerUser: Number(values.maxDevicesPerUser ?? DEFAULT_CLIENT_LIMITS.maxDevicesPerUser),
+            maxWhatsappAccounts: Number(values.maxWhatsappAccounts ?? DEFAULT_CLIENT_LIMITS.maxWhatsappAccounts),
+            maxMonthlyMessages: Number(values.maxMonthlyMessages ?? DEFAULT_CLIENT_LIMITS.maxMonthlyMessages),
+            maxMonthlyPdfs: Number(values.maxMonthlyPdfs ?? DEFAULT_CLIENT_LIMITS.maxMonthlyPdfs),
+            maxStorageMb: Number(values.maxStorageMb ?? DEFAULT_CLIENT_LIMITS.maxStorageMb),
           },
         },
       });
@@ -727,12 +727,12 @@ export default function SuperAdminPage() {
                                     onClick: () => {
                                       setLimitsModalClient(rec);
                                       limitsForm.setFieldsValue({
-                                        maxUsers: rec.max_users ?? 15,
-                                        maxDevicesPerUser: rec.max_devices_per_user ?? 3,
-                                        maxWhatsappAccounts: rec.max_whatsapp_accounts ?? 2,
-                                        maxMonthlyMessages: rec.max_monthly_messages ?? 10000,
-                                        maxMonthlyPdfs: rec.max_monthly_pdfs ?? 5000,
-                                        maxStorageMb: rec.max_storage_mb ?? 2048,
+                                        maxUsers: rec.max_users ?? DEFAULT_CLIENT_LIMITS.maxUsers,
+                                        maxDevicesPerUser: rec.max_devices_per_user ?? DEFAULT_CLIENT_LIMITS.maxDevicesPerUser,
+                                        maxWhatsappAccounts: rec.max_whatsapp_accounts ?? DEFAULT_CLIENT_LIMITS.maxWhatsappAccounts,
+                                        maxMonthlyMessages: rec.max_monthly_messages ?? DEFAULT_CLIENT_LIMITS.maxMonthlyMessages,
+                                        maxMonthlyPdfs: rec.max_monthly_pdfs ?? DEFAULT_CLIENT_LIMITS.maxMonthlyPdfs,
+                                        maxStorageMb: rec.max_storage_mb ?? DEFAULT_CLIENT_LIMITS.maxStorageMb,
                                       });
                                     },
                                   },
@@ -869,6 +869,7 @@ export default function SuperAdminPage() {
         onOk={() => clientForm.submit()}
         okText="Create Shop"
         title="Create Shop (1-Step Provisioning)"
+        styles={{ body: { maxHeight: '72vh', overflowY: 'auto', paddingRight: 4 } }}
       >
         {modalError && <Alert type="error" showIcon message={modalError} style={{ marginBottom: 12 }} />}
         <AppForm
@@ -891,9 +892,7 @@ export default function SuperAdminPage() {
           }}
           initialValues={{
             industry: 'Businesses',
-            maxUsers: 15,
-            maxMonthlyMessages: 10000,
-            maxMonthlyPdfs: 5000,
+            ...DEFAULT_CLIENT_LIMITS,
             enabledModules: PLATFORM_MODULES.map((m) => m.key),
           }}
         >
@@ -1005,6 +1004,13 @@ export default function SuperAdminPage() {
               </AppForm.Item>
             </Col>
           </Row>
+
+          <div className="inset" style={{ marginTop: 4, padding: '12px 14px 2px', borderRadius: 'var(--neu-radius-sm)' }}>
+            <Text strong style={{ display: 'block', marginBottom: 10, fontSize: 13.5, color: 'var(--neu-heading)' }}>
+              Quotas &amp; Limits
+            </Text>
+            <ClientQuotaFields />
+          </div>
         </AppForm>
       </FormModal>
 
@@ -1176,14 +1182,7 @@ export default function SuperAdminPage() {
       >
         {modalError && <Alert type="error" showIcon message={modalError} style={{ marginBottom: 12 }} />}
         <AppForm form={limitsForm} layout="vertical" onFinish={handleSaveLimits}>
-          <Row gutter={12}>
-            <Col span={12}><AppForm.Item label="Max Users" name="maxUsers" rules={[{ required: true }]}><InputNumber min={1} style={{ width: '100%' }} /></AppForm.Item></Col>
-            <Col span={12}><AppForm.Item label="Max Devices / User" name="maxDevicesPerUser" rules={[{ required: true }]}><InputNumber min={1} style={{ width: '100%' }} /></AppForm.Item></Col>
-            <Col span={12}><AppForm.Item label="Max WhatsApp Accounts" name="maxWhatsappAccounts" rules={[{ required: true }]}><InputNumber min={0} style={{ width: '100%' }} /></AppForm.Item></Col>
-            <Col span={12}><AppForm.Item label="Max Monthly Messages" name="maxMonthlyMessages" rules={[{ required: true }]}><InputNumber min={0} style={{ width: '100%' }} /></AppForm.Item></Col>
-            <Col span={12}><AppForm.Item label="Max Monthly PDFs" name="maxMonthlyPdfs" rules={[{ required: true }]}><InputNumber min={0} style={{ width: '100%' }} /></AppForm.Item></Col>
-            <Col span={12}><AppForm.Item label="Max Storage (MB)" name="maxStorageMb" rules={[{ required: true }]}><InputNumber min={10} style={{ width: '100%' }} /></AppForm.Item></Col>
-          </Row>
+          <ClientQuotaFields />
         </AppForm>
       </FormModal>
 

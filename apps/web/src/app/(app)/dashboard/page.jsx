@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import dynamic from 'next/dynamic';
 import {
@@ -21,6 +21,7 @@ import AppShell from '../../../components/AppShell';
 import { useAuth } from '../../../context/AuthContext';
 import { useStatus } from '../../../context/StatusContext';
 import { apiRequest, getAccessToken, getCachedResponse } from '../../../services/apiClient';
+import { socketClient } from '../../../services/socketClient';
 import { formatDateTime } from '../../../lib/format';
 import { activeStatusColor } from '../../../lib/statusColors';
 import { resolveErrorInfo } from '../../../lib/errorMessages';
@@ -121,6 +122,29 @@ export default function DashboardPage() {
     }
   }, [authReady, user]);
 
+  const lastFocusRefreshRef = useRef(0);
+  const socketRefreshTimerRef = useRef(null);
+
+  const loadCharts = useCallback(
+    async ({ background = false, fresh = false } = {}) => {
+      if (!authReady || !user || !getAccessToken()) {
+        setChartsData(null);
+        return;
+      }
+      const endpoint = user.role === 'super_admin' ? `/admin/charts?days=${chartDays}` : `/reports/charts?days=${chartDays}`;
+      if (!background) setChartsLoading(true);
+      try {
+        const res = await apiRequest(endpoint, { auth: true, fresh });
+        setChartsData(res?.data || null);
+      } catch {
+        if (!background) setChartsData((prev) => prev ?? null);
+      } finally {
+        if (!background) setChartsLoading(false);
+      }
+    },
+    [authReady, user, chartDays]
+  );
+
   useEffect(() => {
     let active = true;
     queueMicrotask(() => {
@@ -135,10 +159,11 @@ export default function DashboardPage() {
     const onRecovered = () => {
       loadFoundation();
       loadAuthenticatedPanels();
+      loadCharts({ background: true, fresh: true });
     };
     window.addEventListener('sh:network-recovered', onRecovered);
     return () => window.removeEventListener('sh:network-recovered', onRecovered);
-  }, [loadFoundation, loadAuthenticatedPanels]);
+  }, [loadFoundation, loadAuthenticatedPanels, loadCharts]);
 
   useEffect(() => {
     let active = true;
@@ -151,29 +176,51 @@ export default function DashboardPage() {
   }, [loadAuthenticatedPanels]);
 
   useEffect(() => {
-    if (!authReady || !user || !getAccessToken()) {
-      queueMicrotask(() => setChartsData(null));
-      return undefined;
-    }
     let active = true;
-    const endpoint = user.role === 'super_admin' ? `/admin/charts?days=${chartDays}` : `/reports/charts?days=${chartDays}`;
     queueMicrotask(() => {
-      if (active) setChartsLoading(true);
+      if (active) loadCharts();
     });
-    apiRequest(endpoint, { auth: true })
-      .then((res) => {
-        if (active) setChartsData(res?.data || null);
-      })
-      .catch(() => {
-        if (active) setChartsData(null);
-      })
-      .finally(() => {
-        if (active) setChartsLoading(false);
-      });
     return () => {
       active = false;
     };
-  }, [authReady, user, chartDays]);
+  }, [loadCharts]);
+
+  useEffect(() => {
+    if (!authReady || !user || !getAccessToken()) return undefined;
+    const maybeRefreshOnFocus = () => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+      const now = Date.now();
+      if (now - lastFocusRefreshRef.current < 10_000) return;
+      lastFocusRefreshRef.current = now;
+      loadAuthenticatedPanels();
+      loadCharts({ background: true, fresh: true });
+    };
+    window.addEventListener('focus', maybeRefreshOnFocus);
+    document.addEventListener('visibilitychange', maybeRefreshOnFocus);
+    return () => {
+      window.removeEventListener('focus', maybeRefreshOnFocus);
+      document.removeEventListener('visibilitychange', maybeRefreshOnFocus);
+    };
+  }, [authReady, user, loadAuthenticatedPanels, loadCharts]);
+
+  useEffect(() => {
+    if (!authReady || !user || !getAccessToken()) return undefined;
+    const scheduleSocketRefresh = () => {
+      if (socketRefreshTimerRef.current) clearTimeout(socketRefreshTimerRef.current);
+      socketRefreshTimerRef.current = setTimeout(() => {
+        loadAuthenticatedPanels();
+        loadCharts({ background: true, fresh: true });
+      }, 1500);
+    };
+    const events = ['campaign:progress', 'pdf:job:progress', 'pdf:delivery:progress', 'whatsapp:status'];
+    const unsubs = events.map((evt) => socketClient.subscribe(evt, scheduleSocketRefresh));
+    return () => {
+      if (socketRefreshTimerRef.current) clearTimeout(socketRefreshTimerRef.current);
+      unsubs.forEach((unsub) => {
+        if (typeof unsub === 'function') unsub();
+      });
+    };
+  }, [authReady, user, loadAuthenticatedPanels, loadCharts]);
 
   const handleRevokeSession = async (sessionId) => {
     try {

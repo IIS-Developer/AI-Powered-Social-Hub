@@ -1,20 +1,34 @@
 import crypto from 'node:crypto';
 import { Router } from 'express';
 import { z } from 'zod';
-import { PLATFORM_MODULES, USER_ROLES } from '@social-hub/shared';
+import {
+  clientLimitsSchema,
+  createClientLimitsSchema,
+  DEFAULT_CLIENT_LIMITS,
+  PLATFORM_MODULES,
+  USER_ROLES,
+} from '@social-hub/shared';
 import { query, withTransaction } from '../../config/db.js';
 import { authenticate } from '../../middlewares/auth.middleware.js';
 import { requireRole } from '../../middlewares/permission.middleware.js';
 import { recordAuditLog } from '../../services/audit.service.js';
 import { invalidateAuthContextClient } from '../../services/authContextCache.js';
+import {
+  getAdminChartsCache,
+  invalidateAdminChartsCache,
+  invalidateClientChartsCache,
+  setAdminChartsCache,
+} from '../../services/chartCache.service.js';
 import { AppError } from '../../utils/appError.js';
 import { sendSuccess } from '../../utils/apiResponse.js';
 import { parseListQuery, buildSearchClause, buildOrderBy, paginatedData, wantsPagination } from '../../utils/pagination.js';
+import { validatePositiveIntParam } from '../../utils/params.js';
 import { hashPassword } from '../../utils/password.js';
 
 const router = Router();
 
 router.use(authenticate, requireRole(USER_ROLES.SUPER_ADMIN));
+router.param('id', validatePositiveIntParam('id'));
 
 const RESERVED_SLUGS = new Set([
   'www',
@@ -45,16 +59,7 @@ const createClientSchema = z.object({
   adminEmail: z.string().trim().email().optional().or(z.literal('')),
   adminPassword: z.string().min(6).optional().or(z.literal('')),
   enabledModules: z.array(z.string().trim().min(1)).optional(),
-  limits: z
-    .object({
-      maxUsers: z.number().int().min(1).default(15),
-      maxDevicesPerUser: z.number().int().min(1).default(3),
-      maxWhatsappAccounts: z.number().int().min(0).default(2),
-      maxMonthlyMessages: z.number().int().min(0).default(10000),
-      maxMonthlyPdfs: z.number().int().min(0).default(5000),
-      maxStorageMb: z.number().int().min(10).default(2048),
-    })
-    .optional(),
+  limits: createClientLimitsSchema.optional(),
 });
 
 const updateClientSchema = z.object({
@@ -68,14 +73,7 @@ const statusSchema = z.object({
   status: z.enum(['active', 'suspended', 'inactive']),
 });
 
-const limitsSchema = z.object({
-  maxUsers: z.number().int().min(1),
-  maxDevicesPerUser: z.number().int().min(1),
-  maxWhatsappAccounts: z.number().int().min(0),
-  maxMonthlyMessages: z.number().int().min(0),
-  maxMonthlyPdfs: z.number().int().min(0),
-  maxStorageMb: z.number().int().min(10),
-});
+const limitsSchema = clientLimitsSchema;
 
 const modulesSchema = z.object({
   enabledModules: z.array(z.string().trim().min(1)),
@@ -527,22 +525,24 @@ router.post('/clients', async (req, res, next) => {
         ]
       );
       const client = clientInsert.rows[0];
-      const lim = payload.limits || {};
+      const lim = payload.limits || DEFAULT_CLIENT_LIMITS;
 
-      await tx.query(
+      const limitRes = await tx.query(
         `INSERT INTO client_limits (client_id, max_users, max_devices_per_user, max_whatsapp_accounts, max_monthly_messages, max_monthly_pdfs, max_storage_mb, updated_by)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+         RETURNING max_users, max_devices_per_user, max_whatsapp_accounts, max_monthly_messages, max_monthly_pdfs, max_storage_mb`,
         [
           client.id,
-          lim.maxUsers ?? 15,
-          lim.maxDevicesPerUser ?? 3,
-          lim.maxWhatsappAccounts ?? 2,
-          lim.maxMonthlyMessages ?? 10000,
-          lim.maxMonthlyPdfs ?? 5000,
-          lim.maxStorageMb ?? 2048,
+          lim.maxUsers ?? DEFAULT_CLIENT_LIMITS.maxUsers,
+          lim.maxDevicesPerUser ?? DEFAULT_CLIENT_LIMITS.maxDevicesPerUser,
+          lim.maxWhatsappAccounts ?? DEFAULT_CLIENT_LIMITS.maxWhatsappAccounts,
+          lim.maxMonthlyMessages ?? DEFAULT_CLIENT_LIMITS.maxMonthlyMessages,
+          lim.maxMonthlyPdfs ?? DEFAULT_CLIENT_LIMITS.maxMonthlyPdfs,
+          lim.maxStorageMb ?? DEFAULT_CLIENT_LIMITS.maxStorageMb,
           req.auth.userId,
         ]
       );
+      client.limits = limitRes.rows[0];
 
       for (const mod of PLATFORM_MODULES) {
         const isEnabled = enabledSet ? enabledSet.has(mod.key) : true;
@@ -662,9 +662,11 @@ router.post('/clients', async (req, res, next) => {
         clientCode: created.client_code,
         hasInitialAdmin: Boolean(initialAdmin),
         enabledModulesCount: enabledSet ? enabledSet.size : PLATFORM_MODULES.length,
+        limits: created.limits,
       },
       req,
     });
+    invalidateAdminChartsCache();
 
     return sendSuccess(res, {
       statusCode: 201,
@@ -726,6 +728,7 @@ router.put('/clients/:id', async (req, res, next) => {
     if (updated.rowCount === 0) {
       throw new AppError('Client not found.', { statusCode: 404, code: 'CLIENT_NOT_FOUND' });
     }
+    invalidateAdminChartsCache();
     return sendSuccess(res, { message: 'Client updated.', data: updated.rows[0] });
   } catch (err) {
     return next(err);
@@ -771,6 +774,7 @@ router.patch('/clients/:id/status', async (req, res, next) => {
       metadata: { status, isActive },
       req,
     });
+    invalidateClientChartsCache(clientId);
     return sendSuccess(res, { message: `Client status updated to ${status}.`, data: updated.rows[0] });
   } catch (err) {
     return next(err);
@@ -821,6 +825,7 @@ router.put('/clients/:id/limits', async (req, res, next) => {
         req.auth.userId,
       ]
     );
+    invalidateClientChartsCache(clientId);
     return sendSuccess(res, { message: 'Client limits updated.', data: updated.rows[0] });
   } catch (err) {
     return next(err);
@@ -864,6 +869,7 @@ router.put('/clients/:id/modules', async (req, res, next) => {
     });
 
     invalidateAuthContextClient(clientId);
+    invalidateClientChartsCache(clientId);
     return sendSuccess(res, { message: 'Client modules updated.', data: { clientId, enabledModules } });
   } catch (err) {
     return next(err);
@@ -1265,6 +1271,7 @@ router.delete('/error-logs/prune', async (req, res, next) => {
       metadata: { days, deletedCount: del.rowCount || 0 },
       req,
     });
+    invalidateAdminChartsCache();
     return sendSuccess(res, {
       message: `Pruned ${del.rowCount || 0} error logs older than ${days} days.`,
       data: { days, deletedCount: del.rowCount || 0 },
@@ -1305,29 +1312,13 @@ router.get('/error-logs/:errorId', async (req, res, next) => {
   }
 });
 
-const ADMIN_CHART_CACHE = new Map();
-
-/**
- * @openapi
- * /admin/charts:
- *   get:
- *     tags: [Super Admin]
- *     summary: Platform-wide chart datasets for Super Admin dashboard
- *     security: [{ bearerAuth: [] }]
- *     parameters:
- *       - in: query
- *         name: days
- *         schema: { type: integer, enum: [7, 30, 90], default: 30 }
- *     responses:
- *       200: { description: Platform chart datasets }
- */
 router.get('/charts', async (req, res, next) => {
   try {
     const rawDays = Number(req.query.days);
     const days = rawDays === 7 || rawDays === 30 || rawDays === 90 ? rawDays : 30;
-    const hit = ADMIN_CHART_CACHE.get(days);
-    if (hit && Date.now() - hit.at < 60_000) {
-      return sendSuccess(res, { message: 'Admin chart data retrieved.', data: hit.data });
+    const hit = getAdminChartsCache(days);
+    if (hit) {
+      return sendSuccess(res, { message: 'Admin chart data retrieved.', data: hit });
     }
 
     const [daysRes, clientsRes, topClientsRes, msgDailyRes, pdfDailyRes, errTypeRes, errSevRes, storageRes] = await Promise.all([
@@ -1341,12 +1332,13 @@ router.get('/charts', async (req, res, next) => {
          ORDER BY d ASC`,
         [days]
       ),
-      query(`SELECT status, COUNT(*)::int AS count FROM clients GROUP BY status`),
+      query(`SELECT status, COUNT(*)::int AS count FROM clients WHERE deleted_at IS NULL GROUP BY status`),
       query(
         `SELECT c.id, c.name,
                 (SELECT COUNT(*)::int FROM messages m WHERE m.client_id = c.id) AS messages_sent,
                 (SELECT COUNT(*)::int FROM generated_documents gd WHERE gd.client_id = c.id) AS pdfs_generated
          FROM clients c
+         WHERE c.deleted_at IS NULL
          ORDER BY (
            (SELECT COUNT(*) FROM messages m WHERE m.client_id = c.id) +
            (SELECT COUNT(*) FROM generated_documents gd WHERE gd.client_id = c.id)
@@ -1406,7 +1398,7 @@ router.get('/charts', async (req, res, next) => {
       storageUsedBytes: Number(storageRes.rows[0]?.storage_bytes || 0),
     };
 
-    ADMIN_CHART_CACHE.set(days, { at: Date.now(), data });
+    setAdminChartsCache(days, data);
     return sendSuccess(res, { message: 'Admin chart data retrieved.', data });
   } catch (err) {
     return next(err);

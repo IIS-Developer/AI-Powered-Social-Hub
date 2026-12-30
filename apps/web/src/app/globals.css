@@ -654,6 +654,24 @@ select:focus-visible,
 .ant-input-number {
   width: 100%;
   padding: 0 12px !important;
+  overflow: hidden;
+}
+
+.ant-input-number-handler-wrap {
+  border-radius: 0 calc(var(--neu-radius-sm) - 2px) calc(var(--neu-radius-sm) - 2px) 0 !important;
+  background: transparent !important;
+  border-left: 1px solid rgba(196, 198, 208, 0.45) !important;
+  overflow: hidden;
+}
+
+.ant-input-number-handler {
+  border-color: rgba(196, 198, 208, 0.35) !important;
+  color: var(--neu-muted) !important;
+}
+
+.ant-input-number-handler:hover .ant-input-number-handler-up-inner,
+.ant-input-number-handler:hover .ant-input-number-handler-down-inner {
+  color: var(--neu-accent) !important;
 }
 
 .ant-input-number-input {
@@ -938,14 +956,16 @@ textarea.ant-input:not(.ant-input-status-error):focus-visible,
 .sh-table-autoheight .ant-spin-container {
   display: flex;
   flex-direction: column;
-  flex: 1 1 0%;
+  flex: 0 1 auto;
   min-height: 0;
+  max-height: 100%;
   min-width: 0;
 }
 
 .sh-table-autoheight .ant-table {
-  flex: 1 1 0%;
+  flex: 0 1 auto;
   min-height: 0;
+  max-height: 100%;
   overflow: hidden;
 }
 
@@ -956,6 +976,7 @@ textarea.ant-input:not(.ant-input-status-error):focus-visible,
 
 .neu-table-surface .ant-table-body {
   overscroll-behavior: contain;
+  overflow-y: auto !important;
 }
 
 .neu-table-surface .ant-table {

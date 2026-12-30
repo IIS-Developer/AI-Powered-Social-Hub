@@ -23,12 +23,13 @@ export function normalizeExcelRows(rows) {
  * @param {Object} [options]
  * @param {number|null} [options.headerRow=null] - Optional 1-based header row override (1..100).
  * @param {string|null} [options.idempotencyKey=null] - Optional Idempotency-Key header value.
+ * @param {AbortSignal|null} [options.signal=null] - Optional AbortSignal to cancel upload/validation.
  * @returns {Promise<Record<string, unknown>>} Parsed `res.data` payload.
  */
 export async function uploadSpreadsheetFile(
   endpoint,
   file,
-  { headerRow = null, idempotencyKey = null } = {}
+  { headerRow = null, idempotencyKey = null, signal = null } = {}
 ) {
   if (process.env.NODE_ENV !== 'production') {
     if (!endpoint || typeof endpoint !== 'string') {
@@ -46,6 +47,7 @@ export async function uploadSpreadsheetFile(
   const res = await apiUpload(endpoint, fd, {
     auth: true,
     ...(idempotencyKey ? { idempotencyKey } : {}),
+    ...(signal ? { signal } : {}),
   });
   return res?.data || {};
 }

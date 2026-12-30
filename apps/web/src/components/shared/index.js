@@ -27,6 +27,7 @@ export {
 } from './data/DataParts';
 
 // Forms
+export { default as ClientQuotaFields } from './ClientQuotaFields';
 export { default as ConfirmDeleteButton } from './ConfirmDeleteButton';
 export { default as ExcelHeaderNotice } from './ExcelHeaderNotice';
 export { default as ExcelUploadButton } from './ExcelUploadButton';

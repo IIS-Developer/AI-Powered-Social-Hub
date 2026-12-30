@@ -10,6 +10,7 @@ import { createRateLimiter } from './middlewares/rateLimit.middleware.js';
 import { requestIdMiddleware } from './middlewares/requestId.middleware.js';
 import { maintenanceModeMiddleware } from './middlewares/maintenance.middleware.js';
 import { AppError } from './utils/appError.js';
+import { invalidateAdminChartsCache, invalidateClientChartsCache } from './services/chartCache.service.js';
 import v1Routes from './routes/v1.routes.js';
 import { getInternalBridgeToken, whatsappProvider } from './modules/whatsapp/whatsappProvider.adapter.js';
 
@@ -169,9 +170,21 @@ export function createApp() {
   });
 
   app.use('/api/v1/auth/login', authLoginLimiter);
-  app.use('/api/v1', apiGeneralLimiter, (_req, res, next) => {
+  app.use('/api/v1', apiGeneralLimiter, (req, res, next) => {
     res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, private');
     res.setHeader('Pragma', 'no-cache');
+    if (req.method !== 'GET' && req.method !== 'HEAD' && req.method !== 'OPTIONS') {
+      res.on('finish', () => {
+        if (res.statusCode >= 200 && res.statusCode < 300) {
+          const cid = req.tenantId ?? req.auth?.clientId ?? null;
+          if (cid) {
+            invalidateClientChartsCache(cid);
+          } else {
+            invalidateAdminChartsCache();
+          }
+        }
+      });
+    }
     next();
   }, v1Routes);
 

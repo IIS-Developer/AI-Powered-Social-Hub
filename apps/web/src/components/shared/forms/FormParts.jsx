@@ -20,8 +20,16 @@ import { CheckOutlined, CopyOutlined, InboxOutlined, SearchOutlined } from '@ant
 const { Text } = Typography;
 const { RangePicker } = DatePicker;
 
-/** Standard form wrapper re-exporting Ant Design Form (incl. Form.Item, Form.List, Form.useForm). */
-export const AppForm = Form;
+/** Standard form wrapper defaulting validateTrigger to ['onBlur', 'onSubmit'] and re-exporting AntD Form static helpers. */
+export const AppForm = forwardRef(function AppForm({ validateTrigger = ['onBlur', 'onSubmit'], ...props }, ref) {
+  return <Form ref={ref} validateTrigger={validateTrigger} {...props} />;
+});
+AppForm.Item = Form.Item;
+AppForm.List = Form.List;
+AppForm.useForm = Form.useForm;
+AppForm.useWatch = Form.useWatch;
+AppForm.Provider = Form.Provider;
+AppForm.ErrorList = Form.ErrorList;
 
 /** Standard button wrapper forwarding refs and all Ant Design Button props. */
 export const AppButton = forwardRef(function AppButton(props, ref) {
