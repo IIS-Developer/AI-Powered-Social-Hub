@@ -1477,6 +1477,7 @@ textarea.ant-input:not(.ant-input-status-error):focus-visible,
   flex-wrap: wrap;
 }
 
+.button.landing-nav-burger,
 .landing-nav-burger {
   display: none;
 }
@@ -1540,7 +1541,12 @@ textarea.ant-input:not(.ant-input-status-error):focus-visible,
 /* 12. Responsive & Reduced Motion */
 @media (max-width: 960px) {
   .landing-nav-links { display: none; }
+  .button.landing-nav-burger,
   .landing-nav-burger { display: inline-flex; }
+}
+
+@media (min-width: 961px) {
+  .landing-nav-mobile { display: none; }
 }
 
 @media (max-width: 768px) {
