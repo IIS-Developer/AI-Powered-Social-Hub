@@ -348,7 +348,14 @@ export default function WhatsAppPage() {
     if (waLockRef.current) return;
     waLockRef.current = true;
     setConnectingLoading(true);
-    const autoLabel = `WhatsApp Account ${accounts.length + 1}`;
+    const existingLabels = new Set(
+      accounts.map((a) => String(a?.label || '').trim().toLowerCase()).filter(Boolean)
+    );
+    let slotNum = accounts.length + 1;
+    while (existingLabels.has(`whatsapp account ${slotNum}`)) {
+      slotNum += 1;
+    }
+    const autoLabel = `WhatsApp Account ${slotNum}`;
     try {
       const res = await apiRequest('/whatsapp/connect', {
         method: 'POST',
@@ -367,7 +374,7 @@ export default function WhatsAppPage() {
       }
       await loadData();
     } catch (err) {
-      if (err.code === 'ALREADY_CONNECTED' || err.status === 409) {
+      if (err.code === 'ALREADY_CONNECTED') {
         const linkedAs = err.details?.[0]?.phoneNumber || err.details?.[0]?.label || 'an active line';
         modal.confirm({
           title: 'WhatsApp Already Connected',
@@ -463,7 +470,7 @@ export default function WhatsAppPage() {
       }
       await loadData();
     } catch (err) {
-      if (err.code === 'ALREADY_CONNECTED' || err.status === 409) {
+      if (err.code === 'ALREADY_CONNECTED') {
         const linkedAs = err.details?.[0]?.phoneNumber || rec.phone_number || rec.label;
         modal.confirm({
           title: 'WhatsApp Already Connected',
