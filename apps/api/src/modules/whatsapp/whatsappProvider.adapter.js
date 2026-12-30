@@ -1682,7 +1682,13 @@ export const whatsappProvider = {
         };
       }
       const sendOnce = async (rt, targetJid) => {
-        const sent = await rt.sock.sendMessage(targetJid, { text });
+        let timer;
+        const sent = await Promise.race([
+          rt.sock.sendMessage(targetJid, { text }),
+          new Promise((_, reject) => {
+            timer = setTimeout(() => reject(new Error('WhatsApp connection timed out while sending message.')), 20_000);
+          }),
+        ]).finally(() => clearTimeout(timer));
         if (!sent?.key?.id) {
           return {
             ok: false,

@@ -2,6 +2,7 @@ import { query, withTransaction } from '../../config/db.js';
 import { emitToClient } from '../../config/socket.js';
 import { assertClientLimit } from '../../middlewares/limit.middleware.js';
 import { recordAuditLog } from '../../services/audit.service.js';
+import { recordErrorLog } from '../../services/errorLog.service.js';
 import { AppError } from '../../utils/appError.js';
 import { fetchBufferFromUrl, isTrustedCloudinaryUrl } from '../../config/cloudinary.js';
 import { whatsappProvider, WHATSAPP_ERROR_CODES } from '../whatsapp/whatsappProvider.adapter.js';
@@ -248,6 +249,15 @@ export async function processCampaignSend({ campId, tenantId, actorType = 'syste
         ]);
         stoppedByStatus = 'paused';
         pauseReason = result.error || 'Campaign paused because WhatsApp is disconnected or reached its daily cap.';
+        recordErrorLog({
+          errorName: result.errorCode || 'WhatsAppCampaignPaused',
+          errorType: 'whatsapp',
+          severity: 'warning',
+          message: pauseReason,
+          sourcePath: `campaigns:${campId}`,
+          clientId: tenantId,
+          metadata: { campaignId: campId, accountId: campaign.whatsapp_account_id, errorCode: result.errorCode },
+        }).catch(() => {});
         break;
       }
 
@@ -287,6 +297,15 @@ export async function processCampaignSend({ campId, tenantId, actorType = 'syste
            VALUES ($1, $2, $3, $4, $5, 'outbound', $6, 'failed', $7)`,
           [tenantId, campaign.whatsapp_account_id, campId, r.id, r.contact_id, r.rendered_message, safeErr]
         );
+        recordErrorLog({
+          errorName: result.errorCode || 'WhatsAppSendFailed',
+          errorType: 'whatsapp',
+          severity: 'error',
+          message: safeErr,
+          sourcePath: `campaigns:${campId}`,
+          clientId: tenantId,
+          metadata: { campaignId: campId, accountId: campaign.whatsapp_account_id, errorCode: result.errorCode },
+        }).catch(() => {});
       }
     } catch (itemErr) {
       failedCount += 1;
@@ -300,6 +319,16 @@ export async function processCampaignSend({ campId, tenantId, actorType = 'syste
          VALUES ($1, $2, $3, $4, $5, 'outbound', $6, 'failed', $7)`,
         [tenantId, campaign.whatsapp_account_id, campId, r.id, r.contact_id, r.rendered_message, safeItemErr]
       ).catch(() => {});
+      recordErrorLog({
+        errorName: itemErr?.name || 'WhatsAppSendException',
+        errorType: 'whatsapp',
+        severity: 'error',
+        message: safeItemErr,
+        stackTrace: itemErr?.stack || null,
+        sourcePath: `campaigns:${campId}`,
+        clientId: tenantId,
+        metadata: { campaignId: campId, accountId: campaign.whatsapp_account_id },
+      }).catch(() => {});
     }
 
     const now = Date.now();
