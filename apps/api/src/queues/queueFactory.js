@@ -248,11 +248,25 @@ export async function enqueueJob({ queueName, jobName, payload, fallbackRunner, 
   }
 
   if (typeof fallbackRunner === 'function') {
-    setImmediate(() => {
-      fallbackRunner(payload).catch((err) => {
-        console.error(`[QueueFallback:${queueName}]`, err?.message || err);
+    if (process.env.VERCEL) {
+      const runPromise = Promise.resolve()
+        .then(() => fallbackRunner(payload))
+        .catch((err) => {
+          console.error(`[QueueFallback:${queueName}]`, err?.message || err);
+        });
+      const reqCtx = globalThis[Symbol.for('@vercel/request-context')]?.get?.();
+      if (typeof reqCtx?.waitUntil === 'function') {
+        reqCtx.waitUntil(runPromise);
+      } else {
+        await runPromise;
+      }
+    } else {
+      setImmediate(() => {
+        fallbackRunner(payload).catch((err) => {
+          console.error(`[QueueFallback:${queueName}]`, err?.message || err);
+        });
       });
-    });
+    }
   }
 
   return {
