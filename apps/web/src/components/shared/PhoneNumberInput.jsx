@@ -1,6 +1,6 @@
 'use client';
 
-import React from 'react';
+import React, { useState } from 'react';
 import { Input } from 'antd';
 
 const FIXED_COUNTRY_CODE = '91';
@@ -40,12 +40,17 @@ export default function PhoneNumberInput({
   disabled = false,
   id,
 }) {
-  const { nationalNumber } = splitPhoneValue(value);
+  const [lastInternal, setLastInternal] = useState({ emitted: undefined, national: '' });
+  const nationalNumber =
+    value === lastInternal.emitted
+      ? lastInternal.national
+      : splitPhoneValue(value).nationalNumber;
 
   const handleNumberChange = (e) => {
-    const rawInput = e.target.value;
-    const { nationalNumber: clean } = splitPhoneValue(rawInput);
-    onChange?.(clean ? `${FIXED_COUNTRY_CODE}${clean}` : '');
+    const clean = String(e.target.value || '').replace(/\D/g, '').slice(0, 10);
+    const emitted = clean ? `${FIXED_COUNTRY_CODE}${clean}` : '';
+    setLastInternal({ emitted, national: clean });
+    onChange?.(emitted);
   };
 
   return (
