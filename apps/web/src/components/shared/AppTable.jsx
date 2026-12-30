@@ -307,12 +307,15 @@ export default function AppTable({
           }
         : { ...DEFAULT_PAGINATION, ...(pagination || {}) };
   const isEmptyData = Array.isArray(props.dataSource) && props.dataSource.length === 0;
+  const effectiveY = autoHeight === false ? maxBodyHeight : measuredY;
+  const effectiveTableFill = autoHeight === false ? false : isTableFill;
+
   const mergedScroll =
     scroll === false || isEmptyData
       ? undefined
       : {
           x: 'max-content',
-          ...(measuredY !== undefined ? { y: measuredY } : {}),
+          ...(effectiveY !== undefined ? { y: effectiveY } : {}),
           ...(scroll || {}),
         };
 
@@ -399,8 +402,8 @@ export default function AppTable({
       ref={surfaceRef}
       role="region"
       aria-label={ariaLabel || 'Data table'}
-      className={`neu-table-surface${isTableFill ? ' sh-table-autoheight' : ''}${surfaceClassName ? ` ${surfaceClassName}` : ''}`}
-      style={isTableFill ? { flex: '1 1 0%', minHeight: 0, display: 'flex', flexDirection: 'column' } : undefined}
+      className={`neu-table-surface${effectiveTableFill ? ' sh-table-autoheight' : ''}${surfaceClassName ? ` ${surfaceClassName}` : ''}`}
+      style={effectiveTableFill ? { flex: '1 1 0%', minHeight: 0, display: 'flex', flexDirection: 'column' } : undefined}
     >
       {columnManagerBtn && (
         <div
