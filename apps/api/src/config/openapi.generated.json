@@ -2229,9 +2229,14 @@
               "schema": {
                 "type": "object",
                 "required": [
+                  "email",
                   "mobile"
                 ],
                 "properties": {
+                  "email": {
+                    "type": "string",
+                    "example": "user@company.com"
+                  },
                   "mobile": {
                     "type": "string",
                     "example": "919876543210"

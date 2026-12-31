@@ -6,6 +6,7 @@ import * as passwordResetService from './passwordReset.service.js';
 const router = Router();
 
 const forgotPasswordSchema = z.object({
+  email: z.string().trim().email('Please enter a valid email address'),
   mobile: z.string().trim().min(1, 'Mobile number is required'),
   clientCode: z.string().trim().max(64).optional().nullable(),
 });
@@ -33,8 +34,9 @@ const resetPasswordSchema = z
  *         application/json:
  *           schema:
  *             type: object
- *             required: [mobile]
+ *             required: [email, mobile]
  *             properties:
+ *               email: { type: string, example: "user@company.com" }
  *               mobile: { type: string, example: "919876543210" }
  *               clientCode: { type: string, nullable: true }
  *     responses:

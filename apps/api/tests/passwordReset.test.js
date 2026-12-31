@@ -62,6 +62,7 @@ test('forgot-password sends WhatsApp link via client sender, enforces cooldown +
               id: 42,
               client_id: 7,
               full_name: 'Riya Patel',
+              email: 'riya@manav.com',
               mobile: '919876543210',
               is_active: true,
               deleted_at: null,
@@ -82,6 +83,7 @@ test('forgot-password sends WhatsApp link via client sender, enforces cooldown +
             id: 42,
             client_id: 7,
             full_name: 'Riya Patel',
+            email: 'riya@manav.com',
             mobile: '919876543210',
             is_active: true,
             deleted_at: null,
@@ -95,6 +97,7 @@ test('forgot-password sends WhatsApp link via client sender, enforces cooldown +
             id: 99,
             client_id: 8,
             full_name: 'Riya Patel',
+            email: 'riya@manav.com',
             mobile: '919876543210',
             is_active: true,
             deleted_at: null,
@@ -178,15 +181,24 @@ test('forgot-password sends WhatsApp link via client sender, enforces cooldown +
     const badRes = await fetch(`${baseUrl}/api/v1/auth/forgot-password`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ mobile: '123' }),
+      body: JSON.stringify({ email: 'riya@manav.com', mobile: '123' }),
     });
     assert.equal(badRes.status, 400);
 
-    // 2. Ambiguous phone without clientCode returns 409 TENANT_SELECTION_REQUIRED
+    // 1b. Mismatched email does NOT send WhatsApp message
+    const mismatchRes = await fetch(`${baseUrl}/api/v1/auth/forgot-password`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'attacker@evil.com', mobile: '9876543210', clientCode: 'manav' }),
+    });
+    assert.equal(mismatchRes.status, 200);
+    assert.equal(sentMessages.length, 0);
+
+    // 2. Ambiguous email+phone without clientCode returns 409 TENANT_SELECTION_REQUIRED
     const ambigRes = await fetch(`${baseUrl}/api/v1/auth/forgot-password`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ mobile: '9876543210' }),
+      body: JSON.stringify({ email: 'riya@manav.com', mobile: '9876543210' }),
     });
     assert.equal(ambigRes.status, 409);
 
@@ -194,7 +206,7 @@ test('forgot-password sends WhatsApp link via client sender, enforces cooldown +
     const okRes = await fetch(`${baseUrl}/api/v1/auth/forgot-password`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Origin: 'http://localhost:3000' },
-      body: JSON.stringify({ mobile: '9876543210', clientCode: 'manav' }),
+      body: JSON.stringify({ email: 'riya@manav.com', mobile: '9876543210', clientCode: 'manav' }),
     });
     assert.equal(okRes.status, 200);
     await new Promise((r) => setTimeout(r, 20));
@@ -210,7 +222,7 @@ test('forgot-password sends WhatsApp link via client sender, enforces cooldown +
     const coolRes = await fetch(`${baseUrl}/api/v1/auth/forgot-password`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ mobile: '9876543210', clientCode: 'manav' }),
+      body: JSON.stringify({ email: 'riya@manav.com', mobile: '9876543210', clientCode: 'manav' }),
     });
     assert.equal(coolRes.status, 200);
     assert.equal(sentMessages.length, 1);

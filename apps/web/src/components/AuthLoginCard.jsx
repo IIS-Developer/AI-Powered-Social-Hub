@@ -71,6 +71,7 @@ export default function AuthLoginCard({
       const res = await apiRequest('/auth/forgot-password', {
         method: 'POST',
         body: {
+          email: values.email?.trim(),
           mobile: values.mobile,
           ...(forgotClientCode ? { clientCode: forgotClientCode } : {}),
         },
@@ -273,7 +274,7 @@ export default function AuthLoginCard({
         >
           <Space direction="vertical" size={12} style={{ width: '100%' }}>
             <Text type="secondary" style={{ fontSize: 13.5 }}>
-              Enter your registered 10-digit WhatsApp mobile number. We will send a secure, single-use link to open the password reset form in a new tab.
+              Enter your registered email address and 10-digit WhatsApp mobile number. Both must match your account to receive a reset link in a new tab.
             </Text>
 
             {forgotFeedback && (
@@ -290,6 +291,17 @@ export default function AuthLoginCard({
 
             {!forgotFeedback && (
               <AppForm form={forgotForm} layout="vertical" onFinish={handleForgotSubmit}>
+                <AppForm.Item
+                  label="Registered Email Address"
+                  name="email"
+                  validateFirst
+                  rules={[
+                    { required: true, whitespace: true, message: 'Please enter your email address' },
+                    { type: 'email', message: 'Please enter a valid email address' },
+                  ]}
+                >
+                  <AppInput prefix={<MailOutlined />} placeholder="name@company.com" autoComplete="email" />
+                </AppForm.Item>
                 <AppForm.Item
                   label="Registered WhatsApp Number"
                   name="mobile"

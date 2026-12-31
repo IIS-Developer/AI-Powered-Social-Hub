@@ -52,9 +52,10 @@ function resolveResetOrigin(req, clientCode) {
   return String(fallback).replace(/\/+$/, '');
 }
 
-export async function requestPasswordReset({ mobile, clientCode }, req) {
+export async function requestPasswordReset({ email, mobile, clientCode }, req) {
   await ensurePasswordResetSchema();
 
+  const normalizedEmail = String(email || '').trim().toLowerCase();
   const normalizedPhone = normalizeIndianMobile(mobile);
   if (!normalizedPhone) {
     throw new AppError('Enter a valid 10-digit mobile number for +91.', {
@@ -87,30 +88,34 @@ export async function requestPasswordReset({ mobile, clientCode }, req) {
 
   const userRes = normalizedCode
     ? await query(
-        `SELECT u.id, u.client_id, u.full_name, u.mobile, u.is_active, u.deleted_at,
+        `SELECT u.id, u.client_id, u.full_name, u.email, u.mobile, u.is_active, u.deleted_at,
                 c.client_code, c.name AS client_name, c.status AS client_status,
                 c.is_active AS client_is_active, c.deleted_at AS client_deleted_at
          FROM client_users u
          JOIN clients c ON c.id = u.client_id
          WHERE LOWER(c.client_code) = $1
+           AND LOWER(u.email) = $2
            AND u.deleted_at IS NULL
            AND c.deleted_at IS NULL
            AND u.mobile IS NOT NULL`,
-        [normalizedCode]
+        [normalizedCode, normalizedEmail]
       )
     : await query(
-        `SELECT u.id, u.client_id, u.full_name, u.mobile, u.is_active, u.deleted_at,
+        `SELECT u.id, u.client_id, u.full_name, u.email, u.mobile, u.is_active, u.deleted_at,
                 c.client_code, c.name AS client_name, c.status AS client_status,
                 c.is_active AS client_is_active, c.deleted_at AS client_deleted_at
          FROM client_users u
          JOIN clients c ON c.id = u.client_id
-         WHERE u.deleted_at IS NULL
+         WHERE LOWER(u.email) = $1
+           AND u.deleted_at IS NULL
            AND c.deleted_at IS NULL
-           AND u.mobile IS NOT NULL`
+           AND u.mobile IS NOT NULL`,
+        [normalizedEmail]
       );
 
   const matchedUsers = userRes.rows.filter((u) => {
     if (!u.is_active || !u.client_is_active || u.client_status !== 'active') return false;
+    if (String(u.email || '').trim().toLowerCase() !== normalizedEmail) return false;
     const digits = String(u.mobile || '').replace(/\D/g, '');
     if (!digits) return false;
     return keys.some((k) => digits === k || digits.endsWith(k)) && phonesMatch(digits, normalizedPhone);
