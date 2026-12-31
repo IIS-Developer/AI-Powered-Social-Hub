@@ -1,23 +1,82 @@
 'use client';
 
 import React from 'react';
-import { Tag } from 'antd';
+import {
+  colorToTone,
+  formatStatusLabel,
+  getStatusTone,
+  STATUS_TONES,
+} from '../../lib/statusColors';
 
 /**
- * Shared status badge. Pass an antd color (see lib/statusColors.js) or a
- * hex string; text defaults to UPPER_SNAKE rendering of the value.
+ * Unified semantic status/category/role pill.
+ *
+ * Props:
+ * - status / value: raw status or event string (mapped automatically via getStatusTone)
+ * - tone: explicit semantic tone ('success' | 'info' | 'warning' | 'danger' | 'neutral' | 'accent')
+ * - color: legacy AntD color alias (mapped via colorToTone)
+ * - label: optional explicit display text (formatted with `formatter` unless already formatted)
+ * - size: 'default' | 'small'
+ * - dot: render a compact status indicator dot
+ * - icon: optional leading icon
+ * - formatter: custom label formatter (defaults to formatStatusLabel)
  */
-function StatusTag({ value, color = 'default', label, style, ...rest }) {
-  const text =
-    label ??
-    (value === null || value === undefined || value === ''
-      ? '—'
-      : String(value).replace(/_/g, ' ').toUpperCase());
+const StatusTag = React.forwardRef(function StatusTag(
+  {
+    status,
+    value,
+    tone,
+    color,
+    label,
+    size = 'default',
+    dot = false,
+    icon = null,
+    formatter = formatStatusLabel,
+    className = '',
+    style,
+    title,
+    children,
+    ...rest
+  },
+  ref
+) {
+  const rawInput = status !== undefined ? status : value;
+  const resolvedTone =
+    (tone && STATUS_TONES.includes(tone) ? tone : null) ||
+    colorToTone(color) ||
+    getStatusTone(rawInput ?? label);
+
+  const rawText = label !== undefined && label !== null ? label : rawInput;
+  const displayText =
+    children !== undefined
+      ? children
+      : typeof formatter === 'function'
+        ? formatter(rawText)
+        : rawText ?? '—';
+
+  const sizeClass = size === 'small' ? ' sh-status-tag--small' : '';
+  const classes = `sh-status-tag sh-status-tag--${resolvedTone}${sizeClass}${className ? ` ${className}` : ''}`;
+  const tooltipTitle = title ?? (typeof displayText === 'string' ? displayText : undefined);
+
   return (
-    <Tag color={color} style={{ margin: 0, ...style }} {...rest}>
-      {text}
-    </Tag>
+    <span
+      ref={ref}
+      role={rest.role || 'status'}
+      data-tone={resolvedTone}
+      title={tooltipTitle}
+      className={classes}
+      style={style}
+      {...rest}
+    >
+      {dot && <span className="sh-status-tag__dot" aria-hidden="true" />}
+      {icon && (
+        <span className="sh-status-tag__icon" aria-hidden="true">
+          {icon}
+        </span>
+      )}
+      <span className="sh-status-tag__text">{displayText}</span>
+    </span>
   );
-}
+});
 
 export default React.memo(StatusTag);
