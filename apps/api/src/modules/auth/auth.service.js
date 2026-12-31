@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import { ACTOR_TYPES, resolveSidebarConfig, USER_ROLES } from '@social-hub/shared';
+import { ACTOR_TYPES, resolveSidebarConfig, resolveSidebarLabels, USER_ROLES } from '@social-hub/shared';
 import { query, withTransaction } from '../../config/db.js';
 import { env } from '../../config/env.js';
 import { recordAuditLog } from '../../services/audit.service.js';
@@ -336,6 +336,7 @@ export async function loginUser({ email, password, clientCode, deviceName, devic
   ]);
   const permCodes = permResult.permissions;
   const sidebarConfig = resolveSidebarConfig(globalSidebarConfig, user.client_sidebar_config);
+  const sidebarLabels = resolveSidebarLabels(globalSidebarConfig, user.client_sidebar_config);
 
   await logLoginAttempt({ clientId: user.client_id, actorType: ACTOR_TYPES.CLIENT_USER, actorId: user.id, email: normalizedEmail, status: 'success', req });
   await recordAuditLog({
@@ -364,6 +365,7 @@ export async function loginUser({ email, password, clientCode, deviceName, devic
       permissions: permCodes,
       enabledModules: modRes.rows.map((r) => r.module_key),
       sidebarConfig,
+      sidebarLabels,
       requireSendVerification: Boolean(env.requireSendVerification),
     },
   };

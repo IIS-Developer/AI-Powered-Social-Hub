@@ -1,7 +1,7 @@
 import { ACTOR_TYPES, loginSchema, refreshTokenSchema, USER_ROLES } from '@social-hub/shared';
 import { query } from '../../config/db.js';
 import { env } from '../../config/env.js';
-import { getEffectiveSidebarConfigForClient } from '../../services/sidebarSettings.service.js';
+import { getEffectiveSidebarBundleForClient } from '../../services/sidebarSettings.service.js';
 import { AppError } from '../../utils/appError.js';
 import { sendSuccess } from '../../utils/apiResponse.js';
 import { parseCookies } from '../../utils/jwt.js';
@@ -181,7 +181,7 @@ export async function me(req, res, next) {
   try {
     res.set('Cache-Control', 'no-store');
     let limits = null;
-    let sidebarConfig = null;
+    let sidebarBundle = null;
     if (req.auth.clientId) {
       const [limitRes, resolvedSidebar] = await Promise.all([
         query(
@@ -190,11 +190,11 @@ export async function me(req, res, next) {
           [req.auth.clientId]
         ),
         req.auth.role !== USER_ROLES.SUPER_ADMIN
-          ? getEffectiveSidebarConfigForClient(req.auth.clientId)
+          ? getEffectiveSidebarBundleForClient(req.auth.clientId)
           : Promise.resolve(null),
       ]);
       limits = limitRes.rows[0] || null;
-      sidebarConfig = resolvedSidebar;
+      sidebarBundle = resolvedSidebar;
     }
 
     return sendSuccess(res, {
@@ -202,7 +202,7 @@ export async function me(req, res, next) {
       data: {
         user: {
           ...req.auth,
-          ...(sidebarConfig ? { sidebarConfig } : {}),
+          ...(sidebarBundle ? sidebarBundle : {}),
           requireSendVerification: Boolean(env.requireSendVerification),
         },
         limits,

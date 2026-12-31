@@ -1,4 +1,4 @@
-import { resolveSidebarConfig, SIDEBAR_KEYS } from '@social-hub/shared';
+import { resolveSidebarConfig, resolveSidebarLabels, SIDEBAR_KEYS } from '@social-hub/shared';
 import { query } from '../config/db.js';
 
 let schemaReadyPromise = null;
@@ -38,6 +38,20 @@ export async function ensureSidebarSchema() {
   return schemaReadyPromise;
 }
 
+function sanitizeLabelsObject(rawLabels) {
+  if (!rawLabels || typeof rawLabels !== 'object' || Array.isArray(rawLabels)) return {};
+  const clean = {};
+  for (const key of SIDEBAR_KEYS) {
+    if (typeof rawLabels[key] === 'string') {
+      const trimmed = rawLabels[key].trim().slice(0, 60);
+      if (trimmed) {
+        clean[key] = trimmed;
+      }
+    }
+  }
+  return clean;
+}
+
 function sanitizeConfigObject(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
   const clean = {};
@@ -46,7 +60,25 @@ function sanitizeConfigObject(raw) {
       clean[key] = raw[key];
     }
   }
+  const cleanLabels = sanitizeLabelsObject(raw.labels);
+  if (Object.keys(cleanLabels).length > 0) {
+    clean.labels = cleanLabels;
+  }
   return clean;
+}
+
+export function buildStoredSidebarPayload(visibilityConfig = {}, labelsConfig = {}) {
+  const payload = {};
+  for (const key of SIDEBAR_KEYS) {
+    if (typeof visibilityConfig?.[key] === 'boolean') {
+      payload[key] = visibilityConfig[key];
+    }
+  }
+  const cleanLabels = sanitizeLabelsObject(labelsConfig);
+  if (Object.keys(cleanLabels).length > 0) {
+    payload.labels = cleanLabels;
+  }
+  return payload;
 }
 
 export async function getGlobalSidebarConfig() {
@@ -57,20 +89,27 @@ export async function getGlobalSidebarConfig() {
   return sanitizeConfigObject(res.rows[0]?.sidebar_config);
 }
 
-export async function getEffectiveSidebarConfigForClient(clientId, preloadedOrgConfig = undefined) {
+export async function getEffectiveSidebarBundleForClient(clientId, preloadedOrgConfig = undefined) {
   const globalConfig = await getGlobalSidebarConfig();
+  let orgOverride = {};
   if (preloadedOrgConfig !== undefined) {
-    return resolveSidebarConfig(globalConfig, sanitizeConfigObject(preloadedOrgConfig));
+    orgOverride = sanitizeConfigObject(preloadedOrgConfig);
+  } else if (clientId) {
+    const clientRes = await query(
+      `SELECT sidebar_config FROM clients WHERE id = $1 AND deleted_at IS NULL LIMIT 1`,
+      [clientId]
+    );
+    orgOverride = sanitizeConfigObject(clientRes.rows[0]?.sidebar_config);
   }
-  if (!clientId) {
-    return resolveSidebarConfig(globalConfig, {});
-  }
-  const clientRes = await query(
-    `SELECT sidebar_config FROM clients WHERE id = $1 AND deleted_at IS NULL LIMIT 1`,
-    [clientId]
-  );
-  const orgOverride = sanitizeConfigObject(clientRes.rows[0]?.sidebar_config);
-  return resolveSidebarConfig(globalConfig, orgOverride);
+  return {
+    sidebarConfig: resolveSidebarConfig(globalConfig, orgOverride),
+    sidebarLabels: resolveSidebarLabels(globalConfig, orgOverride),
+  };
 }
 
-export { sanitizeConfigObject };
+export async function getEffectiveSidebarConfigForClient(clientId, preloadedOrgConfig = undefined) {
+  const { sidebarConfig } = await getEffectiveSidebarBundleForClient(clientId, preloadedOrgConfig);
+  return sidebarConfig;
+}
+
+export { sanitizeConfigObject, sanitizeLabelsObject };

@@ -323,6 +323,15 @@ function AppShellInner({ children }) {
 
   const isSuperAdmin = user?.role === 'super_admin';
 
+  const getSidebarLabel = React.useCallback(
+    (sidebarKey, fallbackLabel) => {
+      if (!user || isSuperAdmin || !sidebarKey) return fallbackLabel;
+      const custom = user.sidebarLabels?.[sidebarKey];
+      return typeof custom === 'string' && custom.trim() ? custom.trim() : fallbackLabel;
+    },
+    [user, isSuperAdmin]
+  );
+
   useEffect(() => {
     if (!authReady || !user || !getAccessToken()) return undefined;
     let cancelled = false;
@@ -419,12 +428,13 @@ function AppShellInner({ children }) {
       return moduleOk;
     }).map((item) => {
       const allowed = canAccessNavItem(user, item);
+      const displayLabel = getSidebarLabel(item.sidebarKey, item.label);
       return {
         key: item.key,
         icon: allowed ? (
           <Link
             href={item.key}
-            aria-label={item.label}
+            aria-label={displayLabel}
             onMouseEnter={() => handleNavHover(item.key)}
             style={{ display: 'inline-flex', alignItems: 'center', color: 'inherit' }}
           >
@@ -441,10 +451,10 @@ function AppShellInner({ children }) {
                 onMouseEnter={() => handleNavHover(item.key)}
                 onFocus={() => handleNavHover(item.key)}
               >
-                {item.label}
+                {displayLabel}
               </Link>
             ) : (
-              <span>{item.label}</span>
+              <span>{displayLabel}</span>
             )}
             {!allowed && <LockOutlined style={{ fontSize: 11, color: 'var(--neu-muted)' }} />}
           </span>
@@ -568,12 +578,13 @@ function AppShellInner({ children }) {
           ? [
               (() => {
                 const dashAllowed = !user || canAccessRoute(user, '/dashboard');
+                const dashLabel = getSidebarLabel('dashboard', 'Overview');
                 return {
                   key: '/dashboard',
                   icon: dashAllowed ? (
                     <Link
                       href="/dashboard"
-                      aria-label="Overview"
+                      aria-label={dashLabel}
                       style={{ display: 'inline-flex', alignItems: 'center', color: 'inherit' }}
                     >
                       <DashboardOutlined style={{ color: '#7B68EE' }} />
@@ -583,7 +594,7 @@ function AppShellInner({ children }) {
                   ),
                   label: (
                     <span style={{ opacity: dashAllowed ? 1 : 0.45, display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                      {dashAllowed ? <Link href="/dashboard">Overview</Link> : <span>Overview</span>}
+                      {dashAllowed ? <Link href="/dashboard">{dashLabel}</Link> : <span>{dashLabel}</span>}
                       {!dashAllowed && <LockOutlined style={{ fontSize: 11, color: 'var(--neu-muted)' }} />}
                     </span>
                   ),
@@ -717,7 +728,7 @@ function AppShellInner({ children }) {
                   ellipsis
                   style={{ fontSize: 15, color: 'var(--neu-heading)', maxWidth: 180, lineHeight: 1.2 }}
                 >
-                  {currentNav.label}
+                  {getSidebarLabel(currentNav.sidebarKey, currentNav.label)}
                 </Text>
                 {currentNav.description && (
                   <Tooltip title={currentNav.description}>

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
-import { ACTOR_TYPES, resolveSidebarConfig, SIDEBAR_KEYS, USER_ROLES } from '@social-hub/shared';
+import { ACTOR_TYPES, DEFAULT_SIDEBAR_LABELS, resolveSidebarConfig, resolveSidebarLabels, SIDEBAR_KEYS, USER_ROLES } from '@social-hub/shared';
 import { createApp } from '../src/app.js';
 import { pool } from '../src/config/db.js';
 import { signAccessToken } from '../src/utils/jwt.js';
@@ -36,6 +36,17 @@ test('resolveSidebarConfig enforces orgOverride -> globalConfig -> true preceden
   assert.equal(withOrgOverride.whatsapp, false);
   assert.equal(withOrgOverride.campaigns, false);
   assert.equal(withOrgOverride.settings, true);
+
+  const defaultLabels = resolveSidebarLabels({}, {});
+  assert.equal(defaultLabels.contacts, DEFAULT_SIDEBAR_LABELS.contacts);
+
+  const customLabels = resolveSidebarLabels(
+    { labels: { contacts: 'Voters', reports: 'Analytics' } },
+    { labels: { contacts: 'Members' } }
+  );
+  assert.equal(customLabels.contacts, 'Members');
+  assert.equal(customLabels.reports, 'Analytics');
+  assert.equal(customLabels.dashboard, DEFAULT_SIDEBAR_LABELS.dashboard);
 });
 
 test('sidebar-settings endpoints enforce super_admin, support global + org overrides + reset, and propagate to /auth/me', async () => {
@@ -187,18 +198,23 @@ test('sidebar-settings endpoints enforce super_admin, support global + org overr
     });
     assert.equal(forbiddenRes.status, 403);
 
-    // 2. Super admin updates Global Default (hide reports)
+    // 2. Super admin updates Global Default (hide reports, rename contacts -> Voters)
     const putGlobalRes = await fetch(`${baseUrl}/api/v1/admin/sidebar-settings`, {
       method: 'PUT',
       headers: { Authorization: `Bearer ${superToken}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ clientId: null, sidebarConfig: { reports: false } }),
+      body: JSON.stringify({
+        clientId: null,
+        sidebarConfig: { reports: false },
+        sidebarLabels: { contacts: 'Voters' },
+      }),
     });
     assert.equal(putGlobalRes.status, 200);
     const putGlobalBody = await putGlobalRes.json();
     assert.equal(putGlobalBody.data.scope, 'global');
     assert.equal(putGlobalBody.data.effectiveConfig.reports, false);
+    assert.equal(putGlobalBody.data.effectiveLabels.contacts, 'Voters');
 
-    // Both Org A (admin & staff) and Org B inherit global reports: false via /auth/me
+    // Both Org A (admin & staff) and Org B inherit global reports: false and label "Voters" via /auth/me
     for (const tok of [orgAAdminToken, orgAStaffToken, orgBAdminToken]) {
       const meRes = await fetch(`${baseUrl}/api/v1/auth/me`, {
         headers: { Authorization: `Bearer ${tok}` },
@@ -208,13 +224,18 @@ test('sidebar-settings endpoints enforce super_admin, support global + org overr
       const meBody = await meRes.json();
       assert.equal(meBody.data.user.sidebarConfig.reports, false);
       assert.equal(meBody.data.user.sidebarConfig.contacts, true);
+      assert.equal(meBody.data.user.sidebarLabels.contacts, 'Voters');
     }
 
-    // 3. Super admin overrides Org A only (reports: true, contacts: false)
+    // 3. Super admin overrides Org A only (reports: true, contacts: false, rename contacts -> Citizens)
     const putOrgARes = await fetch(`${baseUrl}/api/v1/admin/sidebar-settings`, {
       method: 'PUT',
       headers: { Authorization: `Bearer ${superToken}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ clientId: 10, sidebarConfig: { reports: true, contacts: false } }),
+      body: JSON.stringify({
+        clientId: 10,
+        sidebarConfig: { reports: true, contacts: false },
+        sidebarLabels: { contacts: 'Citizens' },
+      }),
     });
     assert.equal(putOrgARes.status, 200);
 
@@ -223,6 +244,7 @@ test('sidebar-settings endpoints enforce super_admin, support global + org overr
     ).json();
     assert.equal(meOrgA.data.user.sidebarConfig.reports, true);
     assert.equal(meOrgA.data.user.sidebarConfig.contacts, false);
+    assert.equal(meOrgA.data.user.sidebarLabels.contacts, 'Citizens');
 
     // Org B remains on Global Default
     const meOrgB = await (
@@ -230,6 +252,7 @@ test('sidebar-settings endpoints enforce super_admin, support global + org overr
     ).json();
     assert.equal(meOrgB.data.user.sidebarConfig.reports, false);
     assert.equal(meOrgB.data.user.sidebarConfig.contacts, true);
+    assert.equal(meOrgB.data.user.sidebarLabels.contacts, 'Voters');
 
     // 4. Reset Org A to Global Default
     const resetOrgARes = await fetch(`${baseUrl}/api/v1/admin/sidebar-settings/reset`, {
@@ -242,6 +265,7 @@ test('sidebar-settings endpoints enforce super_admin, support global + org overr
     assert.deepEqual(resetBody.data.orgOverride, {});
     assert.equal(resetBody.data.effectiveConfig.reports, false);
     assert.equal(resetBody.data.effectiveConfig.contacts, true);
+    assert.equal(resetBody.data.effectiveLabels.contacts, 'Voters');
 
     // 5. Invalid key rejected with 400
     const badKeyRes = await fetch(`${baseUrl}/api/v1/admin/sidebar-settings`, {

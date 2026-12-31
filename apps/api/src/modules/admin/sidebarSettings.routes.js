@@ -1,12 +1,17 @@
 import { Router } from 'express';
 import { z } from 'zod';
-import { resolveSidebarConfig, SIDEBAR_KEYS, USER_ROLES } from '@social-hub/shared';
+import { resolveSidebarConfig, resolveSidebarLabels, SIDEBAR_KEYS, USER_ROLES } from '@social-hub/shared';
 import { query, withTransaction } from '../../config/db.js';
 import { authenticate } from '../../middlewares/auth.middleware.js';
 import { requireRole } from '../../middlewares/permission.middleware.js';
 import { recordAuditLog } from '../../services/audit.service.js';
 import { invalidateAuthContextClient } from '../../services/authContextCache.js';
-import { ensureSidebarSchema, getGlobalSidebarConfig, sanitizeConfigObject } from '../../services/sidebarSettings.service.js';
+import {
+  buildStoredSidebarPayload,
+  ensureSidebarSchema,
+  getGlobalSidebarConfig,
+  sanitizeConfigObject,
+} from '../../services/sidebarSettings.service.js';
 import { AppError } from '../../utils/appError.js';
 import { sendSuccess } from '../../utils/apiResponse.js';
 
@@ -21,11 +26,13 @@ const optionalClientIdSchema = z
   .nullable()
   .optional();
 
-const sidebarConfigSchema = z.record(z.enum(SIDEBAR_KEYS), z.boolean());
+const sidebarConfigSchema = z.record(z.enum(SIDEBAR_KEYS), z.boolean()).optional().default({});
+const sidebarLabelsSchema = z.record(z.enum(SIDEBAR_KEYS), z.string().trim().max(60)).optional().default({});
 
 const updateSidebarSchema = z.object({
   clientId: optionalClientIdSchema,
   sidebarConfig: sidebarConfigSchema,
+  sidebarLabels: sidebarLabelsSchema,
   applyToAll: z.boolean().optional().default(false),
 });
 
@@ -56,6 +63,22 @@ async function fetchClientSidebarRow(clientId) {
   return res.rows[0];
 }
 
+function formatSidebarResponse({ scope, client = null, globalConfig, orgOverride }) {
+  const globalLabels = globalConfig?.labels || {};
+  const orgOverrideLabels = orgOverride?.labels || {};
+  return {
+    scope,
+    clientId: client ? Number(client.id) : null,
+    ...(client ? { clientName: client.name, clientCode: client.client_code } : {}),
+    globalConfig,
+    orgOverride,
+    effectiveConfig: resolveSidebarConfig(globalConfig, orgOverride),
+    globalLabels,
+    orgOverrideLabels,
+    effectiveLabels: resolveSidebarLabels(globalConfig, orgOverride),
+  };
+}
+
 router.get('/', async (req, res, next) => {
   try {
     res.set('Cache-Control', 'no-store');
@@ -65,13 +88,11 @@ router.get('/', async (req, res, next) => {
     if (!clientId) {
       return sendSuccess(res, {
         message: 'Global sidebar settings retrieved.',
-        data: {
+        data: formatSidebarResponse({
           scope: 'global',
-          clientId: null,
           globalConfig,
           orgOverride: {},
-          effectiveConfig: resolveSidebarConfig(globalConfig, {}),
-        },
+        }),
       });
     }
 
@@ -79,15 +100,12 @@ router.get('/', async (req, res, next) => {
     const orgOverride = sanitizeConfigObject(client.sidebar_config);
     return sendSuccess(res, {
       message: 'Organization sidebar settings retrieved.',
-      data: {
+      data: formatSidebarResponse({
         scope: 'organization',
-        clientId: Number(client.id),
-        clientName: client.name,
-        clientCode: client.client_code,
+        client,
         globalConfig,
         orgOverride,
-        effectiveConfig: resolveSidebarConfig(globalConfig, orgOverride),
-      },
+      }),
     });
   } catch (err) {
     return next(err);
@@ -97,8 +115,8 @@ router.get('/', async (req, res, next) => {
 router.put('/', async (req, res, next) => {
   try {
     await ensureSidebarSchema();
-    const { clientId, sidebarConfig, applyToAll } = updateSidebarSchema.parse(req.body || {});
-    const sanitized = sanitizeConfigObject(sidebarConfig);
+    const { clientId, sidebarConfig, sidebarLabels, applyToAll } = updateSidebarSchema.parse(req.body || {});
+    const storedPayload = buildStoredSidebarPayload(sidebarConfig, sidebarLabels);
 
     if (!clientId) {
       await withTransaction(async (tx) => {
@@ -110,7 +128,7 @@ router.put('/', async (req, res, next) => {
              sidebar_config = EXCLUDED.sidebar_config,
              updated_by = EXCLUDED.updated_by,
              updated_at = NOW()`,
-          [JSON.stringify(sanitized), req.auth.userId]
+          [JSON.stringify(storedPayload), req.auth.userId]
         );
         if (applyToAll) {
           await tx.query(
@@ -128,7 +146,7 @@ router.put('/', async (req, res, next) => {
         action: 'sidebar_settings_updated',
         entityType: 'platform_sidebar_settings',
         entityId: null,
-        metadata: { scope: 'global', applyToAll: Boolean(applyToAll), sidebarConfig: sanitized },
+        metadata: { scope: 'global', applyToAll: Boolean(applyToAll), sidebarConfig: storedPayload },
         req,
       });
 
@@ -136,20 +154,18 @@ router.put('/', async (req, res, next) => {
         message: applyToAll
           ? 'Global sidebar settings saved and applied to all organizations.'
           : 'Global sidebar settings saved.',
-        data: {
+        data: formatSidebarResponse({
           scope: 'global',
-          clientId: null,
-          globalConfig: sanitized,
+          globalConfig: storedPayload,
           orgOverride: {},
-          effectiveConfig: resolveSidebarConfig(sanitized, {}),
-        },
+        }),
       });
     }
 
     const client = await fetchClientSidebarRow(clientId);
     await query(
       `UPDATE clients SET sidebar_config = $1::jsonb, updated_at = NOW() WHERE id = $2 AND deleted_at IS NULL`,
-      [JSON.stringify(sanitized), clientId]
+      [JSON.stringify(storedPayload), clientId]
     );
     invalidateAuthContextClient(clientId);
 
@@ -162,21 +178,18 @@ router.put('/', async (req, res, next) => {
       action: 'sidebar_settings_updated',
       entityType: 'client',
       entityId: clientId,
-      metadata: { scope: clientId, clientId, sidebarConfig: sanitized },
+      metadata: { scope: clientId, clientId, sidebarConfig: storedPayload },
       req,
     });
 
     return sendSuccess(res, {
       message: `Sidebar override saved for ${client.name}.`,
-      data: {
+      data: formatSidebarResponse({
         scope: 'organization',
-        clientId: Number(client.id),
-        clientName: client.name,
-        clientCode: client.client_code,
+        client,
         globalConfig,
-        orgOverride: sanitized,
-        effectiveConfig: resolveSidebarConfig(globalConfig, sanitized),
-      },
+        orgOverride: storedPayload,
+      }),
     });
   } catch (err) {
     return next(err);
@@ -213,14 +226,12 @@ router.post('/reset', async (req, res, next) => {
       });
 
       return sendSuccess(res, {
-        message: 'Global sidebar settings reset to all visible.',
-        data: {
+        message: 'Global sidebar settings reset to defaults.',
+        data: formatSidebarResponse({
           scope: 'global',
-          clientId: null,
           globalConfig: {},
           orgOverride: {},
-          effectiveConfig: resolveSidebarConfig({}, {}),
-        },
+        }),
       });
     }
 
@@ -246,15 +257,12 @@ router.post('/reset', async (req, res, next) => {
 
     return sendSuccess(res, {
       message: `${client.name} reset to Global Default sidebar.`,
-      data: {
+      data: formatSidebarResponse({
         scope: 'organization',
-        clientId: Number(client.id),
-        clientName: client.name,
-        clientCode: client.client_code,
+        client,
         globalConfig,
         orgOverride: {},
-        effectiveConfig: resolveSidebarConfig(globalConfig, {}),
-      },
+      }),
     });
   } catch (err) {
     return next(err);

@@ -25,11 +25,11 @@ import {
   Switch,
   Typography,
 } from 'antd';
-import { resolveSidebarConfig, SIDEBAR_KEYS } from '@social-hub/shared';
+import { DEFAULT_SIDEBAR_LABELS, resolveSidebarConfig, SIDEBAR_KEYS } from '@social-hub/shared';
 import { apiRequest } from '../services/apiClient';
 import { NAV_ITEMS } from '../lib/permissions';
 import { notifyApiError, notifySuccess } from '../lib/notify';
-import { AppButton, AppSelect, StatusTag } from './shared';
+import { AppButton, AppInput, AppSelect, StatusTag } from './shared';
 
 const { Text } = Typography;
 
@@ -50,7 +50,10 @@ export default function SidebarAccessEditor() {
   const [selectedClientId, setSelectedClientId] = useState(null);
   const [globalConfig, setGlobalConfig] = useState({});
   const [orgOverride, setOrgOverride] = useState({});
+  const [globalLabels, setGlobalLabels] = useState({});
+  const [orgOverrideLabels, setOrgOverrideLabels] = useState({});
   const [draftConfig, setDraftConfig] = useState(() => resolveSidebarConfig({}, {}));
+  const [draftLabels, setDraftLabels] = useState({});
   const [applyToAll, setApplyToAll] = useState(false);
   const [loadingClients, setLoadingClients] = useState(true);
   const [loadingConfig, setLoadingConfig] = useState(true);
@@ -73,6 +76,19 @@ export default function SidebarAccessEditor() {
     }
   }, []);
 
+  const syncFromResponse = useCallback((data, clientId) => {
+    const nextGlobal = data.globalConfig || {};
+    const nextOverride = data.orgOverride || {};
+    const nextGlobalLabels = data.globalLabels || {};
+    const nextOrgLabels = data.orgOverrideLabels || {};
+    setGlobalConfig(nextGlobal);
+    setOrgOverride(nextOverride);
+    setGlobalLabels(nextGlobalLabels);
+    setOrgOverrideLabels(nextOrgLabels);
+    setDraftConfig(resolveSidebarConfig(nextGlobal, nextOverride));
+    setDraftLabels(clientId ? { ...nextOrgLabels } : { ...nextGlobalLabels });
+  }, []);
+
   const loadSidebarSettings = useCallback(async (clientId) => {
     setLoadingConfig(true);
     try {
@@ -81,18 +97,13 @@ export default function SidebarAccessEditor() {
         auth: true,
         clientId: false,
       });
-      const data = res?.data || {};
-      const nextGlobal = data.globalConfig || {};
-      const nextOverride = data.orgOverride || {};
-      setGlobalConfig(nextGlobal);
-      setOrgOverride(nextOverride);
-      setDraftConfig(resolveSidebarConfig(nextGlobal, nextOverride));
+      syncFromResponse(res?.data || {}, clientId);
     } catch (err) {
       notifyApiError(err);
     } finally {
       setLoadingConfig(false);
     }
-  }, []);
+  }, [syncFromResponse]);
 
   useEffect(() => {
     let active = true;
@@ -138,7 +149,7 @@ export default function SidebarAccessEditor() {
       const nav = byKey.get(key);
       return {
         key,
-        label: nav?.label || key,
+        defaultLabel: DEFAULT_SIDEBAR_LABELS[key] || nav?.label || key,
         path: nav?.path || `/${key}`,
         description: nav?.description || '',
       };
@@ -152,20 +163,34 @@ export default function SidebarAccessEditor() {
     }));
   };
 
-  const handleShowAll = () => {
+  const handleLabelChange = (key, value) => {
+    setDraftLabels((prev) => ({
+      ...prev,
+      [key]: value,
+    }));
+  };
+
+  const handleResetAllDefaults = () => {
     const allVisible = {};
     for (const key of SIDEBAR_KEYS) {
       allVisible[key] = true;
     }
     setDraftConfig(allVisible);
+    setDraftLabels({});
   };
 
   const handleSave = async () => {
     setSaving(true);
     try {
+      const cleanLabels = {};
+      for (const key of SIDEBAR_KEYS) {
+        const val = typeof draftLabels[key] === 'string' ? draftLabels[key].trim() : '';
+        if (val) cleanLabels[key] = val;
+      }
+
       const body = selectedClientId
-        ? { clientId: selectedClientId, sidebarConfig: draftConfig }
-        : { clientId: null, sidebarConfig: draftConfig, applyToAll };
+        ? { clientId: selectedClientId, sidebarConfig: draftConfig, sidebarLabels: cleanLabels }
+        : { clientId: null, sidebarConfig: draftConfig, sidebarLabels: cleanLabels, applyToAll };
 
       const res = await apiRequest('/admin/sidebar-settings', {
         method: 'PUT',
@@ -174,14 +199,9 @@ export default function SidebarAccessEditor() {
         body,
       });
 
-      const data = res?.data || {};
-      const nextGlobal = data.globalConfig || {};
-      const nextOverride = data.orgOverride || {};
-      setGlobalConfig(nextGlobal);
-      setOrgOverride(nextOverride);
-      setDraftConfig(resolveSidebarConfig(nextGlobal, nextOverride));
+      syncFromResponse(res?.data || {}, selectedClientId);
       if (!selectedClientId) setApplyToAll(false);
-      notifySuccess('Sidebar settings saved', res?.message || 'Sidebar visibility updated.');
+      notifySuccess('Sidebar settings saved', res?.message || 'Sidebar names and visibility updated.');
     } catch (err) {
       notifyApiError(err);
     } finally {
@@ -199,11 +219,7 @@ export default function SidebarAccessEditor() {
         clientId: false,
         body: { clientId: selectedClientId },
       });
-      const data = res?.data || {};
-      const nextGlobal = data.globalConfig || {};
-      setGlobalConfig(nextGlobal);
-      setOrgOverride({});
-      setDraftConfig(resolveSidebarConfig(nextGlobal, {}));
+      syncFromResponse(res?.data || {}, selectedClientId);
       notifySuccess('Reset to Global Default', res?.message || 'Organization override cleared.');
     } catch (err) {
       notifyApiError(err);
@@ -213,7 +229,8 @@ export default function SidebarAccessEditor() {
   };
 
   const isGlobalScope = !selectedClientId;
-  const hasOrgOverrides = Object.keys(orgOverride || {}).length > 0;
+  const hasOrgOverrides =
+    Object.keys(orgOverride || {}).length > 0 || Object.keys(orgOverrideLabels || {}).length > 0;
 
   return (
     <Space direction="vertical" size={14} style={{ width: '100%' }}>
@@ -253,17 +270,17 @@ export default function SidebarAccessEditor() {
                   onChange={(e) => setApplyToAll(e.target.checked)}
                 >
                   <Text style={{ fontSize: 12.5 }}>
-                    Apply to every organization (erase custom settings)
+                    Also overwrite organizations that have custom overrides
                   </Text>
                 </Checkbox>
-                <AppButton icon={<CheckOutlined />} onClick={handleShowAll} disabled={loadingConfig || saving}>
-                  Show All
+                <AppButton icon={<CheckOutlined />} onClick={handleResetAllDefaults} disabled={loadingConfig || saving}>
+                  Reset to Defaults
                 </AppButton>
                 {applyToAll ? (
                   <Popconfirm
-                    title="Apply to every organization?"
-                    description="This will erase any custom sidebar settings saved for individual organizations."
-                    okText="Apply to All"
+                    title="Overwrite all organization overrides?"
+                    description="This will clear every organization's custom sidebar overrides and apply the global default to all."
+                    okText="Overwrite & Save"
                     onConfirm={handleSave}
                   >
                     <AppButton type="primary" icon={<SaveOutlined />} loading={saving} disabled={loadingConfig}>
@@ -286,7 +303,7 @@ export default function SidebarAccessEditor() {
               <>
                 <Popconfirm
                   title={`Reset ${selectedClient?.name || 'organization'} to Global Default?`}
-                  description="This clears this organization's custom sidebar overrides so it inherits the global default."
+                  description="This clears this organization's custom sidebar names and visibility overrides so it inherits the global default."
                   okText="Reset"
                   onConfirm={handleResetToGlobal}
                   disabled={!hasOrgOverrides && !loadingConfig}
@@ -321,7 +338,7 @@ export default function SidebarAccessEditor() {
               ? 'Editing Global Default — changes apply to all organizations using the default sidebar.'
               : `Editing override for ${selectedClient?.name || `Organization #${selectedClientId}`} — overrides Global Default for this organization only.`
           }
-          description="Super Admin always retains full platform sidebar access regardless of these toggles."
+          description="Edit any sidebar item's display name (leave blank to inherit) or toggle visibility. Super Admin always retains the default platform sidebar."
         />
       </Card>
 
@@ -338,15 +355,25 @@ export default function SidebarAccessEditor() {
           <div>
             {sidebarItems.map((item, idx) => {
               const isVisible = draftConfig[item.key] !== false;
-              const isExplicitOverride =
+              const inheritedLabel = isGlobalScope
+                ? item.defaultLabel
+                : globalLabels[item.key] || item.defaultLabel;
+              const draftLabelVal = draftLabels[item.key] ?? '';
+              const hasLabelOverride = !isGlobalScope && Boolean(String(draftLabelVal).trim());
+              const hasVisOverride =
                 !isGlobalScope && typeof orgOverride?.[item.key] === 'boolean';
+              const isExplicitOverride = hasLabelOverride || hasVisOverride;
               const badgeLabel = isGlobalScope
-                ? 'Global'
+                ? String(draftLabelVal).trim() || globalConfig?.[item.key] === false
+                  ? 'Global'
+                  : 'Default'
                 : isExplicitOverride
                   ? 'Override'
                   : 'Inherited';
               const badgeColor = isGlobalScope
-                ? 'blue'
+                ? badgeLabel === 'Global'
+                  ? 'blue'
+                  : 'default'
                 : isExplicitOverride
                   ? 'orange'
                   : 'default';
@@ -358,6 +385,7 @@ export default function SidebarAccessEditor() {
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'space-between',
+                    flexWrap: 'wrap',
                     gap: 12,
                     padding: '12px 0',
                     borderBottom:
@@ -366,7 +394,7 @@ export default function SidebarAccessEditor() {
                         : 'none',
                   }}
                 >
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 12, minWidth: 0 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 12, minWidth: 220, flex: '1 1 280px' }}>
                     <span
                       style={{
                         width: 34,
@@ -384,7 +412,7 @@ export default function SidebarAccessEditor() {
                     <div style={{ minWidth: 0 }}>
                       <Space size={8} wrap>
                         <Text strong style={{ fontSize: 14, color: 'var(--neu-heading)' }}>
-                          {item.label}
+                          {item.defaultLabel}
                         </Text>
                         <Text type="secondary" code style={{ fontSize: 11.5 }}>
                           {item.path}
@@ -399,13 +427,24 @@ export default function SidebarAccessEditor() {
                     </div>
                   </div>
 
-                  <Switch
-                    checked={isVisible}
-                    checkedChildren="Visible"
-                    unCheckedChildren="Hidden"
-                    aria-label={`Toggle ${item.label} visibility`}
-                    onChange={(checked) => handleToggle(item.key, checked)}
-                  />
+                  <Space size={12} wrap style={{ flex: '0 1 auto', alignItems: 'center' }}>
+                    <AppInput
+                      allowClear
+                      maxLength={60}
+                      value={draftLabelVal}
+                      placeholder={inheritedLabel}
+                      aria-label={`Custom sidebar name for ${item.defaultLabel}`}
+                      onChange={(e) => handleLabelChange(item.key, e.target.value)}
+                      style={{ width: 220 }}
+                    />
+                    <Switch
+                      checked={isVisible}
+                      checkedChildren="Visible"
+                      unCheckedChildren="Hidden"
+                      aria-label={`Toggle ${item.defaultLabel} visibility`}
+                      onChange={(checked) => handleToggle(item.key, checked)}
+                    />
+                  </Space>
                 </div>
               );
             })}
