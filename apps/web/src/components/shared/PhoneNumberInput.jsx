@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
-import { Input } from 'antd';
+import { Input, Space } from 'antd';
 
 const FIXED_COUNTRY_CODE = '91';
 
@@ -54,16 +54,31 @@ export default function PhoneNumberInput({
   };
 
   return (
-    <Input
-      id={id}
-      disabled={disabled}
-      addonBefore="+91"
-      value={nationalNumber}
-      onChange={handleNumberChange}
-      placeholder={placeholder}
-      inputMode="numeric"
-      maxLength={10}
-      aria-label="10-digit mobile number with fixed +91 country code"
-    />
+    <Space.Compact style={{ width: '100%' }}>
+      <Input
+        value="+91"
+        readOnly
+        disabled={disabled}
+        tabIndex={-1}
+        aria-hidden="true"
+        style={{
+          width: 58,
+          textAlign: 'center',
+          pointerEvents: 'none',
+          fontWeight: 600,
+          color: 'var(--neu-muted)',
+        }}
+      />
+      <Input
+        id={id}
+        disabled={disabled}
+        value={nationalNumber}
+        onChange={handleNumberChange}
+        placeholder={placeholder}
+        inputMode="numeric"
+        maxLength={10}
+        aria-label="10-digit mobile number with fixed +91 country code"
+      />
+    </Space.Compact>
   );
 }
