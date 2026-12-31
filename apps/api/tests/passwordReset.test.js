@@ -38,7 +38,7 @@ test('forgot-password sends WhatsApp link via client sender, enforces cooldown +
 
   whatsappProvider.sendText = async ({ account, toMobile, text }) => {
     sentMessages.push({ clientId: account.client_id, toMobile, text });
-    return { key: { id: 'mock-msg-1' } };
+    return { ok: true, status: 'sent', providerMessageId: 'mock-msg-1' };
   };
 
   const handleSql = async (sql, params = []) => {

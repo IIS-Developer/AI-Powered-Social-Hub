@@ -156,21 +156,23 @@ export async function requestPasswordReset({ email, mobile, clientCode }, req) {
       entityId: user.id,
       req,
     });
-    return {
-      accepted: true,
-      message: 'Please wait a few minutes. If this number is registered, a password reset link is being sent to your WhatsApp.',
-    };
+    throw new AppError(
+      'No connected WhatsApp sender is available for your workspace. Please ask your workspace admin to connect WhatsApp first.',
+      { statusCode: 503, code: 'WHATSAPP_SENDER_UNAVAILABLE' }
+    );
   }
 
   const rawToken = crypto.randomBytes(32).toString('hex');
   const tokenHash = hashToken(rawToken);
   const expiresAt = new Date(Date.now() + RESET_TTL_MS);
 
-  await query(
+  const insertRes = await query(
     `INSERT INTO password_reset_tokens (client_id, user_id, token_hash, phone_normalized, expires_at, requested_ip)
-     VALUES ($1, $2, $3, $4, $5, $6)`,
+     VALUES ($1, $2, $3, $4, $5, $6)
+     RETURNING id`,
     [user.client_id, user.id, tokenHash, normalizedPhone, expiresAt, req?.ip || null]
   );
+  const tokenRowId = insertRes.rows[0]?.id;
 
   const origin = resolveResetOrigin(req, user.client_code);
   const shopQuery = normalizedCode ? `&shop=${encodeURIComponent(user.client_code)}` : '';
@@ -183,10 +185,31 @@ export async function requestPasswordReset({ email, mobile, clientCode }, req) {
     `If you did not request this, you can safely ignore this message.`,
   ].join('\n\n');
 
+  let sendResult;
   try {
-    await whatsappProvider.sendText({ account: senderAccount, toMobile: normalizedPhone, text });
+    sendResult = await whatsappProvider.sendText({ account: senderAccount, toMobile: normalizedPhone, text });
   } catch (err) {
-    console.error('[PasswordReset WhatsApp Warning]', err?.message || err);
+    sendResult = { ok: false, errorCode: 'SEND_FAILED', error: err?.message || 'WhatsApp send failed' };
+  }
+
+  if (!sendResult?.ok) {
+    if (tokenRowId) {
+      await query(`DELETE FROM password_reset_tokens WHERE id = $1`, [tokenRowId]).catch(() => {});
+    }
+    await recordAuditLog({
+      clientId: user.client_id,
+      actorType: ACTOR_TYPES.CLIENT_USER,
+      actorId: user.id,
+      action: 'PASSWORD_RESET_SEND_FAILED',
+      entityType: 'client_user',
+      entityId: user.id,
+      metadata: { errorCode: sendResult?.errorCode || null, error: sendResult?.error || null },
+      req,
+    });
+    throw new AppError(
+      sendResult?.error || 'Could not deliver the WhatsApp reset link. Please check your workspace WhatsApp connection and try again.',
+      { statusCode: 503, code: 'WHATSAPP_SENDER_UNAVAILABLE' }
+    );
   }
 
   await recordAuditLog({
