@@ -306,6 +306,7 @@ code,
   letter-spacing: normal;
   white-space: nowrap;
   max-width: 100%;
+  flex-shrink: 0;
   vertical-align: middle;
 }
 

@@ -812,8 +812,13 @@ export default function ContactsPage() {
                           onChange: (keys) => setSelectedContactIds(keys.map(Number)),
                         }}
                         columns={[
-                          { title: 'Name', dataIndex: 'full_name', render: (n) => <Text strong>{n}</Text> },
-                          { title: 'Phone', dataIndex: 'mobile_number' },
+                          { title: 'Name', dataIndex: 'full_name', ellipsis: true, render: (n) => <Text strong>{n}</Text> },
+                          {
+                            title: 'Phone',
+                            dataIndex: 'mobile_number',
+                            width: 140,
+                            render: (p) => <span style={{ fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>{p}</span>,
+                          },
                           {
                             title: 'Details',
                             dataIndex: 'custom_data',
@@ -835,8 +840,9 @@ export default function ContactsPage() {
                           },
                           {
                             title: 'Consent & Opt-Out',
+                            width: 175,
                             render: (_, rec) => (
-                              <Space size={8} wrap>
+                              <Space size={8} wrap={false}>
                                 <Switch
                                   size="small"
                                   aria-label={`Opt out ${rec.full_name}`}
@@ -857,6 +863,7 @@ export default function ContactsPage() {
                           {
                             title: 'WhatsApp',
                             dataIndex: 'whatsapp_status',
+                            width: 145,
                             render: (ws) => {
                               if (ws === 'on_whatsapp') return <StatusDot status="on_whatsapp" />;
                               if (ws === 'not_on_whatsapp') return <StatusDot status="not_on_whatsapp" />;
@@ -865,6 +872,8 @@ export default function ContactsPage() {
                           },
                           {
                             title: 'Action',
+                            width: 104,
+                            align: 'right',
                             render: (_, rec) => (
                               <Space size={6}>
                                 <IconActionButton

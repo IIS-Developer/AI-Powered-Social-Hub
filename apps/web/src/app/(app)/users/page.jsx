@@ -517,19 +517,26 @@ export default function UsersRolesPage() {
             {
               title: 'Member',
               dataIndex: 'full_name',
+              ellipsis: true,
               render: (name, rec) => (
-                <Space size={6} wrap>
-                  <div>
-                    <Text strong>{name}</Text>
-                    <div style={{ fontSize: 12, color: 'var(--neu-muted)' }}>{rec.email}</div>
+                <div style={{ minWidth: 0 }}>
+                  <Text strong style={{ display: 'block', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                    {name}
+                  </Text>
+                  <div style={{ fontSize: 12.5, color: 'var(--neu-muted)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                    {rec.email}
                   </div>
-                  <StatusTag
-                    tone="accent"
-                    label={ROLE_LABELS[rec.user_type] || 'Staff'}
-                  />
-                  {isSelf(rec) && (
-                    <StatusTag tone="accent" label="You" />
-                  )}
+                </div>
+              ),
+            },
+            {
+              title: 'Role',
+              dataIndex: 'user_type',
+              width: 196,
+              render: (userType, rec) => (
+                <Space size={6} wrap={false}>
+                  <StatusTag tone="accent" label={ROLE_LABELS[userType] || 'Staff'} />
+                  {isSelf(rec) && <StatusTag tone="accent" label="You" />}
                 </Space>
               ),
             },
@@ -538,6 +545,7 @@ export default function UsersRolesPage() {
               dataIndex: 'is_active',
               sorter: false,
               width: 90,
+              align: 'center',
               render: (active, rec) => (
                 <Switch
                   size="small"
@@ -551,6 +559,7 @@ export default function UsersRolesPage() {
             {
               title: 'Actions',
               width: 140,
+              align: 'right',
               render: (_, rec) => (
                 <Space size={6}>
                   <IconActionButton
