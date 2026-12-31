@@ -258,7 +258,7 @@ export default function AuthLoginCard({
           forceRender
           open={forgotOpen}
           title="Reset Password via WhatsApp"
-          okText="Send Reset Link"
+          okText={forgotFeedback ? 'Done' : 'Send Reset Link'}
           confirmLoading={forgotSending}
           onCancel={() => {
             setForgotOpen(false);
@@ -275,7 +275,7 @@ export default function AuthLoginCard({
         >
           <Space direction="vertical" size={12} style={{ width: '100%' }}>
             <Text type="secondary" style={{ fontSize: 13.5 }}>
-              Enter your registered email address and 10-digit WhatsApp mobile number. Both must match your account to receive a reset link in a new tab.
+              Enter your registered email address and 10-digit WhatsApp mobile number.
             </Text>
 
             {forgotFeedback && (

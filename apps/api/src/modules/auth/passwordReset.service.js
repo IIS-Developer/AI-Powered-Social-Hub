@@ -183,11 +183,11 @@ export async function requestPasswordReset({ email, mobile, clientCode }, req) {
     `If you did not request this, you can safely ignore this message.`,
   ].join('\n\n');
 
-  whatsappProvider
-    .sendText({ account: senderAccount, toMobile: normalizedPhone, text })
-    .catch((err) => {
-      console.error('[PasswordReset WhatsApp Warning]', err?.message || err);
-    });
+  try {
+    await whatsappProvider.sendText({ account: senderAccount, toMobile: normalizedPhone, text });
+  } catch (err) {
+    console.error('[PasswordReset WhatsApp Warning]', err?.message || err);
+  }
 
   await recordAuditLog({
     clientId: user.client_id,
