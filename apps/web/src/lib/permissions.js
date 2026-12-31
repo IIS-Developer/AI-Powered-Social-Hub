@@ -59,16 +59,23 @@ export function hasModule(user, moduleKey) {
   return mods.includes('*') || mods.includes(moduleKey);
 }
 
+export function isSidebarItemEnabled(user, sidebarKey) {
+  if (!user || !sidebarKey) return true;
+  if (user.role === 'super_admin') return true;
+  return user.sidebarConfig?.[sidebarKey] !== false;
+}
+
 /**
  * Route -> access requirement. `perms` = any-of permission codes,
  * `module` = tenant module that must be enabled.
  */
 export const ROUTE_ACCESS = NAVIGATION_REGISTRY.reduce((acc, item) => {
-  if (item.perms || item.module || item.moduleAny) {
+  if (item.perms || item.module || item.moduleAny || item.sidebarKey) {
     acc[item.path] = {
       ...(item.module ? { module: item.module } : {}),
       ...(item.moduleAny ? { moduleAny: item.moduleAny } : {}),
       ...(item.perms ? { perms: item.perms } : {}),
+      ...(item.sidebarKey ? { sidebarKey: item.sidebarKey } : {}),
     };
   }
   return acc;
@@ -78,6 +85,7 @@ export function canAccessRoute(user, pathname) {
   if (pathname === '/users' && user?.role === 'client_staff') return false;
   const req = ROUTE_ACCESS[pathname];
   if (!req) return true;
+  if (req.sidebarKey && !isSidebarItemEnabled(user, req.sidebarKey)) return false;
   const moduleOk = req.module
     ? hasModule(user, req.module)
     : req.moduleAny
@@ -91,6 +99,7 @@ export const NAV_ITEMS = NAVIGATION_REGISTRY.filter((item) => !item.hiddenFromMa
 
 export function canAccessNavItem(user, item) {
   if (item.key === '/users' && user?.role === 'client_staff') return false;
+  if (item.sidebarKey && !isSidebarItemEnabled(user, item.sidebarKey)) return false;
   const moduleOk = item.module
     ? hasModule(user, item.module)
     : item.moduleAny

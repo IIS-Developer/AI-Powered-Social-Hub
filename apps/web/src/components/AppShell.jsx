@@ -29,7 +29,7 @@ import {
 import { Avatar, Badge, Layout, List, Menu, Space, Tooltip, Typography } from 'antd';
 import { useAuth } from '../context/AuthContext';
 import { apiRequest, getAccessToken, prefetchGet, SWAGGER_URL } from '../services/apiClient';
-import { canAccessNavItem, canAccessRoute, hasModule, hasPermission, NAV_ITEMS, ROUTE_ACCESS } from '../lib/permissions';
+import { canAccessNavItem, canAccessRoute, hasModule, hasPermission, isSidebarItemEnabled, NAV_ITEMS, ROUTE_ACCESS } from '../lib/permissions';
 import { getNavItemByPath, getPageDocumentTitle } from '../lib/navigation';
 import { PERMISSIONS } from '@social-hub/shared';
 import { getCurrentShopSlug, useRootPlatformUrl } from '../lib/domain';
@@ -410,6 +410,7 @@ function AppShellInner({ children }) {
   const navChildrenFor = (groupKey) =>
     NAV_ITEMS.filter((item) => {
       if (item.group !== groupKey) return false;
+      if (item.sidebarKey && !isSidebarItemEnabled(user, item.sidebarKey)) return false;
       const moduleOk = item.module
         ? hasModule(user, item.module)
         : item.moduleAny?.length
@@ -563,29 +564,33 @@ function AppShellInner({ children }) {
         },
       ]
     : [
-        (() => {
-          const dashAllowed = !user || canAccessRoute(user, '/dashboard');
-          return {
-            key: '/dashboard',
-            icon: dashAllowed ? (
-              <Link
-                href="/dashboard"
-                aria-label="Overview"
-                style={{ display: 'inline-flex', alignItems: 'center', color: 'inherit' }}
-              >
-                <DashboardOutlined style={{ color: '#7B68EE' }} />
-              </Link>
-            ) : (
-              <DashboardOutlined style={{ color: '#7B68EE' }} />
-            ),
-            label: (
-              <span style={{ opacity: dashAllowed ? 1 : 0.45, display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                {dashAllowed ? <Link href="/dashboard">Overview</Link> : <span>Overview</span>}
-                {!dashAllowed && <LockOutlined style={{ fontSize: 11, color: 'var(--neu-muted)' }} />}
-              </span>
-            ),
-          };
-        })(),
+        ...(isSidebarItemEnabled(user, 'dashboard')
+          ? [
+              (() => {
+                const dashAllowed = !user || canAccessRoute(user, '/dashboard');
+                return {
+                  key: '/dashboard',
+                  icon: dashAllowed ? (
+                    <Link
+                      href="/dashboard"
+                      aria-label="Overview"
+                      style={{ display: 'inline-flex', alignItems: 'center', color: 'inherit' }}
+                    >
+                      <DashboardOutlined style={{ color: '#7B68EE' }} />
+                    </Link>
+                  ) : (
+                    <DashboardOutlined style={{ color: '#7B68EE' }} />
+                  ),
+                  label: (
+                    <span style={{ opacity: dashAllowed ? 1 : 0.45, display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                      {dashAllowed ? <Link href="/dashboard">Overview</Link> : <span>Overview</span>}
+                      {!dashAllowed && <LockOutlined style={{ fontSize: 11, color: 'var(--neu-muted)' }} />}
+                    </span>
+                  ),
+                };
+              })(),
+            ]
+          : []),
         ...NAV_GROUPS.map((g) => {
           const children = navChildrenFor(g.key);
           return children.length > 0

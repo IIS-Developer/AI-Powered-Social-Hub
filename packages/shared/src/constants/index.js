@@ -5,3 +5,4 @@ export * from './fieldTypes.js';
 export * from './statuses.js';
 export * from './landingContent.js';
 export * from './clientLimits.js';
+export * from './sidebar.js';

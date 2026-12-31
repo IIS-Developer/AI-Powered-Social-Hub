@@ -1,11 +1,12 @@
 import crypto from 'node:crypto';
-import { ACTOR_TYPES, USER_ROLES } from '@social-hub/shared';
+import { ACTOR_TYPES, resolveSidebarConfig, USER_ROLES } from '@social-hub/shared';
 import { query, withTransaction } from '../../config/db.js';
 import { env } from '../../config/env.js';
 import { recordAuditLog } from '../../services/audit.service.js';
 import { whatsappProvider } from '../whatsapp/whatsappProvider.adapter.js';
 import { invalidateAuthContextUser } from '../../services/authContextCache.js';
 import { loadUserPermissions } from '../../services/permissions.service.js';
+import { getGlobalSidebarConfig } from '../../services/sidebarSettings.service.js';
 import { AppError } from '../../utils/appError.js';
 import { hashToken, signAccessToken, signRefreshToken, verifyRefreshToken } from '../../utils/jwt.js';
 import { verifyPassword } from '../../utils/password.js';
@@ -194,7 +195,8 @@ export async function loginUser({ email, password, clientCode, deviceName, devic
     ? await query(
         `SELECT u.id, u.client_id, u.full_name, u.email, u.password_hash, u.user_type, u.is_active, u.deleted_at,
                 c.client_code, c.name AS client_name, c.status AS client_status,
-                c.is_active AS client_is_active, c.deleted_at AS client_deleted_at
+                c.is_active AS client_is_active, c.deleted_at AS client_deleted_at,
+                c.sidebar_config AS client_sidebar_config
          FROM client_users u
          JOIN clients c ON c.id = u.client_id
          WHERE LOWER(c.client_code) = $1 AND LOWER(u.email) = $2`,
@@ -203,7 +205,8 @@ export async function loginUser({ email, password, clientCode, deviceName, devic
     : await query(
         `SELECT u.id, u.client_id, u.full_name, u.email, u.password_hash, u.user_type, u.is_active, u.deleted_at,
                 c.client_code, c.name AS client_name, c.status AS client_status,
-                c.is_active AS client_is_active, c.deleted_at AS client_deleted_at
+                c.is_active AS client_is_active, c.deleted_at AS client_deleted_at,
+                c.sidebar_config AS client_sidebar_config
          FROM client_users u
          JOIN clients c ON c.id = u.client_id
          WHERE LOWER(u.email) = $1 AND u.deleted_at IS NULL AND c.deleted_at IS NULL`,
@@ -326,11 +329,13 @@ export async function loginUser({ email, password, clientCode, deviceName, devic
     });
   }
 
-  const [permResult, modRes] = await Promise.all([
+  const [permResult, modRes, globalSidebarConfig] = await Promise.all([
     loadUserPermissions(user.client_id, user.id, user.user_type),
     query(`SELECT module_key FROM client_modules WHERE client_id = $1 AND is_enabled = TRUE`, [user.client_id]),
+    getGlobalSidebarConfig(),
   ]);
   const permCodes = permResult.permissions;
+  const sidebarConfig = resolveSidebarConfig(globalSidebarConfig, user.client_sidebar_config);
 
   await logLoginAttempt({ clientId: user.client_id, actorType: ACTOR_TYPES.CLIENT_USER, actorId: user.id, email: normalizedEmail, status: 'success', req });
   await recordAuditLog({
@@ -358,6 +363,7 @@ export async function loginUser({ email, password, clientCode, deviceName, devic
       clientName: user.client_name,
       permissions: permCodes,
       enabledModules: modRes.rows.map((r) => r.module_key),
+      sidebarConfig,
       requireSendVerification: Boolean(env.requireSendVerification),
     },
   };

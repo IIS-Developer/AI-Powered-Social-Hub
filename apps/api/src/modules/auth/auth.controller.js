@@ -1,6 +1,7 @@
-import { ACTOR_TYPES, loginSchema, refreshTokenSchema } from '@social-hub/shared';
+import { ACTOR_TYPES, loginSchema, refreshTokenSchema, USER_ROLES } from '@social-hub/shared';
 import { query } from '../../config/db.js';
 import { env } from '../../config/env.js';
+import { getEffectiveSidebarConfigForClient } from '../../services/sidebarSettings.service.js';
 import { AppError } from '../../utils/appError.js';
 import { sendSuccess } from '../../utils/apiResponse.js';
 import { parseCookies } from '../../utils/jwt.js';
@@ -178,14 +179,22 @@ export async function logout(req, res, next) {
 
 export async function me(req, res, next) {
   try {
+    res.set('Cache-Control', 'no-store');
     let limits = null;
+    let sidebarConfig = null;
     if (req.auth.clientId) {
-      const limitRes = await query(
-        `SELECT max_users, max_devices_per_user, max_whatsapp_accounts, max_monthly_messages, max_monthly_pdfs, max_storage_mb
-         FROM client_limits WHERE client_id = $1`,
-        [req.auth.clientId]
-      );
+      const [limitRes, resolvedSidebar] = await Promise.all([
+        query(
+          `SELECT max_users, max_devices_per_user, max_whatsapp_accounts, max_monthly_messages, max_monthly_pdfs, max_storage_mb
+           FROM client_limits WHERE client_id = $1`,
+          [req.auth.clientId]
+        ),
+        req.auth.role !== USER_ROLES.SUPER_ADMIN
+          ? getEffectiveSidebarConfigForClient(req.auth.clientId)
+          : Promise.resolve(null),
+      ]);
       limits = limitRes.rows[0] || null;
+      sidebarConfig = resolvedSidebar;
     }
 
     return sendSuccess(res, {
@@ -193,6 +202,7 @@ export async function me(req, res, next) {
       data: {
         user: {
           ...req.auth,
+          ...(sidebarConfig ? { sidebarConfig } : {}),
           requireSendVerification: Boolean(env.requireSendVerification),
         },
         limits,

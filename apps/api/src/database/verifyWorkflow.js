@@ -3,6 +3,7 @@ import { pool } from '../config/db.js';
 const EXPECTED_TABLES = [
   // 1. Core & clients
   'system_admins', 'clients', 'client_limits', 'subscriptions', 'client_modules', 'system_settings',
+  'platform_sidebar_settings',
   // 2. Users & permissions
   'client_users', 'roles', 'permissions', 'role_permissions', 'user_roles',
   'user_permission_overrides', 'user_devices', 'login_history', 'send_verification_tokens',

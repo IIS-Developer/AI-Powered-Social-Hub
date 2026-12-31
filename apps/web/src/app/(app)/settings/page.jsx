@@ -6,6 +6,7 @@ import {
   DatabaseOutlined,
   EditOutlined,
   GlobalOutlined,
+  MenuOutlined,
   MessageOutlined,
   PlusOutlined,
 } from '@ant-design/icons';
@@ -22,6 +23,7 @@ import {
 } from 'antd';
 import AppShell from '../../../components/AppShell';
 import LandingPageEditor from '../../../components/LandingPageEditor';
+import SidebarAccessEditor from '../../../components/SidebarAccessEditor';
 import AdminDataBackupTab from '../../../components/super-admin/AdminDataBackupTab';
 import { useAuth } from '../../../context/AuthContext';
 import { useSessionTab } from '../../../hooks/useSessionTab';
@@ -394,6 +396,7 @@ export default function SettingsPage() {
                 options={[
                   { label: 'Message Templates', value: 'templates', icon: <MessageOutlined /> },
                   { label: 'Landing Page', value: 'landing', icon: <GlobalOutlined /> },
+                  { label: 'Sidebar Access', value: 'sidebar-access', icon: <MenuOutlined /> },
                   { label: 'Data & Backup', value: 'data-backup', icon: <DatabaseOutlined /> },
                 ]}
               />
@@ -427,6 +430,8 @@ export default function SettingsPage() {
 
         {isSuperAdmin && activeTab === 'landing' ? (
           <LandingPageEditor />
+        ) : isSuperAdmin && activeTab === 'sidebar-access' ? (
+          <SidebarAccessEditor />
         ) : isSuperAdmin && activeTab === 'data-backup' ? (
           <AdminDataBackupTab />
         ) : (

@@ -15,6 +15,7 @@ export const NAVIGATION_REGISTRY = [
   {
     key: '/dashboard',
     path: '/dashboard',
+    sidebarKey: 'dashboard',
     label: 'Overview',
     description: 'Workspace health, key metrics, and quick navigation.',
     group: 'main',
@@ -32,6 +33,7 @@ export const NAVIGATION_REGISTRY = [
   {
     key: '/contacts',
     path: '/contacts',
+    sidebarKey: 'contacts',
     label: 'Contacts & Groups',
     description: 'Manage audience contacts, smart Excel imports, and recipient groups.',
     group: 'audience',
@@ -42,6 +44,7 @@ export const NAVIGATION_REGISTRY = [
   {
     key: '/users',
     path: '/users',
+    sidebarKey: 'users',
     label: 'Team & Permissions',
     description: 'Invite team members, assign roles, and configure module permissions.',
     group: 'audience',
@@ -52,6 +55,7 @@ export const NAVIGATION_REGISTRY = [
   {
     key: '/dynamic-fields',
     path: '/dynamic-fields',
+    sidebarKey: 'dynamic_fields',
     label: 'Custom Fields',
     description: 'Define custom contact attributes used in forms, Excel imports, and PDFs.',
     group: 'audience',
@@ -62,6 +66,7 @@ export const NAVIGATION_REGISTRY = [
   {
     key: '/whatsapp',
     path: '/whatsapp',
+    sidebarKey: 'whatsapp',
     label: 'WhatsApp',
     description: 'Link sender phones, monitor session status, and review sent message history.',
     group: 'campaigns',
@@ -72,6 +77,7 @@ export const NAVIGATION_REGISTRY = [
   {
     key: '/campaigns',
     path: '/campaigns',
+    sidebarKey: 'campaigns',
     label: 'Message Campaigns',
     description: 'Create bulk WhatsApp campaigns, upload Excel lists, and track delivery.',
     group: 'campaigns',
@@ -82,6 +88,7 @@ export const NAVIGATION_REGISTRY = [
   {
     key: '/template-studio',
     path: '/template-studio',
+    sidebarKey: 'template_studio',
     label: 'Template Studio',
     description: 'Place dynamic fields on PDF templates, generate batches, and deliver via WhatsApp.',
     group: 'campaigns',
@@ -92,6 +99,7 @@ export const NAVIGATION_REGISTRY = [
   {
     key: '/reports',
     path: '/reports',
+    sidebarKey: 'reports',
     label: 'Reports',
     description: 'Inspect delivery logs, campaign metrics, audit trails, and platform error logs.',
     group: 'campaigns',
@@ -102,6 +110,7 @@ export const NAVIGATION_REGISTRY = [
   {
     key: '/settings',
     path: '/settings',
+    sidebarKey: 'settings',
     label: 'Settings',
     description: 'Manage reusable message templates and landing page content.',
     group: 'campaigns',
