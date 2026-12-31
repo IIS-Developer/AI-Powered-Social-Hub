@@ -118,7 +118,7 @@ export default function BrandedShopLoginPage() {
     <AuthLoginCard
       icon={<SafetyCertificateOutlined />}
       title={workspace.name}
-      titleExtra={<StatusTag color="purple" value={workspace.slug} label={workspace.slug} />}
+      titleExtra={<StatusTag tone="accent" label={workspace.slug} />}
       subtitle="Sign in to your organization shop"
       emailName="workspace_email"
       passwordName="workspace_password"

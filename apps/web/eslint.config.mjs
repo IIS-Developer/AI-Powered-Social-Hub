@@ -25,7 +25,7 @@ export default defineConfig([
                     paths: [
                         {
                             name: 'antd',
-                            importNames: ['Button', 'Select', 'Dropdown', 'Table', 'Modal', 'Drawer', 'Tabs', 'Tag', 'Input', 'Form'],
+                            importNames: ['Button', 'Select', 'Dropdown', 'Table', 'Modal', 'Drawer', 'Tabs', 'Tag', 'Badge', 'Input', 'Form'],
                             message: 'Import UI primitives from components/shared instead of directly from antd.',
                         },
                     ],

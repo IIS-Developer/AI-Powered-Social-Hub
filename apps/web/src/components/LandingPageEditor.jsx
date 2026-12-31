@@ -830,9 +830,9 @@ export default function LandingPageEditor() {
               <Text strong style={{ fontSize: 16 }}>
                 Public Landing Page Content
               </Text>
-              {dirty && <StatusTag color="orange" value="Unsaved Changes" label="Unsaved Changes" />}
+              {dirty && <StatusTag tone="warning" label="Unsaved Changes" />}
               {!dirty && updatedAt && (
-                <StatusTag color="green" value={`Published ${new Date(updatedAt).toLocaleDateString()}`} label={`Published ${new Date(updatedAt).toLocaleDateString()}`} />
+                <StatusTag tone="success" label={`Published ${new Date(updatedAt).toLocaleDateString()}`} />
               )}
             </Space>
             <div>

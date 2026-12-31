@@ -417,7 +417,7 @@ export default function DashboardPage() {
                               rowKey="id"
                               dataSource={adminDashboard.recentAuditLogs || []}
                               columns={[
-                                { title: 'Action', dataIndex: 'action', render: (a) => <StatusTag value={a} color="purple" /> },
+                                { title: 'Action', dataIndex: 'action', render: (a) => <StatusTag status={a} /> },
                                 { title: 'Actor', dataIndex: 'actor_type' },
                                 { title: 'Target', dataIndex: 'entity_type' },
                                 {
@@ -466,9 +466,9 @@ export default function DashboardPage() {
                                 whats_new: "What's New",
                               };
                               const list = (user.enabledModules || []).filter((m) => m !== 'dashboard');
-                              if (list.length === 0) return <StatusTag color="blue" value="Standard Workspace" label="Standard Workspace" />;
+                              if (list.length === 0) return <StatusTag tone="neutral" label="Standard Workspace" />;
                               return list.map((m) => (
-                                <StatusTag key={m} color="blue" value={MODULE_NAMES[m] || m} label={MODULE_NAMES[m] || m} />
+                                <StatusTag key={m} tone="accent" label={MODULE_NAMES[m] || m} />
                               ));
                             })()}
                           </Space>
@@ -493,7 +493,7 @@ export default function DashboardPage() {
                             render: (v, rec) => (
                               <Space>
                                 <Text>{v || 'Browser'}</Text>
-                                {rec.isCurrent && <StatusTag color="green" value="Current" label="Current" />}
+                                {rec.isCurrent && <StatusTag status="current" />}
                               </Space>
                             ),
                           },
@@ -543,7 +543,7 @@ export default function DashboardPage() {
                                   dataSource={blueprint.fontTestReport.samples}
                                   renderItem={(item) => (
                                     <List.Item>
-                                      <StatusTag color="blue" value={item.script} label={item.script} />
+                                      <StatusTag tone="info" label={item.script} />
                                       <Text>{item.text}</Text>
                                     </List.Item>
                                   )}

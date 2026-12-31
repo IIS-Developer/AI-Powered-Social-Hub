@@ -26,14 +26,14 @@ import {
   SettingOutlined,
   TeamOutlined,
 } from '@ant-design/icons';
-import { Avatar, Badge, Layout, List, Menu, Space, Tooltip, Typography } from 'antd';
+import { Avatar, Layout, List, Menu, Space, Tooltip, Typography } from 'antd';
 import { useAuth } from '../context/AuthContext';
 import { apiRequest, getAccessToken, prefetchGet, SWAGGER_URL } from '../services/apiClient';
 import { canAccessNavItem, canAccessRoute, hasModule, hasPermission, isSidebarItemEnabled, NAV_ITEMS, ROUTE_ACCESS } from '../lib/permissions';
 import { getNavItemByPath, getPageDocumentTitle } from '../lib/navigation';
 import { PERMISSIONS } from '@social-hub/shared';
 import { getCurrentShopSlug, useRootPlatformUrl } from '../lib/domain';
-import { AppButton, AppInput, AppSelect, FormModal, PageActionsSlot, PageToolbarProvider, StatusTag } from './shared';
+import { AppBadge, AppButton, AppInput, AppSelect, FormModal, PageActionsSlot, PageToolbarProvider, StatusTag } from './shared';
 import SocketStatusChip from './SocketStatusChip';
 
 const { Header, Sider, Content } = Layout;
@@ -756,10 +756,10 @@ function AppShellInner({ children }) {
               </div>
             )}
             {user?.role === 'super_admin' && (
-              <StatusTag color="purple" value="Super Admin" label="Super Admin" />
+              <StatusTag tone="accent" label="Super Admin" />
             )}
             {user && user.role !== 'super_admin' && (
-              <StatusTag color="blue" value={user.clientName || user.clientCode} label={user.clientName || user.clientCode} />
+              <StatusTag tone="accent" label={user.clientName || user.clientCode} />
             )}
             <SocketStatusChip />
           </Space>
@@ -770,7 +770,7 @@ function AppShellInner({ children }) {
             <AppButton icon={<HomeOutlined style={{ color: '#2563EB' }} />} onClick={() => router.push(landingHref)}>
               Landing
             </AppButton>
-            <Badge dot={unseenIds.length > 0} offset={[-4, 4]}>
+            <AppBadge dot={unseenIds.length > 0} offset={[-4, 4]}>
               <AppButton
                 aria-label="Open What's New release notes"
                 icon={<BellOutlined style={{ color: '#D97706' }} />}
@@ -778,7 +778,7 @@ function AppShellInner({ children }) {
               >
                 Updates
               </AppButton>
-            </Badge>
+            </AppBadge>
 
             {user ? (
               <>
@@ -903,8 +903,8 @@ function AppShellInner({ children }) {
               filteredReleases.map((rel) => (
                 <div key={rel.id || rel.version} className="inset">
                   <Space style={{ marginBottom: 6 }}>
-                    <StatusTag color="purple" value={`v${rel.version}`} label={`v${rel.version}`} />
-                    {rel.module_key && <StatusTag value={rel.module_key} label={rel.module_key} />}
+                    <StatusTag tone="accent" label={`v${rel.version}`} />
+                    {rel.module_key && <StatusTag tone="accent" label={rel.module_key} />}
                     <Text type="secondary">{String(rel.release_date || '').slice(0, 10)}</Text>
                   </Space>
                   <Title level={5} style={{ margin: '0 0 6px 0' }}>

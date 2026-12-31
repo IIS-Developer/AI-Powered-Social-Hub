@@ -617,10 +617,10 @@ export default function WhatsAppPage() {
             dataIndex: 'status',
             render: (s, rec) => {
               const label = getAccountStatusLabel(s, rec.live_status);
-              if (label === 'ACTIVE') return <StatusDot status="ACTIVE" color="green" />;
-              if (label === 'QR READY') return <StatusDot status="QR READY" color="processing" />;
-              if (label === 'CONNECTING') return <StatusDot status="CONNECTING" color="blue" />;
-              return <StatusDot status="OFFLINE" color="default" />;
+              if (label === 'ACTIVE') return <StatusDot status="active" />;
+              if (label === 'QR READY') return <StatusDot status="qr_ready" />;
+              if (label === 'CONNECTING') return <StatusDot status="connecting" />;
+              return <StatusDot status="offline" />;
             },
           },
           { title: 'Sent Today', render: (_, rec) => `${rec.messages_sent_today} / ${rec.daily_cap}` },

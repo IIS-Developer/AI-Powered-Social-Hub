@@ -295,17 +295,12 @@ export default function AdminDataBackupTab() {
         dataSource={jobs}
         columns={[
           { title: 'Job', dataIndex: 'id', width: 70, render: (id) => `#${id}` },
-          { title: 'Type', dataIndex: 'job_type', width: 95, render: (t) => <StatusTag value={t} color={t === 'restore' ? 'orange' : 'purple'} /> },
+          { title: 'Type', dataIndex: 'job_type', width: 95, render: (t) => <StatusTag status={t} /> },
           {
             title: 'Status',
             dataIndex: 'status',
             width: 120,
-            render: (s) => (
-              <StatusTag
-                value={s}
-                color={s === 'completed' ? 'green' : s === 'failed' ? 'red' : 'processing'}
-              />
-            ),
+            render: (s) => <StatusTag status={s} />,
           },
           {
             title: 'Progress',

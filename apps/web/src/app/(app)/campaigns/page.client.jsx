@@ -1281,7 +1281,7 @@ export default function MessageCampaignsPage() {
                                     {excelSheet.rows.slice(0, 3).map((r) => (
                                       <div key={r._rowNumber} style={{ fontSize: 12, marginBottom: 4 }}>
                                         <Text strong>Row {r._rowNumber}:</Text>{' '}
-                                        {String(r[excelMessageColumn] ?? '').trim() || <StatusTag value="Empty" label="Empty" color="red" />}
+                                        {String(r[excelMessageColumn] ?? '').trim() || <StatusTag status="empty" />}
                                       </div>
                                     ))}
                                   </div>
@@ -1368,7 +1368,7 @@ export default function MessageCampaignsPage() {
                                       <div>
                                         Malformed / unclosed placeholder{malformedTokens.length > 1 ? 's' : ''}:{' '}
                                         {malformedTokens.map((t) => (
-                                          <StatusTag key={t} value={t} label={t} color="error" style={{ marginInline: 2, fontFamily: 'monospace' }} />
+                                          <StatusTag key={t} tone="danger" label={t} style={{ marginInline: 2, fontFamily: 'monospace' }} />
                                         ))}
                                         — close or remove braces to send.
                                       </div>
@@ -1377,7 +1377,7 @@ export default function MessageCampaignsPage() {
                                       <div style={{ marginTop: malformedTokens.length > 0 ? 4 : 0 }}>
                                         Missing Excel column{missingExcelTags.length > 1 ? 's' : ''} for{' '}
                                         {missingExcelTags.map((t) => (
-                                          <StatusTag key={t} value={`{${t}}`} label={`{${t}}`} color="error" style={{ marginInline: 2, fontFamily: 'monospace' }} />
+                                          <StatusTag key={t} tone="danger" label={`{${t}}`} style={{ marginInline: 2, fontFamily: 'monospace' }} />
                                         ))}
                                         — fix or allow sending with blanks.
                                         {malformedTokens.length === 0 && (
@@ -1400,10 +1400,10 @@ export default function MessageCampaignsPage() {
                                         {excelSheet.columns.slice(0, 6).map((col) => (
                                           <StatusTag
                                             key={col}
-                                            value={`+${col}`}
+                                            tone="neutral"
+                                            size="small"
                                             label={`+${col}`}
-                                            color="default"
-                                            style={{ cursor: 'pointer', margin: 0, fontSize: 11 }}
+                                            style={{ cursor: 'pointer' }}
                                             onClick={() => insertExcelTagAtCursor(`{${col}}`)}
                                           />
                                         ))}
@@ -1534,8 +1534,7 @@ export default function MessageCampaignsPage() {
                               {mediaAttachment && (
                                 <>
                                   <StatusTag
-                                    color="purple"
-                                    value={`${mediaAttachment.mediaType.toUpperCase()}: ${mediaAttachment.mediaFilename}${mediaAttachment.mediaDurationSec ? ` (${Math.round(mediaAttachment.mediaDurationSec)}s / 30s max)` : ''}`}
+                                    tone="accent"
                                     label={`${mediaAttachment.mediaType.toUpperCase()}: ${mediaAttachment.mediaFilename}${mediaAttachment.mediaDurationSec ? ` (${Math.round(mediaAttachment.mediaDurationSec)}s / 30s max)` : ''}`}
                                   />
                                   <AppButton size="small" danger onClick={() => setMediaAttachment(null)}>
@@ -1906,7 +1905,7 @@ export default function MessageCampaignsPage() {
                           <div style={{ fontWeight: 600, fontSize: 14 }}>{activeRow.full_name || 'Recipient'}</div>
                           <div style={{ fontSize: 11.5, opacity: 0.85 }}>{activeRow.mobile_number}</div>
                         </div>
-                        <StatusTag color="green" value="WhatsApp Preview" label="WhatsApp Preview" style={{ margin: 0 }} />
+                        <StatusTag tone="success" label="WhatsApp Preview" />
                       </div>
                       <div style={{ padding: '18px 16px', minHeight: 120, display: 'flex', justifyContent: 'flex-end' }}>
                         <div

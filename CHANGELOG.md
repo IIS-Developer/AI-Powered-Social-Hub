@@ -3,6 +3,15 @@
 All notable changes to **AI Powered Social Hub** will be documented in this file.
 Versioning follows [Semantic Versioning](https://semver.org/) (`MAJOR.MINOR.PATCH`).
 
+## [1.3.0-unified-status-tags] - 2026-12-31
+
+### Changed
+- **Unified Status & Label Design System (`fix/unified-status-tags`)**:
+  - Defined six WCAG AA (>= 4.5:1) semantic label token sets (`--sh-tag-success-*`, `--sh-tag-info-*`, `--sh-tag-warning-*`, `--sh-tag-danger-*`, `--sh-tag-neutral-*`, `--sh-tag-accent-*`) and single shadow token `--sh-tag-shadow` in `apps/web/src/app/globals.css`.
+  - Replaced `apps/web/src/lib/statusColors.js` with `getStatusTone()`, `formatStatusLabel()`, `STATUS_TONES`, and `STATUS_TONE_PALETTE` (with backwards-compatible exports for `deliveryStatusColor`, `activeStatusColor`, `campaignStatusColor`).
+  - Extended `StatusTag` (`status`/`value`, `tone`, `size`, `dot`, `icon`, `formatter`, ref forwarding, ellipsis + `title` tooltip) and delegated `StatusDot` to `<StatusTag dot />`.
+  - Migrated all pages and components (`contacts`, `campaigns`, `dashboard`, `reports`, `users`, `super-admin`, `template-studio`, `settings`, `whatsapp`, `database-design`, `dev/components`, `AppShell`, `AdminErrorLogsTab`, `AdminDataBackupTab`, `SidebarAccessEditor`, `LandingPageEditor`, `SocketStatusChip`, `LandingInteractive`, `page.jsx`), removed `.neu-badge*` and `.ant-tag` overrides, added `Badge` to ESLint `no-restricted-imports`, and added `apps/api/tests/statusTags.test.js` + `docs/status-style-audit.md`.
+
 ## [1.2.0-ui-overhaul-and-data-tools] - 2026-12-28
 
 ### Added & Changed

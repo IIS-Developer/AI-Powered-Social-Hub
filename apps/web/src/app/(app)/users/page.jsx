@@ -524,12 +524,11 @@ export default function UsersRolesPage() {
                     <div style={{ fontSize: 12, color: 'var(--neu-muted)' }}>{rec.email}</div>
                   </div>
                   <StatusTag
-                    value={ROLE_LABELS[rec.user_type] || 'Staff'}
+                    tone="accent"
                     label={ROLE_LABELS[rec.user_type] || 'Staff'}
-                    color={rec.user_type === 'client_admin' ? 'gold' : 'blue'}
                   />
                   {isSelf(rec) && (
-                    <StatusTag value="You" label="You" color="purple" />
+                    <StatusTag tone="accent" label="You" />
                   )}
                 </Space>
               ),

@@ -370,13 +370,13 @@ export default function SidebarAccessEditor() {
                 : isExplicitOverride
                   ? 'Override'
                   : 'Inherited';
-              const badgeColor = isGlobalScope
+              const badgeTone = isGlobalScope
                 ? badgeLabel === 'Global'
-                  ? 'blue'
-                  : 'default'
+                  ? 'info'
+                  : 'neutral'
                 : isExplicitOverride
-                  ? 'orange'
-                  : 'default';
+                  ? 'warning'
+                  : 'neutral';
 
               return (
                 <div
@@ -417,7 +417,7 @@ export default function SidebarAccessEditor() {
                         <Text type="secondary" code style={{ fontSize: 11.5 }}>
                           {item.path}
                         </Text>
-                        <StatusTag value={badgeLabel} label={badgeLabel} color={badgeColor} />
+                        <StatusTag tone={badgeTone} label={badgeLabel} />
                       </Space>
                       {item.description && (
                         <Text type="secondary" style={{ fontSize: 12, display: 'block', marginTop: 2 }}>

@@ -845,11 +845,11 @@ export default function ContactsPage() {
                                   onChange={(checked) => handleToggleOptOut(rec, checked)}
                                 />
                                 {rec.is_opted_out ? (
-                                  <span className="neu-badge neu-badge--danger">Opted Out</span>
+                                  <StatusTag status="opted_out" />
                                 ) : rec.consent_given ? (
-                                  <span className="neu-badge neu-badge--success">Consented</span>
+                                  <StatusTag status="consented" />
                                 ) : (
-                                  <span className="neu-badge neu-badge--warning">No Consent</span>
+                                  <StatusTag status="no_consent" />
                                 )}
                               </Space>
                             ),
@@ -858,9 +858,9 @@ export default function ContactsPage() {
                             title: 'WhatsApp',
                             dataIndex: 'whatsapp_status',
                             render: (ws) => {
-                              if (ws === 'on_whatsapp') return <StatusDot status="On WhatsApp" color="green" />;
-                              if (ws === 'not_on_whatsapp') return <StatusDot status="Not on WhatsApp" color="red" />;
-                              return <StatusDot status="Unchecked" color="default" />;
+                              if (ws === 'on_whatsapp') return <StatusDot status="on_whatsapp" />;
+                              if (ws === 'not_on_whatsapp') return <StatusDot status="not_on_whatsapp" />;
+                              return <StatusDot status="unchecked" />;
                             },
                           },
                           {
@@ -1058,21 +1058,21 @@ export default function ContactsPage() {
                                 title: 'Sync Status',
                                 dataIndex: 'syncStatus',
                                 render: (st) => {
-                                  if (st === 'new') return <StatusTag value="New" label="New" color="green" icon={<CheckCircleOutlined />} />;
-                                  if (st === 'already_added') return <StatusTag value="Already Added" label="Already Added" color="blue" />;
-                                  if (st === 'duplicate_in_file') return <StatusTag value="Duplicate in File" label="Duplicate in File" color="orange" />;
-                                  return <StatusTag value="Invalid" label="Invalid" color="red" icon={<CloseCircleOutlined />} />;
+                                  if (st === 'new') return <StatusTag status="new" icon={<CheckCircleOutlined />} />;
+                                  if (st === 'already_added') return <StatusTag status="already_added" />;
+                                  if (st === 'duplicate_in_file') return <StatusTag status="duplicate_in_file" />;
+                                  return <StatusTag status="invalid" icon={<CloseCircleOutlined />} />;
                                 },
                               },
                               {
                                 title: 'WhatsApp Status',
                                 dataIndex: 'whatsappStatus',
                                 render: (ws) => {
-                                  if (ws === 'on_whatsapp') return <StatusDot status="On WhatsApp" color="green" />;
-                                  if (ws === 'not_on_whatsapp') return <StatusDot status="Not on WhatsApp" color="red" />;
+                                  if (ws === 'on_whatsapp') return <StatusDot status="on_whatsapp" />;
+                                  if (ws === 'not_on_whatsapp') return <StatusDot status="not_on_whatsapp" />;
                                   return (
                                     <Tooltip title="WhatsApp sender was offline or skipped">
-                                      <StatusDot status="Unchecked" color="default" />
+                                      <StatusDot status="unchecked" />
                                     </Tooltip>
                                   );
                                 },
@@ -1148,7 +1148,7 @@ export default function ContactsPage() {
                         })}
                         columns={[
                           { title: 'Group Name', dataIndex: 'name' },
-                          { title: 'Members', dataIndex: 'member_count', render: (c) => <StatusTag value={String(c)} label={String(c)} color="purple" /> },
+                          { title: 'Members', dataIndex: 'member_count', render: (c) => <StatusTag tone="accent" label={String(c)} /> },
                           {
                             title: 'Created',
                             dataIndex: 'created_at',

@@ -17,6 +17,7 @@ import {
 } from '@ant-design/icons';
 import { DEFAULT_LANDING_CONTENT, mergeLandingContent } from '@social-hub/shared';
 import LandingReveal from '../components/LandingReveal';
+import { StatusTag } from '../components/shared';
 import {
   FaqAccordion,
   HeroMiniDemo,
@@ -98,9 +99,7 @@ export default async function LandingPage() {
           <div className="neu-card" style={{ padding: '32px 28px', borderRadius: '1.75rem' }}>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(310px, 1fr))', gap: 32, alignItems: 'center' }}>
               <div>
-                <span className="neu-badge neu-badge--success lp-anim" style={{ marginBottom: 14, '--lp-delay': '40ms' }}>
-                  <SafetyCertificateOutlined /> {hero.badge}
-                </span>
+                <StatusTag tone="success" icon={<SafetyCertificateOutlined />} label={hero.badge} className="lp-anim" style={{ marginBottom: 14, '--lp-delay': '40ms' }} />
                 <h1 className="lp-anim" style={{ margin: '0 0 14px 0', fontSize: 'clamp(2rem, 3.6vw, 2.75rem)', lineHeight: 1.15, color: 'var(--neu-heading)', '--lp-delay': '90ms' }}>
                   {hero.headline}
                 </h1>
@@ -246,7 +245,7 @@ export default async function LandingPage() {
                         <CheckOutlined />
                       </span>
                       {plan.isPopular && (
-                        <span className="neu-badge neu-badge--success">{plan.badge || 'Most Popular'}</span>
+                        <StatusTag tone="success" label={plan.badge || 'Most Popular'} />
                       )}
                     </div>
                     <h3 style={{ margin: '0 0 4px 0', fontSize: 21 }}>{plan.name}</h3>

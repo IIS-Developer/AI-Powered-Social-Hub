@@ -803,13 +803,13 @@ export default function SuperAdminPage() {
                           return true;
                         })}
                       columns={[
-                        { title: 'Version', dataIndex: 'version', render: (v) => <StatusTag value={`v${v}`} label={`v${v}`} color="purple" /> },
+                        { title: 'Version', dataIndex: 'version', render: (v) => <StatusTag tone="accent" label={`v${v}`} /> },
                         { title: 'Title', dataIndex: 'title' },
                         { title: 'Module', dataIndex: 'module_key', render: (m) => m || 'All' },
                         {
                           title: 'Targets',
                           dataIndex: 'targets',
-                          render: (ts) => (ts || []).map((t, idx) => <StatusTag key={idx} value={t.targetType} label={t.targetType} />),
+                          render: (ts) => (ts || []).map((t, idx) => <StatusTag key={idx} tone="accent" label={t.targetType} />),
                         },
                         { title: 'Views', dataIndex: 'view_count' },
                         {
@@ -1294,8 +1294,7 @@ export default function SuperAdminPage() {
                 </div>
                 <Space size={8} wrap>
                   <StatusTag
-                    color={adminDeniedCodes.length === 0 ? 'green' : 'orange'}
-                    value={adminDeniedCodes.length === 0 ? 'Full Access' : `${adminDeniedCodes.length} restricted`}
+                    tone={adminDeniedCodes.length === 0 ? 'success' : 'warning'}
                     label={adminDeniedCodes.length === 0 ? 'Full Access' : `${adminDeniedCodes.length} restricted`}
                   />
                   {adminDeniedCodes.length > 0 && (
@@ -1327,7 +1326,7 @@ export default function SuperAdminPage() {
                             <Space size={6}>
                               <Text strong style={{ fontSize: 14 }}>{group.title}</Text>
                               {deniedInGroup > 0 && (
-                                <StatusTag color="orange" value={`${deniedInGroup} denied`} label={`${deniedInGroup} denied`} />
+                                <StatusTag tone="warning" label={`${deniedInGroup} denied`} />
                               )}
                             </Space>
                             <Switch
@@ -1401,8 +1400,8 @@ export default function SuperAdminPage() {
         {previewRelease && (
           <div className="inset">
             <Space style={{ marginBottom: 8 }}>
-              <StatusTag color="purple" value={`v${previewRelease.version}`} label={`v${previewRelease.version}`} />
-              <StatusTag color={previewRelease.status === 'published' ? 'green' : 'gold'} value={previewRelease.status} />
+              <StatusTag tone="accent" label={`v${previewRelease.version}`} />
+              <StatusTag status={previewRelease.status} />
               <Text type="secondary">{String(previewRelease.release_date || '').slice(0, 10)}</Text>
             </Space>
             <Title level={5} style={{ margin: '0 0 8px 0' }}>{previewRelease.title}</Title>

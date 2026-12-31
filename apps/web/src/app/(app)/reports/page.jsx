@@ -290,7 +290,7 @@ export default function ReportsPage() {
                             dataIndex: 'delivery_type',
                             width: 96,
                             render: (t) => (
-                              <StatusTag value={t === 'pdf' ? 'PDF' : 'Message'} label={t === 'pdf' ? 'PDF' : 'Message'} color={t === 'pdf' ? 'purple' : 'blue'} />
+                              <StatusTag tone={t === 'pdf' ? 'accent' : 'info'} label={t === 'pdf' ? 'PDF' : 'Message'} />
                             ),
                           },
                           {
@@ -463,7 +463,7 @@ export default function ReportsPage() {
                               dataIndex: 'job_name',
                               render: (name, rec) => (
                                 <Space size={6} wrap>
-                                  <StatusTag value={rec.job_type || 'Job'} label={rec.job_type || 'Job'} color="purple" />
+                                  <StatusTag tone="accent" label={rec.job_type || 'Job'} />
                                   <Text strong>{name || `#${rec.job_id ?? rec.id}`}</Text>
                                 </Space>
                               ),
@@ -480,7 +480,7 @@ export default function ReportsPage() {
                             {
                               title: 'Status',
                               dataIndex: 'status',
-                              render: (s) => <StatusTag value={s} color={s === 'partial' ? 'orange' : 'red'} />,
+                              render: (s) => <StatusTag status={s} />,
                             },
                             { title: 'Failed', dataIndex: 'failed_count' },
                             {
@@ -556,7 +556,7 @@ export default function ReportsPage() {
                                 );
                               })}
                               columns={[
-                                { title: 'Action', dataIndex: 'action', render: (a) => <StatusTag value={a} color="purple" /> },
+                                { title: 'Action', dataIndex: 'action', render: (a) => <StatusTag status={a} /> },
                                 {
                                   title: 'Actor',
                                   dataIndex: 'actor_type',

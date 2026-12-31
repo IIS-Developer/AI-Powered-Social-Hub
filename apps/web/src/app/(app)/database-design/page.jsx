@@ -86,7 +86,7 @@ export default function DatabaseDesignPage() {
                     <Space wrap>
                       <Text strong>{`${wf.step}. ${wf.title}`}</Text>
                       {wf.tables.map((t) => (
-                        <StatusTag key={t} color="purple" value={t} label={t} />
+                        <StatusTag key={t} tone="accent" label={t} />
                       ))}
                     </Space>
                   ),
@@ -130,16 +130,16 @@ export default function DatabaseDesignPage() {
                     {
                       title: 'Module Area',
                       dataIndex: 'area',
-                      render: (area) => <StatusTag color="blue" value={area} label={area} />,
+                      render: (area) => <StatusTag tone="info" label={area} />,
                     },
                     {
                       title: 'Multi-Tenant Scope',
                       dataIndex: 'tenantScoped',
                       render: (scoped) =>
                         scoped ? (
-                          <StatusTag color="green" value="client_id indexed" label="client_id indexed" />
+                          <StatusTag tone="success" label="client_id indexed" />
                         ) : (
-                          <StatusTag color="purple" value="Platform / Global" label="Platform / Global" />
+                          <StatusTag tone="accent" label="Platform / Global" />
                         ),
                     },
                     {

@@ -14,6 +14,7 @@ import {
 import { Collapse } from 'antd';
 import { DEFAULT_LANDING_CONTENT } from '@social-hub/shared';
 import { useAuth } from '../context/AuthContext';
+import { StatusTag } from './shared';
 
 export function LandingNavbar({ content }) {
   const { user, authReady } = useAuth();
@@ -103,9 +104,7 @@ export function HeroMiniDemo({ content }) {
         <span style={{ fontWeight: 700, fontSize: 15, color: 'var(--neu-heading)' }}>
           {wf.title}
         </span>
-        <span className="neu-badge neu-badge--success">
-          <CheckCircleOutlined /> {wf.rightBadge}
-        </span>
+        <StatusTag tone="success" icon={<CheckCircleOutlined />} label={wf.rightBadge} />
       </div>
 
       <div style={{ display: 'grid', gap: 12 }}>
@@ -234,9 +233,7 @@ export function UseCasesSection({ tabs }) {
       <div className="neu-inset" style={{ padding: 24 }}>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 20, alignItems: 'center' }}>
           <div>
-            <span className={`neu-badge ${active.key === 'schools' ? 'neu-badge--success' : 'neu-badge--warning'}`} style={{ marginBottom: 10 }}>
-              {active.title}
-            </span>
+            <StatusTag tone={active.key === 'schools' ? 'success' : 'warning'} label={active.title} style={{ marginBottom: 10 }} />
             <h3 style={{ margin: '0 0 8px 0', fontSize: 22, color: 'var(--neu-heading)' }}>{active.headline}</h3>
             <p style={{ margin: 0, color: 'var(--neu-text)', fontSize: 15, lineHeight: 1.6 }}>{active.summary}</p>
           </div>

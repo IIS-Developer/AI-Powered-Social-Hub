@@ -57,7 +57,7 @@ export { default as IconActionButton } from './IconActionButton';
 export { default as PageHeader } from './PageHeader';
 export { default as SectionErrorBoundary } from './SectionErrorBoundary';
 export { default as StatusTag } from './StatusTag';
-export { InlineAlert, StatusDot } from './feedback/FeedbackParts';
+export { AppBadge, InlineAlert, StatusDot } from './feedback/FeedbackParts';
 
 // Settings
 export { SettingRow, SettingsSection, SettingsTabs, ToggleRow } from './settings/SettingsParts';

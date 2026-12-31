@@ -9,20 +9,6 @@ import { ActionButton, AppButton, AppSelect, AppTable, ExportDataButton, FormMod
 
 const { Text } = Typography;
 
-const TYPE_COLORS = {
-  frontend: 'purple',
-  backend: 'red',
-  worker: 'orange',
-  whatsapp: 'green',
-  database: 'volcano',
-};
-
-const SEVERITY_COLORS = {
-  critical: 'red',
-  error: 'volcano',
-  warning: 'gold',
-};
-
 function formatIst(iso) {
   if (!iso) return '—';
   const d = new Date(iso);
@@ -118,12 +104,12 @@ export default function AdminErrorLogsTab() {
   return (
     <Space direction="vertical" size={12} style={{ width: '100%' }}>
       <Space wrap size={8}>
-        <StatusTag value={`Total: ${summary.total ?? total}`} label={`Total: ${summary.total ?? total}`} />
-        <StatusTag color="purple" value={`Frontend: ${summary.frontend_count ?? 0}`} label={`Frontend: ${summary.frontend_count ?? 0}`} />
-        <StatusTag color="red" value={`Backend: ${summary.backend_count ?? 0}`} label={`Backend: ${summary.backend_count ?? 0}`} />
-        <StatusTag color="orange" value={`Worker: ${summary.worker_count ?? 0}`} label={`Worker: ${summary.worker_count ?? 0}`} />
-        <StatusTag color="green" value={`WhatsApp: ${summary.whatsapp_count ?? 0}`} label={`WhatsApp: ${summary.whatsapp_count ?? 0}`} />
-        <StatusTag color="volcano" value={`DB: ${summary.database_count ?? 0}`} label={`DB: ${summary.database_count ?? 0}`} />
+        <StatusTag tone="neutral" label={`Total: ${summary.total ?? total}`} />
+        <StatusTag tone="accent" label={`Frontend: ${summary.frontend_count ?? 0}`} />
+        <StatusTag tone="danger" label={`Backend: ${summary.backend_count ?? 0}`} />
+        <StatusTag tone="warning" label={`Worker: ${summary.worker_count ?? 0}`} />
+        <StatusTag tone="success" label={`WhatsApp: ${summary.whatsapp_count ?? 0}`} />
+        <StatusTag tone="danger" label={`DB: ${summary.database_count ?? 0}`} />
       </Space>
 
       <Space wrap size={8} style={{ justifyContent: 'space-between', width: '100%' }}>
@@ -229,12 +215,12 @@ export default function AdminErrorLogsTab() {
           {
             title: 'Type',
             dataIndex: 'error_type',
-            render: (v) => <StatusTag value={v} color={TYPE_COLORS[v] || 'default'} />,
+            render: (v) => <StatusTag status={v} />,
           },
           {
             title: 'Severity',
             dataIndex: 'severity',
-            render: (v) => <StatusTag value={v} color={SEVERITY_COLORS[v] || 'default'} />,
+            render: (v) => <StatusTag status={v} />,
           },
           {
             title: 'Message',
@@ -311,9 +297,9 @@ export default function AdminErrorLogsTab() {
         {selectedLog && (
           <Space direction="vertical" size={10} style={{ width: '100%' }}>
             <Space wrap>
-              <StatusTag value={selectedLog.error_type} color={TYPE_COLORS[selectedLog.error_type] || 'default'} />
-              <StatusTag value={selectedLog.severity} color={SEVERITY_COLORS[selectedLog.severity] || 'default'} />
-              {selectedLog.http_status && <StatusTag value={`HTTP ${selectedLog.http_status}`} label={`HTTP ${selectedLog.http_status}`} />}
+              <StatusTag status={selectedLog.error_type} />
+              <StatusTag status={selectedLog.severity} />
+              {selectedLog.http_status && <StatusTag tone="neutral" label={`HTTP ${selectedLog.http_status}`} />}
               <Text type="secondary">{formatIst(selectedLog.created_at)}</Text>
             </Space>
             <div>

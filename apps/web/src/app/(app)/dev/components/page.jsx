@@ -99,13 +99,26 @@ export default function DevComponentsGalleryPage() {
         </FieldRow>
       </FormSection>
 
-      <FormSection title="Feedback & Status">
-        <Space wrap size={16}>
-          <StatusDot status="active" color="green" />
-          <StatusDot status="processing" color="blue" />
-          <StatusDot status="failed" color="red" />
-          <StatusTag value="completed" color="green" />
-          <StatusTag value="scheduled" color="purple" />
+      <FormSection title="Feedback & Status (All Tones & Sizes)">
+        <Space wrap size={10}>
+          <StatusTag status="consented" />
+          <StatusTag status="processing" />
+          <StatusTag status="pending" />
+          <StatusTag status="failed" />
+          <StatusTag status="cancelled" />
+          <StatusTag tone="accent" label="Client Admin" />
+        </Space>
+        <Space wrap size={10} style={{ marginTop: 10 }}>
+          <StatusDot status="active" />
+          <StatusDot status="qr_ready" />
+          <StatusDot status="unchecked" />
+          <StatusDot status="not_on_whatsapp" />
+          <StatusTag size="small" status="scheduled" label="Small Pill" />
+          <StatusTag
+            status="disconnected_with_error"
+            label="Very Long Status Label Truncates Cleanly With Tooltip"
+            style={{ maxWidth: 200 }}
+          />
         </Space>
         <InlineAlert type="info" message="Inline alert using design tokens." style={{ marginTop: 10 }} />
       </FormSection>

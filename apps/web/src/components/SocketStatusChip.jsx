@@ -42,11 +42,10 @@ export default function SocketStatusChip() {
     <StatusTag
       role="status"
       aria-live="polite"
-      color="warning"
+      tone="warning"
+      size="small"
       icon={<SyncOutlined spin />}
-      value="Live updates paused - reconnecting..."
       label="Live updates paused - reconnecting..."
-      style={{ margin: 0, fontSize: 12 }}
     />
   );
 }

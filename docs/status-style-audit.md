@@ -43,3 +43,22 @@ Branch: `fix/unified-status-tags`
 | `apps/web/src/components/LandingPageEditor.jsx` | `StatusTag` | `Unsaved Changes`, `Published ...` | `orange`, `green` | AntD preset | AntD preset | None | AntD preset | Title Case | `3px 11px` | `13.5px`, `600` |
 | `apps/web/src/components/SocketStatusChip.jsx` | `StatusTag` | `Live updates paused - reconnecting...` | `warning` | AntD preset | AntD preset | None | AntD preset | Sentence | `3px 11px` | `12px`, `600` |
 | `apps/web/src/app/page.jsx` & `LandingInteractive.jsx` | `.neu-badge--*` | `Most Popular`, `WhatsApp & PDF` | `neu-badge--success`, `neu-badge--warning` | `--neu-mint/peach` | `var(--neu-border-light)` | `var(--neu-shadow-raised-sm)` | `#14532D`, `#7C2D12` | Title Case | `4px 12px` | `13.5px`, `600` |
+
+---
+
+## Final Unified System (After)
+
+All small labels across the app now render through a single shared component (`StatusTag`, with `StatusDot` delegating to `<StatusTag dot />`) using six semantic CSS token sets in `apps/web/src/app/globals.css`:
+
+- **Single Shadow Token:** `--sh-tag-shadow: none` (set to `var(--neu-shadow-raised-sm)` to switch every label to soft raised depth globally).
+- **Shape & Typography:** Pill radius (`var(--neu-radius-pill)`), height `25px` (`24px` for `size="small"`), padding `0 10px`, `13px` font, weight `600`, `line-height: 1`, Title Case via `formatStatusLabel`, single-line ellipsis with `title` tooltip.
+
+| Tone | CSS Tokens (`--sh-tag-<tone>-*`) | Background | Border | Text | WCAG AA Contrast | Mapped Meanings |
+|---|---|---|---|---|---|---|
+| `success` | `--sh-tag-success-{bg,border,text}` | `#E3F4E8` | `#A9DDB7` | `#14612F` | `6.61:1` (PASS) | `active`, `completed`, `connected`, `sent`, `delivered`, `read`, `consented`, `success`, `login_success`, `online`, `approved`, `resolved`, `verified`, `published`, `new`, `my_custom`, `on_whatsapp`, `current` |
+| `info` | `--sh-tag-info-{bg,border,text}` | `#E3EFFB` | `#A7CBEF` | `#124C85` | `7.51:1` (PASS) | `processing`, `running`, `scheduled`, `queued`, `qr_ready`, `sending`, `linking`, `connecting`, `open`, `premade`, `already_added`, `global`, `backup` |
+| `warning` | `--sh-tag-warning-{bg,border,text}` | `#FFF2DB` | `#F2CF8B` | `#7A4A00` | `6.76:1` (PASS) | `pending`, `paused`, `draft`, `delayed`, `needs_reconnect`, `qr_expired`, `unknown`, `unchecked`, `acknowledged`, `partial`, `no_consent`, `duplicate_in_file`, `unsaved_changes`, `warning`, `worker`, `restore`, `override`, `restricted` |
+| `danger` | `--sh-tag-danger-{bg,border,text}` | `#FDE7E7` | `#F3AAAA` | `#9B1C1C` | `6.89:1` (PASS) | `failed`, `error`, `suspended`, `rejected`, `blocked`, `opted_out`, `login_failed`, `access_denied`, `disconnected_with_error`, `critical`, `missed`, `not_on_whatsapp`, `invalid`, `empty`, `backend`, `database` |
+| `neutral` | `--sh-tag-neutral-{bg,border,text}` | `#ECEDF1` | `#C9CCD6` | `#3F4352` | `8.40:1` (PASS) | `cancelled`, `inactive`, `deactivated`, `offline`, `logout`, `archived`, `closed`, `skipped`, `none`, `inherited`, `standard_workspace`, `disconnected`, unknown fallback |
+| `accent` | `--sh-tag-accent-{bg,border,text}` | `#EEEAFE` | `#C5BBF5` | `#4B34B0` | `7.38:1` (PASS) | Role & category labels only (`Super Admin`, `Client Admin`, `Staff`, `You`, module names, `Frontend`, `Per-Recipient`, `v*`) |
+

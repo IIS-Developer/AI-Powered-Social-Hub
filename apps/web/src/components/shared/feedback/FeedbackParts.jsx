@@ -1,7 +1,7 @@
 'use client';
 
 import React from 'react';
-import { Alert } from 'antd';
+import { Alert, Badge } from 'antd';
 import StatusTag from '../StatusTag';
 
 /**
@@ -17,4 +17,11 @@ export function StatusDot({ status = 'default', color, tone, label, style, ...re
  */
 export function InlineAlert({ showIcon = true, style, ...props }) {
   return <Alert showIcon={showIcon} style={{ borderRadius: 'var(--neu-radius-md)', ...style }} {...props} />;
+}
+
+/**
+ * Notification indicator dot wrapper around Ant Design Badge.
+ */
+export function AppBadge(props) {
+  return <Badge {...props} />;
 }

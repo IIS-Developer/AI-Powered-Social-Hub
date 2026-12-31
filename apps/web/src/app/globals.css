@@ -371,24 +371,6 @@ code,
   color: var(--sh-tag-accent-text);
 }
 
-.neu-badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 4px 12px;
-  border-radius: var(--neu-radius-pill);
-  font-size: var(--font-sm);
-  font-weight: 600;
-  border: var(--neu-border-light);
-  box-shadow: var(--neu-shadow-raised-sm);
-}
-
-.neu-badge--success { background: var(--neu-mint); color: #14532D; }
-.neu-badge--warning { background: var(--neu-peach); color: #7C2D12; }
-.neu-badge--danger { background: var(--neu-pink); color: #881337; }
-.neu-badge--info { background: var(--neu-blue); color: #1E3A8A; }
-.neu-badge--muted { background: var(--neu-surface-inset); color: var(--neu-muted); }
-
 /* Progress Track */
 .progress {
   width: 100%;
@@ -954,13 +936,6 @@ textarea.ant-input:not(.ant-input-status-error):focus-visible,
   background: var(--neu-accent) !important;
   height: 3px !important;
   border-radius: var(--neu-radius-pill);
-}
-
-.ant-tag {
-  font-size: var(--font-sm) !important;
-  padding: 3px 11px !important;
-  border-radius: var(--neu-radius-pill) !important;
-  font-weight: 600;
 }
 
 .ant-alert {

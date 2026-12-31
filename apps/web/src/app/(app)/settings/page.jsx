@@ -471,11 +471,11 @@ export default function SettingsPage() {
                           </Text>
                           <Space size={6} style={{ flexShrink: 0 }}>
                             {t.is_premade ? (
-                              <StatusTag value="Premade" label="Premade" color="blue" />
+                              <StatusTag status="premade" />
                             ) : (
-                              <StatusTag value="My Custom" label="My Custom" color="green" />
+                              <StatusTag status="my_custom" />
                             )}
-                            {t.is_active === false && <StatusTag value="Inactive" label="Inactive" />}
+                            {t.is_active === false && <StatusTag status="inactive" />}
                           </Space>
                         </div>
 

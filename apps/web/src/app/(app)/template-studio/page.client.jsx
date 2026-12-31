@@ -1758,10 +1758,10 @@ export default function TemplateStudioPage() {
           <Space size={6} wrap>
             <Text strong style={{ fontSize: 13 }}>{title}</Text>
             {isRecipient && (
-              <StatusTag color="purple" value="Auto from Excel / Group" label="Auto from Excel / Group" style={{ margin: 0, fontSize: 11 }} />
+              <StatusTag tone="accent" size="small" label="Auto from Excel / Group" />
             )}
           </Space>
-          <StatusTag value={`Page ${currentBoxPage}`} label={`Page ${currentBoxPage}`} style={{ margin: 0, fontSize: 11 }} />
+          <StatusTag tone="neutral" size="small" label={`Page ${currentBoxPage}`} />
         </div>
 
         {multiline ? (
@@ -1987,10 +1987,10 @@ export default function TemplateStudioPage() {
                             {box.displayLabel || box.fieldKey}
                           </Text>
                           {box.sourceMode === 'dynamic_field' && (
-                            <StatusTag color="purple" value="Per-Recipient" label="Per-Recipient" style={{ margin: 0, fontSize: 10 }} />
+                            <StatusTag tone="accent" size="small" label="Per-Recipient" />
                           )}
                         </Space>
-                        <StatusTag value={`Page ${box.pageNumber || 1}`} label={`Page ${box.pageNumber || 1}`} style={{ margin: 0, fontSize: 11 }} />
+                        <StatusTag tone="neutral" size="small" label={`Page ${box.pageNumber || 1}`} />
                       </div>
                       {isLong ? (
                         <AppInput.TextArea
@@ -2299,7 +2299,7 @@ export default function TemplateStudioPage() {
                         label: `${g.name} (${g.member_count} members)`,
                       }))}
                     />
-                    <StatusTag color="purple" value={`${groupContacts.length} active contacts`} label={`${groupContacts.length} active contacts`} />
+                    <StatusTag tone="accent" label={`${groupContacts.length} active contacts`} />
                   </Space>
                 )}
               </div>
@@ -2325,7 +2325,7 @@ export default function TemplateStudioPage() {
                   onChange={(e) => setFilenamePattern(e.target.value)}
                   style={{ maxWidth: 230 }}
                 />
-                <StatusTag color="geekblue" value={`Preview: ${previewFilename}`} label={`Preview: ${previewFilename}`} style={{ margin: 0, fontFamily: 'monospace' }} />
+                <StatusTag tone="neutral" label={`Preview: ${previewFilename}`} style={{ fontFamily: 'monospace' }} />
               </div>
             </Col>
           </Row>
@@ -3010,7 +3010,7 @@ export default function TemplateStudioPage() {
                   return String(doc.filename || '').toLowerCase().includes(q) || rvText.includes(q);
                 })}
                 columns={[
-                  { title: 'Doc ID', dataIndex: 'id', width: 80, render: (id) => <StatusTag value={`#${id}`} label={`#${id}`} /> },
+                  { title: 'Doc ID', dataIndex: 'id', width: 80, render: (id) => <StatusTag tone="neutral" label={`#${id}`} /> },
                   {
                     title: 'Filename',
                     dataIndex: 'filename',
@@ -3088,7 +3088,7 @@ export default function TemplateStudioPage() {
                               : s;
                       return (
                         <Space size={6} wrap>
-                          <StatusTag color={color} value={label} label={label} style={{ margin: 0, textTransform: 'capitalize' }} />
+                          <StatusTag status={s} label={label} />
                           {s === 'scheduled' && rec.scheduledAt && (
                             <Text type="secondary" style={{ fontSize: 11.5 }}>
                               {new Date(rec.scheduledAt).toLocaleString()}
