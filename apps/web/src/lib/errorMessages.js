@@ -364,6 +364,10 @@ const ERROR_CODE_MAP = {
     actionType: 'CONNECT_WHATSAPP',
     recoveryLabel: 'Connect WhatsApp',
   },
+  WHATSAPP_SENDER_UNAVAILABLE: {
+    title: 'WhatsApp sender unavailable',
+    message: 'No connected WhatsApp sender is available for your workspace right now.',
+  },
   WHATSAPP_SESSION_LOGGED_OUT: {
     title: 'WhatsApp logged out',
     message: 'Your WhatsApp session was logged out from the phone. Please reconnect.',
@@ -477,6 +481,10 @@ export function resolveErrorInfo(err) {
     if (limit !== undefined && used !== undefined) {
       message = `You've used ${used} of ${limit} this month. Contact your admin to increase your limit.`;
     }
+  }
+
+  if (code === 'WHATSAPP_SENDER_UNAVAILABLE' && err?.message) {
+    message = err.message;
   }
 
   if ((status === 429 || status === 503) && retryAfterSeconds) {
