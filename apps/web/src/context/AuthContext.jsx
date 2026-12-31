@@ -138,6 +138,7 @@ export function AuthProvider({ children }) {
   // capturing a stale closure.
   const userRef = useRef(null);
   const sessionEstablishedAtRef = useRef(0);
+  const lastSessionCheckAtRef = useRef(0);
   const inflightRestoreRef = useRef(null);
   useEffect(() => {
     userRef.current = user;
@@ -398,14 +399,37 @@ export function AuthProvider({ children }) {
       // proactively refresh using the existing single-flight refresh helper.
       if (!getAccessToken()) {
         restoreSession();
-      } else if (Date.now() - sessionEstablishedAtRef.current >= 12 * 60 * 1000) {
-        refreshSessionTokens()
-          .then((ok) => {
-            if (ok) sessionEstablishedAtRef.current = Date.now();
-          })
-          .catch(() => {});
+      } else {
+        if (Date.now() - lastSessionCheckAtRef.current >= 10_000) {
+          lastSessionCheckAtRef.current = Date.now();
+          apiRequest('/auth/me', { auth: true, fresh: true }).catch(() => {});
+        }
+        if (Date.now() - sessionEstablishedAtRef.current >= 12 * 60 * 1000) {
+          refreshSessionTokens()
+            .then((ok) => {
+              if (ok) sessionEstablishedAtRef.current = Date.now();
+            })
+            .catch(() => {});
+        }
       }
     };
+
+    const unsubSessionReplaced = socketClient.on('session:replaced', (payload) => {
+      const current = userRef.current;
+      if (!current) return;
+      if (payload?.newSessionId && current.sessionId && Number(payload.newSessionId) === Number(current.sessionId)) {
+        return;
+      }
+      handleSessionReplaced();
+    });
+
+    const sessionHeartbeatTimer = window.setInterval(() => {
+      if (document.visibilityState !== 'visible') return;
+      if (!userRef.current || !getAccessToken()) return;
+      if (Date.now() - lastSessionCheckAtRef.current < 15_000) return;
+      lastSessionCheckAtRef.current = Date.now();
+      apiRequest('/auth/me', { auth: true, fresh: true }).catch(() => {});
+    }, 20_000);
 
     window.addEventListener('pageshow', handlePageShow);
     window.addEventListener('storage', handleStorageEvent);
@@ -413,6 +437,8 @@ export function AuthProvider({ children }) {
 
     return () => {
       setSessionExpiredHandler(null);
+      unsubSessionReplaced();
+      window.clearInterval(sessionHeartbeatTimer);
       if (bc) {
         bc.onmessage = null;
         bc.close();

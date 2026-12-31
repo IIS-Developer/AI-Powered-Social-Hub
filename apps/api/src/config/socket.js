@@ -64,6 +64,7 @@ export function initSocketServer(httpServer) {
         role: decoded.role,
         actorType: decoded.actorType,
         clientId: decoded.clientId ? Number(decoded.clientId) : null,
+        sessionId: decoded.sessionId ? Number(decoded.sessionId) : null,
       };
       return next();
     } catch (err) {
@@ -76,7 +77,10 @@ export function initSocketServer(httpServer) {
 
   io.on('connection', (socket) => {
     try {
-      const { role, clientId } = socket.data.auth || {};
+      const { role, clientId, actorType, userId } = socket.data.auth || {};
+      if (actorType && userId) {
+        socket.join(`user:${actorType}:${userId}`);
+      }
       if (role === 'super_admin') {
         socket.join('admin');
         const requestedClientId = Number(

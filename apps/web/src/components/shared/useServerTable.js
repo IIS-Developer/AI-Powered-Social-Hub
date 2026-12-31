@@ -127,6 +127,7 @@ export function useServerTable(endpoint, { extraParams = {}, mapData, enabled = 
 
   return {
     items,
+    setItems,
     total,
     loading,
     error,

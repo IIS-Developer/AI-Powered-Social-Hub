@@ -143,7 +143,7 @@ export default function ContactsPage() {
     enabled: Boolean(user) && !(user?.role === 'super_admin' && !activeClientId),
     deps: [activeClientId],
   });
-  const { refetch: refetchContactsTable } = serverTable;
+  const { refetch: refetchContactsTable, setItems: setContactItems } = serverTable;
 
   // Debounce search box -> server query
   useEffect(() => {
@@ -371,14 +371,21 @@ export default function ContactsPage() {
   };
 
   const handleToggleOptOut = async (rec, optedOut) => {
+    setContactItems((prev) =>
+      prev.map((item) => (item.id === rec.id ? { ...item, is_opted_out: optedOut } : item))
+    );
     try {
       await apiRequest(`/contacts/${rec.id}/opt-out`, {
         method: 'PATCH',
         auth: true,
         body: { isOptedOut: optedOut },
       });
-      await loadData();
+      notifySuccess(optedOut ? 'Contact opted out' : 'Contact consented');
+      refetchContactsTable();
     } catch (err) {
+      setContactItems((prev) =>
+        prev.map((item) => (item.id === rec.id ? { ...item, is_opted_out: rec.is_opted_out } : item))
+      );
       notifyError('Update failed', err.message);
     }
   };

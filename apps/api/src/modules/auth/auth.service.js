@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import { ACTOR_TYPES, resolveSidebarConfig, resolveSidebarLabels, USER_ROLES } from '@social-hub/shared';
 import { query, withTransaction } from '../../config/db.js';
+import { getIo } from '../../config/socket.js';
 import { env } from '../../config/env.js';
 import { recordAuditLog } from '../../services/audit.service.js';
 import { whatsappProvider } from '../whatsapp/whatsappProvider.adapter.js';
@@ -156,6 +157,9 @@ export async function loginUser({ email, password, clientCode, deviceName, devic
 
       invalidateAuthContextUser(admin.id, ACTOR_TYPES.SUPER_ADMIN);
       if (revokedCount > 0) {
+        getIo()
+          ?.to(`user:${ACTOR_TYPES.SUPER_ADMIN}:${admin.id}`)
+          .emit('session:replaced', { newSessionId: sessionId });
         await recordAuditLog({
           actorType: ACTOR_TYPES.SUPER_ADMIN,
           actorId: admin.id,
@@ -317,6 +321,9 @@ export async function loginUser({ email, password, clientCode, deviceName, devic
 
   invalidateAuthContextUser(user.id, ACTOR_TYPES.CLIENT_USER);
   if (revokedCount > 0) {
+    getIo()
+      ?.to(`user:${ACTOR_TYPES.CLIENT_USER}:${user.id}`)
+      .emit('session:replaced', { newSessionId: sessionId });
     await recordAuditLog({
       clientId: user.client_id,
       actorType: ACTOR_TYPES.CLIENT_USER,
