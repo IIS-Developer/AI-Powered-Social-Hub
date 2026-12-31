@@ -414,7 +414,7 @@ export function AuthProvider({ children }) {
       }
     };
 
-    const unsubSessionReplaced = socketClient.on('session:replaced', (payload) => {
+    const unsubSessionReplaced = socketClient.subscribe('session:replaced', (payload) => {
       const current = userRef.current;
       if (!current) return;
       if (payload?.newSessionId && current.sessionId && Number(payload.newSessionId) === Number(current.sessionId)) {
