@@ -1,9 +1,10 @@
 'use client';
 
 import React, { useState } from 'react';
-import { ArrowLeftOutlined, LockOutlined, MailOutlined } from '@ant-design/icons';
+import { ArrowLeftOutlined, LockOutlined, MailOutlined, WhatsAppOutlined } from '@ant-design/icons';
 import { Alert, Card, Space, Typography } from 'antd';
-import { AppButton, AppForm, AppInput } from './shared';
+import { AppButton, AppForm, AppInput, FormModal, PhoneNumberInput, validatePhoneValue } from './shared';
+import { apiRequest } from '../services/apiClient';
 import { useAuth } from '../context/AuthContext';
 import { resolveErrorInfo } from '../lib/errorMessages';
 import { useRetryAfterCountdown } from '../hooks/useRetryAfterCountdown';
@@ -33,11 +34,18 @@ export default function AuthLoginCard({
   backHref = '/',
   titleExtra = null,
   simplePassword = false,
+  showForgotPassword = false,
+  forgotClientCode = null,
   onLogin,
   children = null,
 }) {
   const { authReady, loading, conflictWarning, clearConflictWarning } = useAuth();
   const [form] = AppForm.useForm();
+  const [forgotForm] = AppForm.useForm();
+  const [forgotOpen, setForgotOpen] = useState(false);
+  const [forgotSending, setForgotSending] = useState(false);
+  const [forgotFeedback, setForgotFeedback] = useState(null);
+  const [forgotError, setForgotError] = useState(null);
   const [errorMsg, setErrorMsg] = useState(null);
   const [errorCode, setErrorCode] = useState(null);
   const { isCoolingDown, cooldownLabel, triggerFromError } = useRetryAfterCountdown();
@@ -52,6 +60,29 @@ export default function AuthLoginCard({
       triggerFromError(err);
       setErrorMsg(resolveErrorInfo(err).message);
       setErrorCode(err.code || null);
+    }
+  };
+
+  const handleForgotSubmit = async (values) => {
+    setForgotSending(true);
+    setForgotError(null);
+    setForgotFeedback(null);
+    try {
+      const res = await apiRequest('/auth/forgot-password', {
+        method: 'POST',
+        body: {
+          mobile: values.mobile,
+          ...(forgotClientCode ? { clientCode: forgotClientCode } : {}),
+        },
+      });
+      setForgotFeedback(
+        res?.message ||
+          'Please wait a few minutes. If this number is registered, a password reset link is being sent to your WhatsApp.'
+      );
+    } catch (err) {
+      setForgotError(resolveErrorInfo(err).message);
+    } finally {
+      setForgotSending(false);
     }
   };
 
@@ -199,11 +230,78 @@ export default function AuthLoginCard({
             >
               {cooldownLabel || submitLabel}
             </AppButton>
+
+            {showForgotPassword && (
+              <div style={{ marginTop: 12, textAlign: 'center' }}>
+                <AppButton
+                  type="link"
+                  onClick={() => {
+                    setForgotFeedback(null);
+                    setForgotError(null);
+                    forgotForm.resetFields();
+                    setForgotOpen(true);
+                  }}
+                >
+                  Forgot password?
+                </AppButton>
+              </div>
+            )}
           </AppForm>
           </>
           )}
         </Card>
       </div>
+
+      {showForgotPassword && (
+        <FormModal
+          open={forgotOpen}
+          title="Reset Password via WhatsApp"
+          okText="Send Reset Link"
+          confirmLoading={forgotSending}
+          onCancel={() => {
+            setForgotOpen(false);
+            setForgotFeedback(null);
+            setForgotError(null);
+          }}
+          onOk={() => {
+            if (forgotFeedback) {
+              setForgotOpen(false);
+              return;
+            }
+            forgotForm.submit();
+          }}
+        >
+          <Space direction="vertical" size={12} style={{ width: '100%' }}>
+            <Text type="secondary" style={{ fontSize: 13.5 }}>
+              Enter your registered 10-digit WhatsApp mobile number. We will send a secure, single-use link to open the password reset form in a new tab.
+            </Text>
+
+            {forgotFeedback && (
+              <Alert
+                type="info"
+                showIcon
+                icon={<WhatsAppOutlined />}
+                message="Please wait a few minutes"
+                description={forgotFeedback}
+              />
+            )}
+
+            {forgotError && <Alert type="error" showIcon message={forgotError} />}
+
+            {!forgotFeedback && (
+              <AppForm form={forgotForm} layout="vertical" onFinish={handleForgotSubmit}>
+                <AppForm.Item
+                  label="Registered WhatsApp Number"
+                  name="mobile"
+                  rules={[{ validator: (_, val) => validatePhoneValue(val, { required: true }) }]}
+                >
+                  <PhoneNumberInput placeholder="10-digit mobile number" />
+                </AppForm.Item>
+              </AppForm>
+            )}
+          </Space>
+        </FormModal>
+      )}
     </div>
   );
 }

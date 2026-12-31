@@ -9,6 +9,24 @@ export function digitsOnly(value) {
 }
 
 /**
+ * Normalizes a 10-digit Indian mobile number (with optional +91 / 0091 / 0 prefix)
+ * into canonical `91XXXXXXXXXX` format, or returns null if invalid.
+ */
+export function normalizeIndianMobile(raw) {
+  let digits = digitsOnly(raw);
+  if (!digits) return null;
+  if (digits.startsWith('0091') && digits.length > 10) {
+    digits = digits.slice(4);
+  } else if (digits.startsWith('91') && digits.length > 10) {
+    digits = digits.slice(2);
+  } else if (digits.startsWith('0') && digits.length === 11) {
+    digits = digits.slice(1);
+  }
+  if (!/^\d{10}$/.test(digits)) return null;
+  return `91${digits}`;
+}
+
+/**
  * Lookup keys for a digit string: the full number plus its last 10 digits
  * (covers +91/0-prefixed variants of the same subscriber).
  */

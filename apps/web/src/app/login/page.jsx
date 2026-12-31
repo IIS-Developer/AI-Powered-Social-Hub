@@ -58,6 +58,8 @@ export default function LoginPage() {
       emailPlaceholder="name@company.com"
       emailAutoComplete="off"
       passwordAutoComplete="new-password"
+      showForgotPassword
+      forgotClientCode={shopSlugParam || null}
       submitLabel="Sign In"
       onLogin={handleLogin}
     />

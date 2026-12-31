@@ -629,9 +629,9 @@ export default function UsersRolesPage() {
             <AppForm.Item
               label="Mobile"
               name="mobile"
-              rules={[{ validator: (_, val) => validatePhoneValue(val, { required: false }) }]}
+              rules={[{ validator: (_, val) => validatePhoneValue(val, { required: true }) }]}
             >
-              <PhoneNumberInput placeholder="Optional 10-digit mobile" />
+              <PhoneNumberInput placeholder="10-digit mobile number" />
             </AppForm.Item>
             <AppForm.Item label="Password" name="password" rules={[{ required: true, min: 6 }]}>
               <AppInput.Password />
@@ -677,9 +677,9 @@ export default function UsersRolesPage() {
             <AppForm.Item
               label="Mobile"
               name="mobile"
-              rules={[{ validator: (_, val) => validatePhoneValue(val, { required: false }) }]}
+              rules={[{ validator: (_, val) => validatePhoneValue(val, { required: true }) }]}
             >
-              <PhoneNumberInput placeholder="Optional 10-digit mobile" />
+              <PhoneNumberInput placeholder="10-digit mobile number" />
             </AppForm.Item>
           </FieldRow>
           <AppForm.Item

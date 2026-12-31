@@ -6,7 +6,7 @@ const EXPECTED_TABLES = [
   'platform_sidebar_settings',
   // 2. Users & permissions
   'client_users', 'roles', 'permissions', 'role_permissions', 'user_roles',
-  'user_permission_overrides', 'user_devices', 'login_history', 'send_verification_tokens',
+  'user_permission_overrides', 'user_devices', 'login_history', 'send_verification_tokens', 'password_reset_tokens',
   // 3. Dynamic fields
   'custom_fields', 'custom_field_options', 'custom_field_versions', 'client_form_configurations',
   // 4. Contacts & Excel

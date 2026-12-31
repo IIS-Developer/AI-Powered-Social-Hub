@@ -13,6 +13,7 @@ import { AppError } from '../../utils/appError.js';
 import { assertExpectedUpdatedAt } from '../../utils/concurrency.js';
 import { sendSuccess } from '../../utils/apiResponse.js';
 import { hashPassword } from '../../utils/password.js';
+import { normalizeIndianMobile } from '../../utils/phone.js';
 import { parseListQuery, buildOrderBy, paginatedData, wantsPagination } from '../../utils/pagination.js';
 
 const router = Router();
@@ -56,10 +57,39 @@ async function countOtherActiveAdmins(clientId, excludeUserId) {
   return res.rows[0]?.c ?? 0;
 }
 
+const requiredMobileSchema = z.string().trim().transform((val, ctx) => {
+  const normalized = normalizeIndianMobile(val);
+  if (!normalized) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      message: 'Enter a valid 10-digit mobile number for +91.',
+    });
+    return z.NEVER;
+  }
+  return normalized;
+});
+
+const optionalMobileSchema = z
+  .string()
+  .trim()
+  .optional()
+  .transform((val, ctx) => {
+    if (val === undefined) return undefined;
+    const normalized = normalizeIndianMobile(val);
+    if (!normalized) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'Enter a valid 10-digit mobile number for +91.',
+      });
+      return z.NEVER;
+    }
+    return normalized;
+  });
+
 const createUserSchema = z.object({
   fullName: z.string().trim().min(2).max(150),
   email: z.string().trim().email(),
-  mobile: z.string().trim().max(30).optional().or(z.literal('')),
+  mobile: requiredMobileSchema,
   password: z.string().min(6),
   userType: z.enum(['client_admin', 'client_staff']).default('client_staff'),
   roleId: z.number().int().positive().optional(),
@@ -67,7 +97,7 @@ const createUserSchema = z.object({
 
 const updateUserSchema = z.object({
   fullName: z.string().trim().min(2).max(150).optional(),
-  mobile: z.string().trim().max(30).optional().or(z.literal('')),
+  mobile: optionalMobileSchema,
   userType: z.enum(['client_admin', 'client_staff']).optional(),
   isActive: z.boolean().optional(),
   roleId: z.number().int().positive().optional(),

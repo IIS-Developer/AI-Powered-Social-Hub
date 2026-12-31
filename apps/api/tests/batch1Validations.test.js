@@ -151,7 +151,7 @@ test('Duplicate registration returns 409 ALREADY_REGISTERED with { field, messag
     const uRes = await fetch(`${baseUrl}/users`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${clientToken}` },
-      body: JSON.stringify({ fullName: 'Staff One', email: 'dup@test.local', password: 'Password123!', userType: 'client_staff' }),
+      body: JSON.stringify({ fullName: 'Staff One', email: 'dup@test.local', mobile: '919876543210', password: 'Password123!', userType: 'client_staff' }),
     });
     assert.equal(uRes.status, 409);
     const uJson = await uRes.json();

@@ -126,6 +126,8 @@ export default function BrandedShopLoginPage() {
       emailAutoComplete="off"
       passwordAutoComplete="new-password"
       simplePassword
+      showForgotPassword
+      forgotClientCode={workspace.slug}
       submitLabel={`Sign In to ${workspace.name}`}
       backHref={rootUrl}
       onLogin={handleLogin}
