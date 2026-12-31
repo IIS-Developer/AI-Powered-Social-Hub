@@ -142,13 +142,13 @@ export default function SendVerifyModal({
 
   return (
     <FormModal
+      forceRender
       open={open}
       onCancel={handleClose}
       footer={null}
       centered
       width={440}
       zIndex={1200}
-      destroyOnHidden
       title={
         <Space size={8}>
           <SafetyCertificateOutlined style={{ color: '#6C5CE7' }} />

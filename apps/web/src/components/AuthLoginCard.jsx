@@ -255,6 +255,7 @@ export default function AuthLoginCard({
 
       {showForgotPassword && (
         <FormModal
+          forceRender
           open={forgotOpen}
           title="Reset Password via WhatsApp"
           okText="Send Reset Link"
