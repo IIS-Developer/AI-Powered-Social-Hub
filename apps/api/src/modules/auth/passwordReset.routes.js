@@ -1,7 +1,16 @@
 import { Router } from 'express';
 import { z } from 'zod';
+import { env } from '../../config/env.js';
 import { sendSuccess } from '../../utils/apiResponse.js';
 import * as passwordResetService from './passwordReset.service.js';
+
+const isSecureCookieEnv = env.nodeEnv === 'production' || Boolean(process.env.VERCEL);
+const COOKIE_BASE_OPTIONS = {
+  httpOnly: true,
+  sameSite: isSecureCookieEnv ? 'none' : 'lax',
+  secure: isSecureCookieEnv,
+  path: '/',
+};
 
 const router = Router();
 
@@ -82,6 +91,10 @@ router.post('/reset-password', async (req, res, next) => {
   try {
     const payload = resetPasswordSchema.parse(req.body || {});
     const data = await passwordResetService.completePasswordReset(payload, req);
+    res.clearCookie('sh_client_access_token', COOKIE_BASE_OPTIONS);
+    res.clearCookie('sh_client_refresh_token', COOKIE_BASE_OPTIONS);
+    res.clearCookie('sh_access_token', COOKIE_BASE_OPTIONS);
+    res.clearCookie('sh_refresh_token', COOKIE_BASE_OPTIONS);
     return sendSuccess(res, {
       message: 'Your password has been updated. Please sign in with your new password.',
       data,

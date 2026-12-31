@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import { CheckCircleOutlined, LockOutlined } from '@ant-design/icons';
 import { Alert, Card, Space, Typography } from 'antd';
 import { AppButton, AppForm, AppInput } from '../../components/shared';
-import { apiRequest } from '../../services/apiClient';
+import { apiRequest, clearTokens } from '../../services/apiClient';
 import { resolveErrorInfo } from '../../lib/errorMessages';
 
 const { Title, Text } = Typography;
@@ -51,6 +51,14 @@ export default function ResetPasswordPage() {
       });
       const resolvedSlug = res?.data?.clientCode || shopSlug;
       if (resolvedSlug) setShopSlug(resolvedSlug);
+      clearTokens();
+      if (typeof window !== 'undefined') {
+        try {
+          window.localStorage.removeItem('sh_session_hint');
+        } catch {
+          // ignore storage error
+        }
+      }
       setDone(true);
     } catch (err) {
       setErrorMsg(resolveErrorInfo(err).message);
