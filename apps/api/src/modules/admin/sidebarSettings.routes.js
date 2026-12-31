@@ -79,6 +79,24 @@ function formatSidebarResponse({ scope, client = null, globalConfig, orgOverride
   };
 }
 
+/**
+ * @openapi
+ * /admin/sidebar-settings:
+ *   get:
+ *     tags: [Super Admin]
+ *     summary: Get global or organization-specific sidebar visibility settings
+ *     security: [{ bearerAuth: [] }]
+ *     parameters:
+ *       - in: query
+ *         name: clientId
+ *         required: false
+ *         schema: { type: integer }
+ *         description: Omit for Global Default; provide a client ID for organization override
+ *     responses:
+ *       200: { description: Sidebar settings retrieved }
+ *       403: { description: Super Admin access required }
+ *       404: { description: Client organization not found }
+ */
 router.get('/', async (req, res, next) => {
   try {
     res.set('Cache-Control', 'no-store');
@@ -112,6 +130,30 @@ router.get('/', async (req, res, next) => {
   }
 });
 
+/**
+ * @openapi
+ * /admin/sidebar-settings:
+ *   put:
+ *     tags: [Super Admin]
+ *     summary: Update global default or organization-specific sidebar visibility settings
+ *     security: [{ bearerAuth: [] }]
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [sidebarConfig]
+ *             properties:
+ *               clientId: { type: integer, nullable: true }
+ *               sidebarConfig: { type: object, additionalProperties: { type: boolean } }
+ *               applyToAll: { type: boolean, default: false }
+ *     responses:
+ *       200: { description: Sidebar settings saved }
+ *       400: { description: Invalid sidebar key or payload }
+ *       403: { description: Super Admin access required }
+ *       404: { description: Client organization not found }
+ */
 router.put('/', async (req, res, next) => {
   try {
     await ensureSidebarSchema();
@@ -196,6 +238,26 @@ router.put('/', async (req, res, next) => {
   }
 });
 
+/**
+ * @openapi
+ * /admin/sidebar-settings/reset:
+ *   post:
+ *     tags: [Super Admin]
+ *     summary: Reset organization override to Global Default, or reset Global Default to all visible
+ *     security: [{ bearerAuth: [] }]
+ *     requestBody:
+ *       required: false
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             properties:
+ *               clientId: { type: integer, nullable: true }
+ *     responses:
+ *       200: { description: Sidebar settings reset }
+ *       403: { description: Super Admin access required }
+ *       404: { description: Client organization not found }
+ */
 router.post('/reset', async (req, res, next) => {
   try {
     await ensureSidebarSchema();
