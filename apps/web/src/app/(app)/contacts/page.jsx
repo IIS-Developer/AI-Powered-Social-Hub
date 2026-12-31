@@ -102,7 +102,6 @@ export default function ContactsPage() {
   const [search, setSearch] = useState('');
   const [groupFilter, setGroupFilter] = useState(null);
   const [consentFilter, setConsentFilter] = useState('all');
-  const [whatsappStatusFilter, setWhatsappStatusFilter] = useState('all');
   const [previewFilter, setPreviewFilter] = useState('all');
   const [skipAlreadyAdded, setSkipAlreadyAdded] = useState(true);
   const [skipNotOnWhatsapp, setSkipNotOnWhatsapp] = useState(true);
@@ -138,7 +137,6 @@ export default function ContactsPage() {
   const serverTable = useServerTable('/contacts', {
     extraParams: {
       groupId: groupFilter,
-      ...(whatsappStatusFilter !== 'all' ? { whatsappStatus: whatsappStatusFilter } : {}),
     },
     enabled: Boolean(user) && !(user?.role === 'super_admin' && !activeClientId),
     deps: [activeClientId],
@@ -737,17 +735,6 @@ export default function ContactsPage() {
                           { value: 'opted_out', label: 'Opted Out' },
                         ]}
                       />
-                      <AppSelect
-                        style={{ width: 150 }}
-                        value={whatsappStatusFilter}
-                        onChange={setWhatsappStatusFilter}
-                        options={[
-                          { value: 'all', label: 'All WhatsApp' },
-                          { value: 'on_whatsapp', label: 'On WhatsApp' },
-                          { value: 'not_on_whatsapp', label: 'Not on WhatsApp' },
-                          { value: 'unknown', label: 'Unchecked' },
-                        ]}
-                      />
                     </FilterBar>
 
                     {selectedContactIds.length > 0 && (
@@ -859,16 +846,6 @@ export default function ContactsPage() {
                                 )}
                               </Space>
                             ),
-                          },
-                          {
-                            title: 'WhatsApp',
-                            dataIndex: 'whatsapp_status',
-                            width: 145,
-                            render: (ws) => {
-                              if (ws === 'on_whatsapp') return <StatusDot status="on_whatsapp" />;
-                              if (ws === 'not_on_whatsapp') return <StatusDot status="not_on_whatsapp" />;
-                              return <StatusDot status="unchecked" />;
-                            },
                           },
                           {
                             title: 'Action',
