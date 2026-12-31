@@ -16,6 +16,7 @@ import QRCode from 'qrcode';
 import { query, withTransaction } from '../../config/db.js';
 import { env } from '../../config/env.js';
 import { emitToClient } from '../../config/socket.js';
+import { flushPendingPasswordResetsForClient } from '../auth/passwordReset.service.js';
 import { recordAuditLog } from '../../services/audit.service.js';
 import { recordErrorLog } from '../../services/errorLog.service.js';
 import { extractPhoneFromWaJid, maskPhoneForDisplay, phonesMatch } from '../../utils/phone.js';
@@ -885,6 +886,16 @@ export async function handleOpenWhatsappConnection({
       sessionRef.accountId = existingId;
       sessionRef.authDir = existingAuthDir;
       sessionRef.label = existingLabel;
+      if (cId) {
+        flushPendingPasswordResetsForClient(cId, {
+          id: existingId,
+          client_id: cId,
+          status: 'connected',
+          is_active: true,
+          daily_cap: 1000,
+          messages_sent_today: 0,
+        }).catch(() => {});
+      }
       sessionRef.relinked = true;
 
       scheduleSessionExpiryTimer(runtime, cId, existingId, runtime.connectedAt);
@@ -982,6 +993,16 @@ export async function handleOpenWhatsappConnection({
     status: 'connected',
     phoneNumber: runtime.phoneNumber || null,
   }).catch(() => {});
+  if (cId) {
+    flushPendingPasswordResetsForClient(cId, {
+      id: targetId,
+      client_id: cId,
+      status: 'connected',
+      is_active: true,
+      daily_cap: 1000,
+      messages_sent_today: 0,
+    }).catch(() => {});
+  }
 
   await recordAuditLog({
     clientId: cId,

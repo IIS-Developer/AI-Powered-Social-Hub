@@ -28,8 +28,17 @@ export async function ensurePasswordResetSchema() {
           expires_at TIMESTAMPTZ NOT NULL,
           used_at TIMESTAMPTZ NULL,
           requested_ip VARCHAR(64) NULL,
+          pending_delivery BOOLEAN NOT NULL DEFAULT FALSE,
+          pending_reset_url TEXT NULL,
+          delivered_at TIMESTAMPTZ NULL,
           created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
         )
+      `);
+      await query(`
+        ALTER TABLE password_reset_tokens
+          ADD COLUMN IF NOT EXISTS pending_delivery BOOLEAN NOT NULL DEFAULT FALSE,
+          ADD COLUMN IF NOT EXISTS pending_reset_url TEXT NULL,
+          ADD COLUMN IF NOT EXISTS delivered_at TIMESTAMPTZ NULL
       `);
     })().catch((err) => {
       resetSchemaPromise = null;
@@ -145,34 +154,9 @@ export async function requestPasswordReset({ email, mobile, clientCode }, req) {
      LIMIT 1`,
     [user.client_id]
   );
-  const senderAccount = senderRes.rows[0];
-  if (!senderAccount) {
-    await recordAuditLog({
-      clientId: user.client_id,
-      actorType: ACTOR_TYPES.CLIENT_USER,
-      actorId: user.id,
-      action: 'PASSWORD_RESET_NO_WHATSAPP_SENDER',
-      entityType: 'client_user',
-      entityId: user.id,
-      req,
-    });
-    throw new AppError(
-      'No connected WhatsApp sender is available for your workspace. Please ask your workspace admin to connect WhatsApp first.',
-      { statusCode: 503, code: 'WHATSAPP_SENDER_UNAVAILABLE' }
-    );
-  }
-
   const rawToken = crypto.randomBytes(32).toString('hex');
   const tokenHash = hashToken(rawToken);
   const expiresAt = new Date(Date.now() + RESET_TTL_MS);
-
-  const insertRes = await query(
-    `INSERT INTO password_reset_tokens (client_id, user_id, token_hash, phone_normalized, expires_at, requested_ip)
-     VALUES ($1, $2, $3, $4, $5, $6)
-     RETURNING id`,
-    [user.client_id, user.id, tokenHash, normalizedPhone, expiresAt, req?.ip || null]
-  );
-  const tokenRowId = insertRes.rows[0]?.id;
 
   const origin = resolveResetOrigin(req, user.client_code);
   const shopQuery = normalizedCode ? `&shop=${encodeURIComponent(user.client_code)}` : '';
@@ -185,6 +169,40 @@ export async function requestPasswordReset({ email, mobile, clientCode }, req) {
     `If you did not request this, you can safely ignore this message.`,
   ].join('\n\n');
 
+  const senderAccount = senderRes.rows[0];
+  if (!senderAccount) {
+    await query(
+      `INSERT INTO password_reset_tokens
+         (client_id, user_id, token_hash, phone_normalized, expires_at, requested_ip, pending_delivery, pending_reset_url)
+       VALUES ($1, $2, $3, $4, $5, $6, TRUE, $7)`,
+      [user.client_id, user.id, tokenHash, normalizedPhone, expiresAt, req?.ip || null, resetUrl]
+    );
+    await recordAuditLog({
+      clientId: user.client_id,
+      actorType: ACTOR_TYPES.CLIENT_USER,
+      actorId: user.id,
+      action: 'PASSWORD_RESET_QUEUED_PENDING_WHATSAPP',
+      entityType: 'client_user',
+      entityId: user.id,
+      req,
+    });
+    return {
+      accepted: true,
+      queued: true,
+      message:
+        'Please wait a few minutes. Your reset link is queued and will be sent to your WhatsApp as soon as your workspace WhatsApp is connected (expires in 15 minutes).',
+    };
+  }
+
+  const insertRes = await query(
+    `INSERT INTO password_reset_tokens
+       (client_id, user_id, token_hash, phone_normalized, expires_at, requested_ip, pending_delivery, pending_reset_url)
+     VALUES ($1, $2, $3, $4, $5, $6, FALSE, NULL)
+     RETURNING id`,
+    [user.client_id, user.id, tokenHash, normalizedPhone, expiresAt, req?.ip || null]
+  );
+  const tokenRowId = insertRes.rows[0]?.id;
+
   let sendResult;
   try {
     sendResult = await whatsappProvider.sendText({ account: senderAccount, toMobile: normalizedPhone, text });
@@ -194,22 +212,33 @@ export async function requestPasswordReset({ email, mobile, clientCode }, req) {
 
   if (!sendResult?.ok) {
     if (tokenRowId) {
-      await query(`DELETE FROM password_reset_tokens WHERE id = $1`, [tokenRowId]).catch(() => {});
+      await query(
+        `UPDATE password_reset_tokens
+         SET pending_delivery = TRUE, pending_reset_url = $1
+         WHERE id = $2`,
+        [resetUrl, tokenRowId]
+      ).catch(() => {});
     }
     await recordAuditLog({
       clientId: user.client_id,
       actorType: ACTOR_TYPES.CLIENT_USER,
       actorId: user.id,
-      action: 'PASSWORD_RESET_SEND_FAILED',
+      action: 'PASSWORD_RESET_QUEUED_AFTER_SEND_FAIL',
       entityType: 'client_user',
       entityId: user.id,
       metadata: { errorCode: sendResult?.errorCode || null, error: sendResult?.error || null },
       req,
     });
-    throw new AppError(
-      sendResult?.error || 'Could not deliver the WhatsApp reset link. Please check your workspace WhatsApp connection and try again.',
-      { statusCode: 503, code: 'WHATSAPP_SENDER_UNAVAILABLE' }
-    );
+    return {
+      accepted: true,
+      queued: true,
+      message:
+        'Please wait a few minutes. Your reset link is queued and will be sent to your WhatsApp as soon as your workspace WhatsApp is connected (expires in 15 minutes).',
+    };
+  }
+
+  if (tokenRowId) {
+    await query(`UPDATE password_reset_tokens SET delivered_at = NOW() WHERE id = $1`, [tokenRowId]).catch(() => {});
   }
 
   await recordAuditLog({
@@ -226,6 +255,95 @@ export async function requestPasswordReset({ email, mobile, clientCode }, req) {
     accepted: true,
     message: 'Please wait a few minutes. If this number is registered, a password reset link is being sent to your WhatsApp.',
   };
+}
+
+export async function flushPendingPasswordResetsForClient(clientId, accountOverride = null) {
+  if (!clientId) return { sent: 0, expired: 0 };
+  await ensurePasswordResetSchema();
+
+  // Expire stale pending links first so expired links are never delivered
+  const expiredRes = await query(
+    `UPDATE password_reset_tokens
+     SET pending_delivery = FALSE, pending_reset_url = NULL
+     WHERE client_id = $1
+       AND pending_delivery = TRUE
+       AND (expires_at <= NOW() OR used_at IS NOT NULL)`,
+    [clientId]
+  );
+
+  const pendingRes = await query(
+    `SELECT t.id, t.user_id, t.phone_normalized, t.pending_reset_url,
+            u.full_name, c.name AS client_name
+     FROM password_reset_tokens t
+     JOIN client_users u ON u.id = t.user_id AND u.client_id = t.client_id
+     JOIN clients c ON c.id = t.client_id
+     WHERE t.client_id = $1
+       AND t.pending_delivery = TRUE
+       AND t.used_at IS NULL
+       AND t.expires_at > NOW()
+       AND t.pending_reset_url IS NOT NULL
+     ORDER BY t.created_at ASC`,
+    [clientId]
+  );
+
+  if (pendingRes.rowCount === 0) {
+    return { sent: 0, expired: expiredRes.rowCount || 0 };
+  }
+
+  let senderAccount = accountOverride;
+  if (!senderAccount) {
+    const accRes = await query(
+      `SELECT *
+       FROM whatsapp_accounts
+       WHERE client_id = $1 AND is_active = TRUE AND status = 'connected'
+       ORDER BY id ASC
+       LIMIT 1`,
+      [clientId]
+    );
+    senderAccount = accRes.rows[0] || null;
+  }
+  if (!senderAccount) {
+    return { sent: 0, expired: expiredRes.rowCount || 0 };
+  }
+
+  let sentCount = 0;
+  for (const row of pendingRes.rows) {
+    const text = [
+      `Hello ${row.full_name || 'there'},`,
+      `Reset your ${row.client_name} password using this link (expires in 15 minutes):`,
+      row.pending_reset_url,
+      `If you did not request this, you can safely ignore this message.`,
+    ].join('\n\n');
+
+    try {
+      const sendRes = await whatsappProvider.sendText({
+        account: senderAccount,
+        toMobile: row.phone_normalized,
+        text,
+      });
+      if (sendRes?.ok) {
+        sentCount += 1;
+        await query(
+          `UPDATE password_reset_tokens
+           SET pending_delivery = FALSE, pending_reset_url = NULL, delivered_at = NOW()
+           WHERE id = $1`,
+          [row.id]
+        );
+        await recordAuditLog({
+          clientId,
+          actorType: ACTOR_TYPES.CLIENT_USER,
+          actorId: row.user_id,
+          action: 'PASSWORD_RESET_DELIVERED_ON_CONNECT',
+          entityType: 'client_user',
+          entityId: row.user_id,
+        });
+      }
+    } catch (err) {
+      console.error('[PasswordReset Flush Warning]', err?.message || err);
+    }
+  }
+
+  return { sent: sentCount, expired: expiredRes.rowCount || 0 };
 }
 
 export async function completePasswordReset({ token, newPassword }, req) {

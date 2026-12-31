@@ -5,6 +5,7 @@ import { createApp } from '../src/app.js';
 import { pool } from '../src/config/db.js';
 import { normalizeIndianMobile } from '../src/utils/phone.js';
 import { whatsappProvider } from '../src/modules/whatsapp/whatsappProvider.adapter.js';
+import { flushPendingPasswordResetsForClient } from '../src/modules/auth/passwordReset.service.js';
 
 function startServer() {
   const app = createApp();
@@ -125,10 +126,41 @@ test('forgot-password sends WhatsApp link via client sender, enforces cooldown +
         phone_normalized: params[3],
         expires_at: params[4],
         used_at: null,
+        pending_delivery: q.includes('TRUE, $7'),
+        pending_reset_url: q.includes('TRUE, $7') ? params[6] : null,
+        delivered_at: null,
         created_at: new Date(),
       };
       tokens.push(row);
       return { rowCount: 1, rows: [row] };
+    }
+    if (q.includes('UPDATE password_reset_tokens') && q.includes('pending_delivery = FALSE')) {
+      if (q.includes('WHERE id = $1')) {
+        const row = tokens.find((t) => t.id === params[0]);
+        if (row) {
+          row.pending_delivery = false;
+          row.pending_reset_url = null;
+          row.delivered_at = new Date();
+        }
+        return { rowCount: row ? 1 : 0, rows: [] };
+      }
+      let expiredCount = 0;
+      const now = Date.now();
+      for (const t of tokens) {
+        if (t.client_id === params[0] && t.pending_delivery && (new Date(t.expires_at).getTime() <= now || t.used_at)) {
+          t.pending_delivery = false;
+          t.pending_reset_url = null;
+          expiredCount += 1;
+        }
+      }
+      return { rowCount: expiredCount, rows: [] };
+    }
+    if (q.includes('SELECT t.id, t.user_id, t.phone_normalized, t.pending_reset_url')) {
+      const now = Date.now();
+      const rows = tokens
+        .filter((t) => t.client_id === params[0] && t.pending_delivery && !t.used_at && new Date(t.expires_at).getTime() > now && t.pending_reset_url)
+        .map((t) => ({ ...t, full_name: 'Riya Patel', client_name: 'Manav Services' }));
+      return { rowCount: rows.length, rows };
     }
     if (q.includes('FROM password_reset_tokens t')) {
       const row = tokens.find((t) => t.token_hash === params[0]);
@@ -255,6 +287,144 @@ test('forgot-password sends WhatsApp link via client sender, enforces cooldown +
   } finally {
     pool.query = origQuery;
     pool.connect = origConnect;
+    whatsappProvider.sendText = origSendText;
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
+
+test('queues pending reset link when WhatsApp is offline, flushes on connect, and drops expired links', async () => {
+  const origQuery = pool.query.bind(pool);
+  const origSendText = whatsappProvider.sendText;
+
+  const tokens = [];
+  const sentMessages = [];
+
+  whatsappProvider.sendText = async ({ account, toMobile, text }) => {
+    sentMessages.push({ clientId: account.client_id, toMobile, text });
+    return { ok: true, status: 'sent', providerMessageId: 'mock-msg-2' };
+  };
+
+  pool.query = async (sql, params = []) => {
+    const q = String(sql);
+    if (q.includes('CREATE TABLE IF NOT EXISTS') || q.includes('ALTER TABLE')) {
+      return { rowCount: 0, rows: [] };
+    }
+    if (q.includes('FROM password_reset_tokens') && q.includes('phone_normalized = $1')) {
+      return { rowCount: 0, rows: [] };
+    }
+    if (q.includes('FROM client_users u') && q.includes('JOIN clients c')) {
+      return {
+        rowCount: 1,
+        rows: [
+          {
+            id: 42,
+            client_id: 7,
+            full_name: 'Riya Patel',
+            email: 'riya@manav.com',
+            mobile: '919876543210',
+            is_active: true,
+            deleted_at: null,
+            client_code: 'manav',
+            client_name: 'Manav Services',
+            client_status: 'active',
+            client_is_active: true,
+            client_deleted_at: null,
+          },
+        ],
+      };
+    }
+    if (q.includes('FROM whatsapp_accounts')) {
+      return { rowCount: 0, rows: [] };
+    }
+    if (q.includes('INSERT INTO password_reset_tokens')) {
+      const row = {
+        id: tokens.length + 1,
+        client_id: params[0],
+        user_id: params[1],
+        token_hash: params[2],
+        phone_normalized: params[3],
+        expires_at: params[4],
+        used_at: null,
+        pending_delivery: true,
+        pending_reset_url: params[6],
+        delivered_at: null,
+        created_at: new Date(),
+      };
+      tokens.push(row);
+      return { rowCount: 1, rows: [row] };
+    }
+    if (q.includes('UPDATE password_reset_tokens') && q.includes('pending_delivery = FALSE')) {
+      if (q.includes('WHERE id = $1')) {
+        const row = tokens.find((t) => t.id === params[0]);
+        if (row) {
+          row.pending_delivery = false;
+          row.pending_reset_url = null;
+          row.delivered_at = new Date();
+        }
+        return { rowCount: row ? 1 : 0, rows: [] };
+      }
+      let expiredCount = 0;
+      const now = Date.now();
+      for (const t of tokens) {
+        if (t.client_id === params[0] && t.pending_delivery && new Date(t.expires_at).getTime() <= now) {
+          t.pending_delivery = false;
+          t.pending_reset_url = null;
+          expiredCount += 1;
+        }
+      }
+      return { rowCount: expiredCount, rows: [] };
+    }
+    if (q.includes('SELECT t.id, t.user_id, t.phone_normalized, t.pending_reset_url')) {
+      const now = Date.now();
+      const rows = tokens
+        .filter((t) => t.client_id === params[0] && t.pending_delivery && !t.used_at && new Date(t.expires_at).getTime() > now && t.pending_reset_url)
+        .map((t) => ({ ...t, full_name: 'Riya Patel', client_name: 'Manav Services' }));
+      return { rowCount: rows.length, rows };
+    }
+    return { rowCount: 0, rows: [] };
+  };
+
+  const { server, baseUrl } = await startServer();
+
+  try {
+    const res = await fetch(`${baseUrl}/api/v1/auth/forgot-password`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Origin: 'http://localhost:3000' },
+      body: JSON.stringify({ email: 'riya@manav.com', mobile: '9876543210', clientCode: 'manav' }),
+    });
+    assert.equal(res.status, 200);
+    const body = await res.json();
+    assert.equal(body.data.queued, true);
+    assert.equal(tokens.length, 1);
+    assert.equal(tokens[0].pending_delivery, true);
+    assert.ok(tokens[0].pending_reset_url.includes('/reset-password?token='));
+    assert.equal(sentMessages.length, 0);
+
+    // Add an already-expired pending token to confirm it is discarded, not sent
+    tokens.push({
+      id: 2,
+      client_id: 7,
+      user_id: 42,
+      token_hash: 'expiredhash',
+      phone_normalized: '919876543210',
+      expires_at: new Date(Date.now() - 60_000),
+      used_at: null,
+      pending_delivery: true,
+      pending_reset_url: 'http://localhost:3000/reset-password?token=expired',
+      delivered_at: null,
+      created_at: new Date(Date.now() - 20 * 60_000),
+    });
+
+    const flushed = await flushPendingPasswordResetsForClient(7, { id: 5, client_id: 7, status: 'connected', is_active: true });
+    assert.equal(flushed.sent, 1);
+    assert.equal(flushed.expired, 1);
+    assert.equal(sentMessages.length, 1);
+    assert.equal(tokens[0].pending_delivery, false);
+    assert.equal(tokens[0].pending_reset_url, null);
+    assert.equal(tokens[1].pending_delivery, false);
+    assert.equal(tokens[1].pending_reset_url, null);
+  } finally {
+    pool.query = origQuery;
     whatsappProvider.sendText = origSendText;
     await new Promise((resolve) => server.close(resolve));
   }
