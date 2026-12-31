@@ -253,7 +253,7 @@ export default function SidebarAccessEditor() {
                   onChange={(e) => setApplyToAll(e.target.checked)}
                 >
                   <Text style={{ fontSize: 12.5 }}>
-                    Also overwrite organizations that have custom overrides
+                    Apply to every organization (erase custom settings)
                   </Text>
                 </Checkbox>
                 <AppButton icon={<CheckOutlined />} onClick={handleShowAll} disabled={loadingConfig || saving}>
@@ -261,9 +261,9 @@ export default function SidebarAccessEditor() {
                 </AppButton>
                 {applyToAll ? (
                   <Popconfirm
-                    title="Overwrite all organization overrides?"
-                    description="This will clear every organization's custom sidebar override and apply the global default to all."
-                    okText="Overwrite & Save"
+                    title="Apply to every organization?"
+                    description="This will erase any custom sidebar settings saved for individual organizations."
+                    okText="Apply to All"
                     onConfirm={handleSave}
                   >
                     <AppButton type="primary" icon={<SaveOutlined />} loading={saving} disabled={loadingConfig}>
