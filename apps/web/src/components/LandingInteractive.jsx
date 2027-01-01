@@ -5,10 +5,8 @@ import Link from 'next/link';
 import {
   ArrowRightOutlined,
   CheckCircleOutlined,
-  CloseOutlined,
   FilePdfOutlined,
   LoginOutlined,
-  MenuOutlined,
   MessageOutlined,
 } from '@ant-design/icons';
 import { Collapse } from 'antd';
@@ -18,7 +16,6 @@ import { StatusTag } from './shared';
 
 export function LandingNavbar({ content }) {
   const { user, authReady } = useAuth();
-  const [mobileOpen, setMobileOpen] = useState(false);
   const nav = content || DEFAULT_LANDING_CONTENT.navbar;
 
   return (
@@ -58,33 +55,8 @@ export function LandingNavbar({ content }) {
               </Link>
             </>
           ) : null}
-          <button
-            type="button"
-            aria-label={mobileOpen ? 'Close navigation menu' : 'Open navigation menu'}
-            aria-expanded={mobileOpen}
-            className="button button--compact landing-nav-burger"
-            onClick={() => setMobileOpen((v) => !v)}
-          >
-            {mobileOpen ? <CloseOutlined /> : <MenuOutlined />}
-          </button>
         </div>
       </div>
-
-      {mobileOpen && (
-        <div className="landing-nav-mobile">
-          <a href="#features" className="landing-nav-link" onClick={() => setMobileOpen(false)}>{nav.links.features}</a>
-          <a href="#how-it-works" className="landing-nav-link" onClick={() => setMobileOpen(false)}>{nav.links.howItWorks}</a>
-          <a href="#plans" className="landing-nav-link" onClick={() => setMobileOpen(false)}>{nav.links.plans}</a>
-          <a href="#faq" className="landing-nav-link" onClick={() => setMobileOpen(false)}>{nav.links.faq}</a>
-          {user ? (
-            <Link href="/dashboard" className="landing-nav-link" onClick={() => setMobileOpen(false)}>
-              {nav.buttons?.workspaceButton || DEFAULT_LANDING_CONTENT.navbar.buttons.workspaceButton}
-            </Link>
-          ) : authReady ? (
-            <Link href="/login" className="landing-nav-link" onClick={() => setMobileOpen(false)}>{nav.buttons.clientLogin}</Link>
-          ) : null}
-        </div>
-      )}
     </header>
   );
 }
