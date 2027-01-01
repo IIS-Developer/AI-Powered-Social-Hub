@@ -14,7 +14,7 @@ import { whatsappProvider } from '../whatsapp/whatsappProvider.adapter.js';
 const RESET_TTL_MS = 15 * 60 * 1000;
 const COOLDOWN_MS = 2 * 60 * 1000;
 const NEUTRAL_FORGOT_MESSAGE =
-  'If an account matches those details, a password reset link has been sent to your registered WhatsApp number.';
+  'If an account matches those details, your reset link will arrive on your registered WhatsApp number shortly (or as soon as your workspace admin connects WhatsApp).';
 
 let resetSchemaPromise = null;
 

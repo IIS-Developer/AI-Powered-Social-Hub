@@ -88,7 +88,7 @@ export default function AuthLoginCard({
       });
       setForgotFeedback(
         res?.message ||
-          'If an account matches those details, a password reset link has been sent to your registered WhatsApp number.'
+          'If an account matches those details, your reset link will arrive on your registered WhatsApp number shortly (or as soon as your workspace admin connects WhatsApp).'
       );
     } catch (err) {
       triggerForgotCooldown(err);
@@ -285,7 +285,7 @@ export default function AuthLoginCard({
                 type="info"
                 showIcon
                 icon={<WhatsAppOutlined />}
-                message="Please wait a few minutes"
+                message="Reset link requested"
                 description={forgotFeedback}
               />
             )}
