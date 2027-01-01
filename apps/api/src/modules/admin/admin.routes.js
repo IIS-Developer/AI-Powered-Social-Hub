@@ -415,7 +415,17 @@ router.post('/clients/:id/assign-admin', validate({ params: idParamSchema, body:
       action: 'CLIENT_ADMIN_ASSIGNED',
       entityType: 'client_user',
       entityId: Number(assigned.id),
-      metadata: { email: assigned.email },
+      metadata: { targetUserId: Number(assigned.id) },
+      req,
+    });
+    await recordAuditLog({
+      clientId,
+      actorType: req.auth.actorType,
+      actorId: req.auth.userId,
+      action: 'PASSWORD_CHANGED',
+      entityType: 'client_user',
+      entityId: Number(assigned.id),
+      metadata: { method: 'super_admin_assign_admin', targetUserId: Number(assigned.id) },
       req,
     });
 
@@ -661,6 +671,7 @@ router.post('/clients', validate({ body: z.object({ name: z.string().trim().min(
           [client.id, userRes.rows[0].id, roleRes.rows[0].id]
         );
         initialAdmin = {
+          id: Number(userRes.rows[0].id),
           name: adminName,
           email: payload.adminEmail.toLowerCase(),
           username: adminUsername,
@@ -670,6 +681,19 @@ router.post('/clients', validate({ body: z.object({ name: z.string().trim().min(
 
       return client;
     });
+
+    if (initialAdmin?.id) {
+      await recordAuditLog({
+        clientId: Number(created.id),
+        actorType: req.auth.actorType,
+        actorId: req.auth.userId,
+        action: 'PASSWORD_CHANGED',
+        entityType: 'client_user',
+        entityId: initialAdmin.id,
+        metadata: { method: 'super_admin_create_client', targetUserId: initialAdmin.id },
+        req,
+      });
+    }
 
     const baseDomain = String(process.env.APP_BASE_DOMAIN || '').trim();
     const reqOrigin = String(req.get('origin') || '').trim().replace(/\/+$/, '');
