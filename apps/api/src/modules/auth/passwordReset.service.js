@@ -1,21 +1,25 @@
 import crypto from 'node:crypto';
-import { ACTOR_TYPES } from '@social-hub/shared';
+import { ACTOR_TYPES, normalizeUsername } from '@social-hub/shared';
 import { query, withTransaction } from '../../config/db.js';
 import { env } from '../../config/env.js';
 import { recordAuditLog } from '../../services/audit.service.js';
 import { invalidateAuthContextUser } from '../../services/authContextCache.js';
+import { ensureUsernameSchema } from '../../services/usernameSchema.service.js';
 import { AppError } from '../../utils/appError.js';
 import { hashToken } from '../../utils/jwt.js';
 import { hashPassword } from '../../utils/password.js';
-import { normalizeIndianMobile, phoneLookupKeys, phonesMatch } from '../../utils/phone.js';
+import { normalizeIndianMobile } from '../../utils/phone.js';
 import { whatsappProvider } from '../whatsapp/whatsappProvider.adapter.js';
 
 const RESET_TTL_MS = 15 * 60 * 1000;
 const COOLDOWN_MS = 2 * 60 * 1000;
+const NEUTRAL_FORGOT_MESSAGE =
+  'If an account matches those details, a password reset link has been sent to your registered WhatsApp number.';
 
 let resetSchemaPromise = null;
 
 export async function ensurePasswordResetSchema() {
+  await ensureUsernameSchema();
   if (!resetSchemaPromise) {
     resetSchemaPromise = (async () => {
       await query(`
@@ -61,87 +65,72 @@ function resolveResetOrigin(req, clientCode) {
   return String(fallback).replace(/\/+$/, '');
 }
 
-export async function requestPasswordReset({ email, mobile, clientCode }, req) {
+export async function requestPasswordReset({ email, username, clientCode }, req) {
   await ensurePasswordResetSchema();
 
   const normalizedEmail = String(email || '').trim().toLowerCase();
-  const normalizedPhone = normalizeIndianMobile(mobile);
-  if (!normalizedPhone) {
-    throw new AppError('Enter a valid 10-digit mobile number for +91.', {
-      statusCode: 400,
-      code: 'VALIDATION_ERROR',
-      field: 'mobile',
-    });
-  }
-
+  const normalizedUsername = normalizeUsername(username);
   const normalizedCode = clientCode ? String(clientCode).trim().toLowerCase() : '';
-  const keys = phoneLookupKeys(normalizedPhone);
-
-  // Check 2-minute cooldown for this phone number
-  const recentRes = await query(
-    `SELECT id, created_at
-     FROM password_reset_tokens
-     WHERE phone_normalized = $1
-       AND created_at > $2
-     ORDER BY created_at DESC
-     LIMIT 1`,
-    [normalizedPhone, new Date(Date.now() - COOLDOWN_MS)]
-  );
-  if (recentRes.rowCount > 0) {
-    return {
-      accepted: true,
-      cooldown: true,
-      message: 'Please wait a few minutes. If this number is registered, a password reset link is being sent to your WhatsApp.',
-    };
-  }
 
   const userRes = normalizedCode
     ? await query(
-        `SELECT u.id, u.client_id, u.full_name, u.email, u.mobile, u.is_active, u.deleted_at,
+        `SELECT u.id, u.client_id, u.full_name, u.email, u.username, u.mobile, u.is_active, u.deleted_at,
                 c.client_code, c.name AS client_name, c.status AS client_status,
                 c.is_active AS client_is_active, c.deleted_at AS client_deleted_at
          FROM client_users u
          JOIN clients c ON c.id = u.client_id
          WHERE LOWER(c.client_code) = $1
            AND LOWER(u.email) = $2
+           AND LOWER(u.username) = $3
            AND u.deleted_at IS NULL
            AND c.deleted_at IS NULL
-           AND u.mobile IS NOT NULL`,
-        [normalizedCode, normalizedEmail]
+         LIMIT 1`,
+        [normalizedCode, normalizedEmail, normalizedUsername]
       )
     : await query(
-        `SELECT u.id, u.client_id, u.full_name, u.email, u.mobile, u.is_active, u.deleted_at,
+        `SELECT u.id, u.client_id, u.full_name, u.email, u.username, u.mobile, u.is_active, u.deleted_at,
                 c.client_code, c.name AS client_name, c.status AS client_status,
                 c.is_active AS client_is_active, c.deleted_at AS client_deleted_at
          FROM client_users u
          JOIN clients c ON c.id = u.client_id
          WHERE LOWER(u.email) = $1
+           AND LOWER(u.username) = $2
            AND u.deleted_at IS NULL
            AND c.deleted_at IS NULL
-           AND u.mobile IS NOT NULL`,
-        [normalizedEmail]
+         LIMIT 1`,
+        [normalizedEmail, normalizedUsername]
       );
 
-  const matchedUsers = userRes.rows.filter((u) => {
-    if (!u.is_active || !u.client_is_active || u.client_status !== 'active') return false;
-    if (String(u.email || '').trim().toLowerCase() !== normalizedEmail) return false;
-    const digits = String(u.mobile || '').replace(/\D/g, '');
-    if (!digits) return false;
-    return keys.some((k) => digits === k || digits.endsWith(k)) && phonesMatch(digits, normalizedPhone);
-  });
-
-  if (matchedUsers.length > 1) {
-    throw new AppError(
-      'Multiple workspaces match this phone number. Please open your shop login link (/shop/<slug>) and use Forgot Password there.',
-      { statusCode: 409, code: 'TENANT_SELECTION_REQUIRED' }
-    );
-  }
-
-  const user = matchedUsers[0];
-  if (!user) {
+  const user = userRes.rows[0];
+  if (!user || !user.is_active || !user.client_is_active || user.client_status !== 'active') {
     return {
       accepted: true,
-      message: 'Please wait a few minutes. If this number is registered, a password reset link is being sent to your WhatsApp.',
+      message: NEUTRAL_FORGOT_MESSAGE,
+    };
+  }
+
+  const normalizedPhone = normalizeIndianMobile(user.mobile);
+  if (!normalizedPhone) {
+    return {
+      accepted: true,
+      message: NEUTRAL_FORGOT_MESSAGE,
+    };
+  }
+
+  // Per-user cooldown (never per phone, so shared numbers cannot block another user)
+  const recentRes = await query(
+    `SELECT id, created_at
+     FROM password_reset_tokens
+     WHERE user_id = $1
+       AND created_at > $2
+     ORDER BY created_at DESC
+     LIMIT 1`,
+    [user.id, new Date(Date.now() - COOLDOWN_MS)]
+  );
+  if (recentRes.rowCount > 0) {
+    return {
+      accepted: true,
+      message: NEUTRAL_FORGOT_MESSAGE,
     };
   }
 
@@ -154,6 +143,7 @@ export async function requestPasswordReset({ email, mobile, clientCode }, req) {
      LIMIT 1`,
     [user.client_id]
   );
+
   const rawToken = crypto.randomBytes(32).toString('hex');
   const tokenHash = hashToken(rawToken);
   const expiresAt = new Date(Date.now() + RESET_TTL_MS);
@@ -188,9 +178,7 @@ export async function requestPasswordReset({ email, mobile, clientCode }, req) {
     });
     return {
       accepted: true,
-      queued: true,
-      message:
-        'Please wait a few minutes. Your reset link is queued and will be sent to your WhatsApp as soon as your workspace WhatsApp is connected (expires in 15 minutes).',
+      message: NEUTRAL_FORGOT_MESSAGE,
     };
   }
 
@@ -226,14 +214,12 @@ export async function requestPasswordReset({ email, mobile, clientCode }, req) {
       action: 'PASSWORD_RESET_QUEUED_AFTER_SEND_FAIL',
       entityType: 'client_user',
       entityId: user.id,
-      metadata: { errorCode: sendResult?.errorCode || null, error: sendResult?.error || null },
+      metadata: { errorCode: sendResult?.errorCode || null },
       req,
     });
     return {
       accepted: true,
-      queued: true,
-      message:
-        'Please wait a few minutes. Your reset link is queued and will be sent to your WhatsApp as soon as your workspace WhatsApp is connected (expires in 15 minutes).',
+      message: NEUTRAL_FORGOT_MESSAGE,
     };
   }
 
@@ -253,7 +239,7 @@ export async function requestPasswordReset({ email, mobile, clientCode }, req) {
 
   return {
     accepted: true,
-    message: 'Please wait a few minutes. If this number is registered, a password reset link is being sent to your WhatsApp.',
+    message: NEUTRAL_FORGOT_MESSAGE,
   };
 }
 
@@ -261,7 +247,6 @@ export async function flushPendingPasswordResetsForClient(clientId, accountOverr
   if (!clientId) return { sent: 0, expired: 0 };
   await ensurePasswordResetSchema();
 
-  // Expire stale pending links first so expired links are never delivered
   const expiredRes = await query(
     `UPDATE password_reset_tokens
      SET pending_delivery = FALSE, pending_reset_url = NULL
@@ -390,7 +375,6 @@ export async function completePasswordReset({ token, newPassword }, req) {
       [row.id]
     );
 
-    // Revoke all active device sessions for this user so old sessions are signed out
     await tx.query(
       `UPDATE user_devices
        SET is_active = FALSE, revoked_at = NOW(), refresh_token_hash = NULL

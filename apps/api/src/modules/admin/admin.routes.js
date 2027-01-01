@@ -6,13 +6,16 @@ import {
   createClientLimitsSchema,
   DEFAULT_CLIENT_LIMITS,
   PLATFORM_MODULES,
+  suggestUsernameFromEmail,
   USER_ROLES,
+  usernameSchema,
 } from '@social-hub/shared';
 import { query, withTransaction } from '../../config/db.js';
 import { authenticate } from '../../middlewares/auth.middleware.js';
 import { requireRole } from '../../middlewares/permission.middleware.js';
 import { recordAuditLog } from '../../services/audit.service.js';
 import { invalidateAuthContextClient } from '../../services/authContextCache.js';
+import { ensureUsernameSchema } from '../../services/usernameSchema.service.js';
 import {
   getAdminChartsCache,
   invalidateAdminChartsCache,
@@ -57,6 +60,7 @@ const createClientSchema = z.object({
   contactPhone: z.string().trim().max(30).optional(),
   adminFullName: z.string().trim().min(2).max(150).optional(),
   adminEmail: z.string().trim().email().optional().or(z.literal('')),
+  adminUsername: usernameSchema.optional().or(z.literal('')),
   adminPassword: z.string().min(6).optional().or(z.literal('')),
   enabledModules: z.array(z.string().trim().min(1)).optional(),
   limits: createClientLimitsSchema.optional(),
@@ -334,15 +338,30 @@ router.get('/reports', async (_req, res, next) => {
  */
 router.post('/clients/:id/assign-admin', async (req, res, next) => {
   try {
+    await ensureUsernameSchema();
     const clientId = Number(req.params.id);
     await assertClientExists(clientId);
     const body = z
       .object({
         fullName: z.string().trim().min(2).max(150),
         email: z.string().trim().email(),
+        username: usernameSchema.optional(),
         password: z.string().min(6),
       })
       .parse(req.body);
+
+    const resolvedUsername = body.username || suggestUsernameFromEmail(body.email);
+    const takenRes = await query(
+      `SELECT 1 FROM client_users WHERE LOWER(username) = LOWER($1) LIMIT 1`,
+      [resolvedUsername]
+    );
+    if (takenRes.rowCount > 0) {
+      throw new AppError('Username is already taken. Please choose a different username.', {
+        statusCode: 409,
+        code: 'USERNAME_TAKEN',
+        field: 'username',
+      });
+    }
 
     const pwHash = await hashPassword(body.password);
     const dupAdmin = await query(
@@ -358,10 +377,10 @@ router.post('/clients/:id/assign-admin', async (req, res, next) => {
     }
     const assigned = await withTransaction(async (tx) => {
       const userIns = await tx.query(
-        `INSERT INTO client_users (client_id, full_name, email, password_hash, user_type, is_active)
-         VALUES ($1, $2, $3, $4, 'client_admin', TRUE)
-         RETURNING id, client_id, full_name, email, user_type`,
-        [clientId, body.fullName, body.email.toLowerCase(), pwHash]
+        `INSERT INTO client_users (client_id, full_name, email, username, password_hash, user_type, is_active)
+         VALUES ($1, $2, $3, $4, $5, 'client_admin', TRUE)
+         RETURNING id, client_id, full_name, email, username, user_type`,
+        [clientId, body.fullName, body.email.toLowerCase(), resolvedUsername, pwHash]
       );
       const roleRes = await tx.query(
         `SELECT id FROM roles WHERE client_id = $1 AND role_key = 'client_admin' LIMIT 1`,
@@ -427,6 +446,7 @@ router.get('/clients', async (req, res, next) => {
                 '[]'::json
               ) AS enabled_modules,
               (SELECT COUNT(*)::int FROM client_users cu WHERE cu.client_id = c.id AND cu.deleted_at IS NULL) AS user_count,
+              (SELECT cu.username FROM client_users cu WHERE cu.client_id = c.id AND cu.user_type = 'client_admin' AND cu.deleted_at IS NULL ORDER BY cu.id ASC LIMIT 1) AS admin_username,
               (SELECT COUNT(*)::int FROM contacts ct WHERE ct.client_id = c.id AND ct.deleted_at IS NULL) AS contact_count,
               (SELECT COUNT(*)::int FROM pdf_templates pt WHERE pt.client_id = c.id AND pt.deleted_at IS NULL) AS pdf_template_count,
               (SELECT COUNT(*)::int FROM generated_documents gd WHERE gd.client_id = c.id AND gd.status = 'generated') AS generated_pdf_count`;
@@ -599,16 +619,29 @@ router.post('/clients', async (req, res, next) => {
       );
 
       if (payload.adminEmail) {
+        await ensureUsernameSchema();
+        const adminUsername = payload.adminUsername || suggestUsernameFromEmail(payload.adminEmail);
+        const takenRes = await tx.query(
+          `SELECT 1 FROM client_users WHERE LOWER(username) = LOWER($1) LIMIT 1`,
+          [adminUsername]
+        );
+        if (takenRes.rowCount > 0) {
+          throw new AppError('Username is already taken. Please choose a different username.', {
+            statusCode: 409,
+            code: 'USERNAME_TAKEN',
+            field: 'adminUsername',
+          });
+        }
         const tempPassword =
           payload.adminPassword ||
           `${crypto.randomBytes(6).toString('base64url')}A1!`;
         const pwHash = await hashPassword(tempPassword);
         const adminName = payload.adminFullName || `${payload.name} Admin`;
         const userRes = await tx.query(
-          `INSERT INTO client_users (client_id, full_name, email, password_hash, user_type, is_active)
-           VALUES ($1, $2, $3, $4, 'client_admin', TRUE)
+          `INSERT INTO client_users (client_id, full_name, email, username, password_hash, user_type, is_active)
+           VALUES ($1, $2, $3, $4, $5, 'client_admin', TRUE)
            RETURNING id`,
-          [client.id, adminName, payload.adminEmail.toLowerCase(), pwHash]
+          [client.id, adminName, payload.adminEmail.toLowerCase(), adminUsername, pwHash]
         );
         await tx.query(
           `INSERT INTO user_roles (client_id, user_id, role_id) VALUES ($1, $2, $3)`,
@@ -617,6 +650,7 @@ router.post('/clients', async (req, res, next) => {
         initialAdmin = {
           name: adminName,
           email: payload.adminEmail.toLowerCase(),
+          username: adminUsername,
           temporaryPassword: tempPassword,
         };
       }

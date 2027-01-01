@@ -78,7 +78,7 @@ export async function authenticate(req, _res, next) {
             [sub]
           )
         : query(
-            `SELECT u.id, u.client_id, u.full_name, u.email, u.user_type, u.is_active, u.deleted_at,
+            `SELECT u.id, u.client_id, u.full_name, u.email, u.username, u.user_type, u.is_active, u.deleted_at,
                     c.client_code, c.name AS client_name, c.status AS client_status,
                     c.is_active AS client_is_active, c.deleted_at AS client_deleted_at
              FROM client_users u
@@ -177,6 +177,7 @@ export async function authenticate(req, _res, next) {
       clientName: user.client_name,
       role: user.user_type,
       email: user.email,
+      username: user.username || null,
       fullName: user.full_name,
       sessionId: Number(sessionId),
       permissions,
