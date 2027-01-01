@@ -1,0 +1,31 @@
+{
+  "success": true,
+  "message": "Platform clients retrieved.",
+  "data": [
+    {
+      "id": 1,
+      "client_code": "demo",
+      "name": "Demo Shop",
+      "industry_type": "Retail",
+      "contact_email": "admin@demo.local",
+      "contact_phone": "9876543210",
+      "status": "active",
+      "is_active": true,
+      "created_at": "2026-01-01T00:00:00.000Z",
+      "max_users": 15,
+      "max_devices_per_user": 3,
+      "max_whatsapp_accounts": 2,
+      "max_monthly_messages": 10000,
+      "max_monthly_pdfs": 5000,
+      "max_storage_mb": 2048,
+      "enabled_modules": [
+        "users"
+      ],
+      "user_count": 1,
+      "contact_count": 0,
+      "pdf_template_count": 0,
+      "generated_pdf_count": 0
+    }
+  ],
+  "timestamp": "2027-01-01T09:16:27.188Z"
+}

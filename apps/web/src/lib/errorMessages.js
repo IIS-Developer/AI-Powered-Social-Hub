@@ -222,6 +222,14 @@ const ERROR_CODE_MAP = {
     title: 'Already registered',
     message: 'This value is already registered. Please use a different one.',
   },
+  USERNAME_TAKEN: {
+    title: 'Username already taken',
+    message: 'This username is already taken. Please choose a different username.',
+  },
+  INVALID_USERNAME: {
+    title: 'Invalid username',
+    message: 'Usernames must be 3 to 30 characters using lowercase letters, digits, dots, underscores, or hyphens.',
+  },
   DUPLICATE_RECORD: {
     title: 'Already exists',
     message: 'A record with the same identifier already exists.',

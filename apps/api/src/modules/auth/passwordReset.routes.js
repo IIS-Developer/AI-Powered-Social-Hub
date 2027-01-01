@@ -1,8 +1,12 @@
 import { Router } from 'express';
 import { z } from 'zod';
+import { usernameSchema } from '@social-hub/shared';
 import { env } from '../../config/env.js';
+import { createRateLimiter } from '../../middlewares/rateLimit.middleware.js';
 import { sendSuccess } from '../../utils/apiResponse.js';
 import * as passwordResetService from './passwordReset.service.js';
+
+const router = Router();
 
 const isSecureCookieEnv = env.nodeEnv === 'production' || Boolean(process.env.VERCEL);
 const COOKIE_BASE_OPTIONS = {
@@ -12,13 +16,19 @@ const COOKIE_BASE_OPTIONS = {
   path: '/',
 };
 
-const router = Router();
-
-const forgotPasswordSchema = z.object({
-  email: z.string().trim().email('Please enter a valid email address'),
-  mobile: z.string().trim().min(1, 'Mobile number is required'),
-  clientCode: z.string().trim().max(64).optional().nullable(),
+const forgotPasswordLimiter = createRateLimiter({
+  windowMs: 60_000,
+  max: 15,
+  message: 'Too many password reset requests. Please try again shortly.',
 });
+
+const forgotPasswordSchema = z
+  .object({
+    email: z.string().trim().email('Please enter a valid email address'),
+    username: usernameSchema,
+    clientCode: z.string().trim().max(64).optional().nullable(),
+  })
+  .strict();
 
 const resetPasswordSchema = z
   .object({
@@ -36,24 +46,25 @@ const resetPasswordSchema = z
  * /auth/forgot-password:
  *   post:
  *     tags: [Auth]
- *     summary: Request a WhatsApp password reset link for a client user
+ *     summary: Request a WhatsApp password reset link using email and username
  *     requestBody:
  *       required: true
  *       content:
  *         application/json:
  *           schema:
  *             type: object
- *             required: [email, mobile]
+ *             required: [email, username]
+ *             additionalProperties: false
  *             properties:
  *               email: { type: string, example: "user@company.com" }
- *               mobile: { type: string, example: "919876543210" }
+ *               username: { type: string, example: "karan.patel" }
  *               clientCode: { type: string, nullable: true }
  *     responses:
- *       200: { description: Generic acceptance message }
- *       400: { description: Invalid phone number }
- *       409: { description: Multiple workspaces match this phone number }
+ *       200: { description: Neutral acceptance message }
+ *       400: { description: Invalid email, username, or disallowed fields }
+ *       429: { description: Rate limit exceeded }
  */
-router.post('/forgot-password', async (req, res, next) => {
+router.post('/forgot-password', forgotPasswordLimiter, async (req, res, next) => {
   try {
     const payload = forgotPasswordSchema.parse(req.body || {});
     const data = await passwordResetService.requestPasswordReset(payload, req);

@@ -1,14 +1,16 @@
 import { Router } from 'express';
 import { z } from 'zod';
-import { ACTOR_TYPES, MODULE_KEYS, PERMISSIONS, USER_ROLES } from '@social-hub/shared';
+import { ACTOR_TYPES, MODULE_KEYS, normalizeUsername, PERMISSIONS, USER_ROLES, usernameSchema, validateUsernameFormat } from '@social-hub/shared';
 import { query, withTransaction } from '../../config/db.js';
 import { authenticate } from '../../middlewares/auth.middleware.js';
 import { checkClientLimit } from '../../middlewares/limit.middleware.js';
 import { requireModule, requirePermission, requireRole } from '../../middlewares/permission.middleware.js';
+import { createRateLimiter } from '../../middlewares/rateLimit.middleware.js';
 import { requireTenant } from '../../middlewares/tenant.middleware.js';
 import { recordAuditLog } from '../../services/audit.service.js';
 import { invalidateAuthContextUser } from '../../services/authContextCache.js';
 import { loadUserPermissions } from '../../services/permissions.service.js';
+import { ensureUsernameSchema } from '../../services/usernameSchema.service.js';
 import { AppError } from '../../utils/appError.js';
 import { assertExpectedUpdatedAt } from '../../utils/concurrency.js';
 import { sendSuccess } from '../../utils/apiResponse.js';
@@ -42,11 +44,17 @@ async function auditBlocked(req, action, metadata = {}) {
 
 async function fetchTargetUser(clientId, userId) {
   const res = await query(
-    `SELECT id, user_type, is_active, updated_at FROM client_users WHERE id = $1 AND client_id = $2 AND deleted_at IS NULL`,
+    `SELECT id, username, user_type, is_active, updated_at FROM client_users WHERE id = $1 AND client_id = $2 AND deleted_at IS NULL`,
     [userId, clientId]
   );
   return res.rows[0] || null;
 }
+
+const checkUsernameLimiter = createRateLimiter({
+  windowMs: 60_000,
+  max: 30,
+  message: 'Too many username checks. Please slow down.',
+});
 
 async function countOtherActiveAdmins(clientId, excludeUserId) {
   const res = await query(
@@ -89,6 +97,7 @@ const optionalMobileSchema = z
 const createUserSchema = z.object({
   fullName: z.string().trim().min(2).max(150),
   email: z.string().trim().email(),
+  username: usernameSchema,
   mobile: requiredMobileSchema,
   password: z.string().min(6),
   userType: z.enum(['client_admin', 'client_staff']).default('client_staff'),
@@ -97,11 +106,78 @@ const createUserSchema = z.object({
 
 const updateUserSchema = z.object({
   fullName: z.string().trim().min(2).max(150).optional(),
+  username: usernameSchema.optional(),
   mobile: optionalMobileSchema,
   userType: z.enum(['client_admin', 'client_staff']).optional(),
   isActive: z.boolean().optional(),
   roleId: z.number().int().positive().optional(),
+  expectedUpdatedAt: z.string().optional(),
 });
+
+/**
+ * @openapi
+ * /users/check-username:
+ *   get:
+ *     tags: [Users]
+ *     summary: Check global username availability
+ *     security: [{ bearerAuth: [] }]
+ *     parameters:
+ *       - in: query
+ *         name: username
+ *         required: true
+ *         schema: { type: string }
+ *       - in: query
+ *         name: excludeUserId
+ *         required: false
+ *         schema: { type: integer }
+ *     responses:
+ *       200: { description: Availability status }
+ *       400: { description: Invalid username format }
+ */
+router.get(
+  '/check-username',
+  authenticate,
+  requireTenant,
+  requireModule(MODULE_KEYS.USERS),
+  checkUsernameLimiter,
+  async (req, res, next) => {
+    try {
+      await ensureUsernameSchema();
+      const normalized = normalizeUsername(req.query.username);
+      const formatErr = validateUsernameFormat(normalized);
+      if (formatErr) {
+        throw new AppError(formatErr, {
+          statusCode: 400,
+          code: 'INVALID_USERNAME',
+          field: 'username',
+        });
+      }
+
+      const rawExclude = req.query.excludeUserId;
+      const excludeUserId = rawExclude !== undefined && rawExclude !== '' ? Number(rawExclude) : null;
+      const existing =
+        Number.isInteger(excludeUserId) && excludeUserId > 0
+          ? await query(
+              `SELECT 1 FROM client_users
+               WHERE LOWER(username) = LOWER($1)
+                 AND NOT (id = $2 AND client_id = $3)
+               LIMIT 1`,
+              [normalized, excludeUserId, req.tenantId]
+            )
+          : await query(
+              `SELECT 1 FROM client_users WHERE LOWER(username) = LOWER($1) LIMIT 1`,
+              [normalized]
+            );
+
+      return sendSuccess(res, {
+        message: 'Username availability checked.',
+        data: { available: existing.rowCount === 0 },
+      });
+    } catch (err) {
+      return next(err);
+    }
+  }
+);
 
 /**
  * @openapi
@@ -131,7 +207,7 @@ router.get(
       let where = 'u.client_id = $1 AND u.deleted_at IS NULL';
       if (lp.q) {
         params.push(`%${lp.q}%`);
-        where += ` AND (u.full_name ILIKE $${params.length} OR u.email ILIKE $${params.length} OR u.mobile ILIKE $${params.length})`;
+        where += ` AND (u.full_name ILIKE $${params.length} OR u.email ILIKE $${params.length} OR u.username ILIKE $${params.length} OR u.mobile ILIKE $${params.length})`;
       }
       const paginated = wantsPagination(req) || !!lp.q;
       const orderBy = buildOrderBy(lp.sortExpr, lp.sortOrder, 'u.id ASC');
@@ -147,7 +223,7 @@ router.get(
       if (paginated) {
         const countRes = await query(`SELECT COUNT(*)::int AS total FROM client_users u WHERE ${where}`, params);
         const rowsRes = await query(
-          `SELECT u.id, u.client_id, u.full_name, u.email, u.mobile, u.user_type, u.is_active,
+          `SELECT u.id, u.client_id, u.full_name, u.email, u.username, u.mobile, u.user_type, u.is_active,
                   u.last_login_at, u.created_at, ${roleSubquery}
            FROM client_users u
            WHERE ${where}${orderBy} LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
@@ -160,7 +236,7 @@ router.get(
       }
 
       const usersRes = await query(
-        `SELECT u.id, u.client_id, u.full_name, u.email, u.mobile, u.user_type, u.is_active,
+        `SELECT u.id, u.client_id, u.full_name, u.email, u.username, u.mobile, u.user_type, u.is_active,
                 u.last_login_at, u.created_at,
                 ${roleSubquery}
          FROM client_users u
@@ -195,7 +271,20 @@ router.post(
   checkClientLimit('users', 1),
   async (req, res, next) => {
     try {
+      await ensureUsernameSchema();
       const payload = createUserSchema.parse(req.body);
+
+      const takenRes = await query(
+        `SELECT 1 FROM client_users WHERE LOWER(username) = LOWER($1) LIMIT 1`,
+        [payload.username]
+      );
+      if (takenRes.rowCount > 0) {
+        throw new AppError('Username is already taken. Please choose a different username.', {
+          statusCode: 409,
+          code: 'USERNAME_TAKEN',
+          field: 'username',
+        });
+      }
 
       // Non-Super-Admin actors may only manage client_staff — never create or
       // assign the Client Admin role (no promotion path for tenant admins).
@@ -256,10 +345,10 @@ router.post(
         }
 
         const ins = await tx.query(
-          `INSERT INTO client_users (client_id, full_name, email, mobile, password_hash, user_type, is_active)
-           VALUES ($1, $2, $3, $4, $5, $6, TRUE)
-           RETURNING id, client_id, full_name, email, mobile, user_type, is_active, created_at`,
-          [req.tenantId, payload.fullName, payload.email.toLowerCase(), payload.mobile || null, pwHash, effectiveUserType]
+          `INSERT INTO client_users (client_id, full_name, email, username, mobile, password_hash, user_type, is_active)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, TRUE)
+           RETURNING id, client_id, full_name, email, username, mobile, user_type, is_active, created_at`,
+          [req.tenantId, payload.fullName, payload.email.toLowerCase(), payload.username, payload.mobile || null, pwHash, effectiveUserType]
         );
         const user = ins.rows[0];
 
@@ -348,14 +437,36 @@ router.put(
   requirePermission(PERMISSIONS.USERS_EDIT),
   async (req, res, next) => {
     try {
+      await ensureUsernameSchema();
       const userId = Number(req.params.id);
       const payload = updateUserSchema.parse(req.body);
+
+      if (isClientStaff(req) && payload.username !== undefined) {
+        throw new AppError('Only workspace admins or Super Admin can change usernames.', {
+          statusCode: 403,
+          code: 'FORBIDDEN_ESCALATION',
+        });
+      }
 
       const target = await fetchTargetUser(req.tenantId, userId);
       if (!target) {
         throw new AppError('User not found.', { statusCode: 404, code: 'USER_NOT_FOUND' });
       }
-      assertExpectedUpdatedAt(target.updated_at, req.body?.expectedUpdatedAt);
+      assertExpectedUpdatedAt(target.updated_at, payload.expectedUpdatedAt);
+
+      if (payload.username !== undefined && payload.username !== target.username) {
+        const takenRes = await query(
+          `SELECT 1 FROM client_users WHERE LOWER(username) = LOWER($1) AND id <> $2 LIMIT 1`,
+          [payload.username, userId]
+        );
+        if (takenRes.rowCount > 0) {
+          throw new AppError('Username is already taken. Please choose a different username.', {
+            statusCode: 409,
+            code: 'USERNAME_TAKEN',
+            field: 'username',
+          });
+        }
+      }
 
       // Resolve the effective role/userType up-front — needed for guard checks.
       let roleRow = null;
@@ -471,13 +582,14 @@ router.put(
         const up = await tx.query(
           `UPDATE client_users
            SET full_name = COALESCE($1, full_name),
-               mobile = CASE WHEN $2 = '' THEN NULL ELSE COALESCE($2, mobile) END,
-               user_type = COALESCE($3, user_type),
-               is_active = COALESCE($4, is_active),
+               username = COALESCE($2, username),
+               mobile = CASE WHEN $3 = '' THEN NULL ELSE COALESCE($3, mobile) END,
+               user_type = COALESCE($4, user_type),
+               is_active = COALESCE($5, is_active),
                updated_at = NOW()
-           WHERE id = $5 AND client_id = $6 AND deleted_at IS NULL
-           RETURNING id, client_id, full_name, email, mobile, user_type, is_active`,
-          [payload.fullName ?? null, payload.mobile ?? null, effectiveUserType, payload.isActive ?? null, userId, req.tenantId]
+           WHERE id = $6 AND client_id = $7 AND deleted_at IS NULL
+           RETURNING id, client_id, full_name, email, username, mobile, user_type, is_active`,
+          [payload.fullName ?? null, payload.username ?? null, payload.mobile ?? null, effectiveUserType, payload.isActive ?? null, userId, req.tenantId]
         );
         if (up.rowCount === 0) {
           throw new AppError('User not found.', { statusCode: 404, code: 'USER_NOT_FOUND' });
@@ -503,7 +615,12 @@ router.put(
         action: 'USER_UPDATED',
         entityType: 'client_user',
         entityId: userId,
-        metadata: payload,
+        metadata: {
+          ...payload,
+          ...(payload.username !== undefined && payload.username !== target.username
+            ? { oldUsername: target.username, newUsername: payload.username }
+            : {}),
+        },
         req,
       });
 

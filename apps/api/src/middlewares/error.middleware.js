@@ -123,6 +123,14 @@ export function errorHandler(err, req, res, _next) {
   // PostgreSQL error codes (never leak SQL, table, column, or constraint names)
   if (err && typeof err.code === 'string') {
     if (err.code === '23505') {
+      if (err.constraint === 'idx_client_users_username_unique') {
+        return sendError(res, {
+          statusCode: 409,
+          code: 'USERNAME_TAKEN',
+          field: 'username',
+          message: 'Username is already taken. Please choose a different username.',
+        });
+      }
       const constraintMap = {
         clients_client_code_key: { field: 'slug', message: 'A shop with this URL slug is already registered.' },
         client_users_client_id_email_key: { field: 'email', message: 'A team member with this email is already registered.' },
@@ -169,6 +177,14 @@ export function errorHandler(err, req, res, _next) {
       });
     }
     if (err.code === '23514') {
+      if (err.constraint === 'chk_client_users_username_format') {
+        return sendError(res, {
+          statusCode: 400,
+          code: 'INVALID_USERNAME',
+          field: 'username',
+          message: 'Username format is invalid.',
+        });
+      }
       return sendError(res, {
         statusCode: 400,
         code: 'DATA_CONSTRAINT_ERROR',

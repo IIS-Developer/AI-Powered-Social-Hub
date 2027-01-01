@@ -1,0 +1,78 @@
+{
+  "success": true,
+  "message": "Login successful.",
+  "data": {
+    "accessToken": "<JWT>",
+    "refreshToken": "<JWT>",
+    "user": {
+      "id": 10,
+      "actorType": "client_user",
+      "role": "client_admin",
+      "fullName": "Client Admin",
+      "email": "admin@demo.local",
+      "clientId": 1,
+      "clientCode": "demo",
+      "clientName": "Demo Shop",
+      "permissions": [
+        "dashboard:view",
+        "users:view",
+        "users:add",
+        "users:edit",
+        "users:delete",
+        "dynamic_fields:view",
+        "dynamic_fields:add",
+        "dynamic_fields:edit",
+        "contacts:view",
+        "contacts:add",
+        "contacts:edit",
+        "contacts:delete",
+        "contacts:import",
+        "contacts:export",
+        "whatsapp:view",
+        "whatsapp:add",
+        "whatsapp:edit",
+        "campaigns:view",
+        "campaigns:add",
+        "campaigns:edit",
+        "campaigns:send",
+        "pdf_templates:view",
+        "pdf_templates:add",
+        "pdf_templates:edit",
+        "pdf_templates:delete",
+        "pdf_generation:view",
+        "pdf_generation:add",
+        "pdf_generation:export",
+        "pdf_delivery:view",
+        "pdf_delivery:send",
+        "reports:view"
+      ],
+      "enabledModules": [
+        "users"
+      ],
+      "sidebarConfig": {
+        "dashboard": true,
+        "contacts": true,
+        "users": true,
+        "dynamic_fields": true,
+        "whatsapp": true,
+        "campaigns": true,
+        "template_studio": true,
+        "reports": true,
+        "settings": true
+      },
+      "sidebarLabels": {
+        "dashboard": "Overview",
+        "contacts": "Contacts & Groups",
+        "users": "Team & Permissions",
+        "dynamic_fields": "Custom Fields",
+        "whatsapp": "WhatsApp",
+        "campaigns": "Message Campaigns",
+        "template_studio": "Template Studio",
+        "reports": "Reports",
+        "settings": "Settings"
+      },
+      "requireSendVerification": false
+    }
+  },
+  "timestamp": "2027-01-01T09:16:27.256Z"
+}

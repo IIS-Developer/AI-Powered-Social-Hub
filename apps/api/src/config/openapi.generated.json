@@ -306,6 +306,45 @@
         }
       }
     },
+    "/users/check-username": {
+      "get": {
+        "tags": [
+          "Users"
+        ],
+        "summary": "Check global username availability",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "query",
+            "name": "username",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "excludeUserId",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Availability status"
+          },
+          "400": {
+            "description": "Invalid username format"
+          }
+        }
+      }
+    },
     "/users": {
       "get": {
         "tags": [
@@ -2221,7 +2260,7 @@
         "tags": [
           "Auth"
         ],
-        "summary": "Request a WhatsApp password reset link for a client user",
+        "summary": "Request a WhatsApp password reset link using email and username",
         "requestBody": {
           "required": true,
           "content": {
@@ -2230,16 +2269,17 @@
                 "type": "object",
                 "required": [
                   "email",
-                  "mobile"
+                  "username"
                 ],
+                "additionalProperties": false,
                 "properties": {
                   "email": {
                     "type": "string",
                     "example": "user@company.com"
                   },
-                  "mobile": {
+                  "username": {
                     "type": "string",
-                    "example": "919876543210"
+                    "example": "karan.patel"
                   },
                   "clientCode": {
                     "type": "string",
@@ -2252,13 +2292,15 @@
         },
         "responses": {
           "200": {
-            "description": "Generic acceptance message"
+            "description": "Neutral acceptance message"
           },
           "400": {
-            "description": "Invalid phone number"
+            "description": "Invalid email",
+            "username": null,
+            "or disallowed fields": null
           },
-          "409": {
-            "description": "Multiple workspaces match this phone number"
+          "429": {
+            "description": "Rate limit exceeded"
           }
         }
       }

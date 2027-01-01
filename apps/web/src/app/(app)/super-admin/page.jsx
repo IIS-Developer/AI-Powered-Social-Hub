@@ -26,7 +26,14 @@ import {
   Switch,
   Typography,
 } from 'antd';
-import { DEFAULT_CLIENT_LIMITS, PERMISSIONS, PLATFORM_MODULES } from '@social-hub/shared';
+import {
+  DEFAULT_CLIENT_LIMITS,
+  PERMISSIONS,
+  PLATFORM_MODULES,
+  normalizeUsername,
+  suggestUsernameFromEmail,
+  validateUsernameFormat,
+} from '@social-hub/shared';
 import AppShell from '../../../components/AppShell';
 import { useAuth } from '../../../context/AuthContext';
 import { useSessionTab } from '../../../hooks/useSessionTab';
@@ -124,6 +131,8 @@ export default function SuperAdminPage() {
 
   const [clientModalOpen, setClientModalOpen] = useState(false);
   const [slugTouched, setSlugTouched] = useState(false);
+  const [adminUsernameTouched, setAdminUsernameTouched] = useState(false);
+  const [assignUsernameTouched, setAssignUsernameTouched] = useState(false);
   const [shopSlugPreview, setShopSlugPreview] = useState('');
   const [welcomeKit, setWelcomeKit] = useState(null);
   const [kitCopied, setKitCopied] = useState(false);
@@ -278,6 +287,7 @@ export default function SuperAdminPage() {
           contactPhone: values.contactPhone?.trim() || undefined,
           adminFullName: values.adminFullName?.trim() || undefined,
           adminEmail: values.adminEmail?.trim() || undefined,
+          adminUsername: values.adminUsername?.trim() ? normalizeUsername(values.adminUsername) : undefined,
           adminPassword: values.adminPassword || undefined,
           enabledModules: values.enabledModules,
           limits: {
@@ -293,6 +303,7 @@ export default function SuperAdminPage() {
       notifySuccess('Workspace created', `Created client workspace "${values.name.trim()}".`);
       clientForm.resetFields();
       setSlugTouched(false);
+      setAdminUsernameTouched(false);
       setShopSlugPreview('');
       setClientModalOpen(false);
       setCreateIndustryCustom(false);
@@ -300,7 +311,7 @@ export default function SuperAdminPage() {
       setWelcomeKit(res.data || null);
       await loadClients();
     } catch (err) {
-      applyFieldErrors(clientForm, err, { slug: 'code', clientCode: 'code' });
+      applyFieldErrors(clientForm, err, { slug: 'code', clientCode: 'code', username: 'adminUsername' });
       setModalError(resolveErrorInfo(err).message);
     } finally {
       setSubmitting(false);
@@ -387,10 +398,12 @@ export default function SuperAdminPage() {
         body: {
           fullName: values.fullName.trim(),
           email: values.email.trim(),
+          username: normalizeUsername(values.username || ''),
           password: values.password,
         },
       });
       assignForm.resetFields();
+      setAssignUsernameTouched(false);
       setAssignAdminClient(null);
       notifySuccess('Admin assigned', `Assigned Client Admin to ${assignAdminClient.name}.`);
       await loadClients();
@@ -982,17 +995,50 @@ export default function SuperAdminPage() {
           </AppForm.Item>
 
           <Row gutter={10}>
-            <Col xs={24} sm={8}>
+            <Col xs={24} sm={12}>
               <AppForm.Item label="Client Admin Name" name="adminFullName">
                 <AppInput placeholder="e.g. Aarav Mehta" />
               </AppForm.Item>
             </Col>
-            <Col xs={24} sm={8}>
+            <Col xs={24} sm={12}>
               <AppForm.Item label="Client Admin Email" name="adminEmail" rules={[{ type: 'email', message: 'Valid email required' }]}>
-                <AppInput placeholder="owner@shop.com" autoComplete="new-password" />
+                <AppInput
+                  placeholder="owner@shop.com"
+                  autoComplete="new-password"
+                  onChange={(e) => {
+                    if (!adminUsernameTouched) {
+                      clientForm.setFieldValue('adminUsername', suggestUsernameFromEmail(e.target.value || ''));
+                    }
+                  }}
+                />
               </AppForm.Item>
             </Col>
-            <Col xs={24} sm={8}>
+            <Col xs={24} sm={12}>
+              <AppForm.Item
+                label="Client Admin Username"
+                name="adminUsername"
+                validateFirst
+                rules={[
+                  {
+                    validator: (_, val) => {
+                      const hasEmail = Boolean(clientForm.getFieldValue('adminEmail')?.trim());
+                      if (!val || !String(val).trim()) {
+                        return hasEmail ? Promise.reject(new Error('Username is required when creating an admin')) : Promise.resolve();
+                      }
+                      const err = validateUsernameFormat(val);
+                      return err ? Promise.reject(new Error(err)) : Promise.resolve();
+                    },
+                  },
+                ]}
+              >
+                <AppInput
+                  placeholder="e.g. aarav.mehta"
+                  autoComplete="off"
+                  onChange={() => setAdminUsernameTouched(true)}
+                />
+              </AppForm.Item>
+            </Col>
+            <Col xs={24} sm={12}>
               <AppForm.Item label="Password" name="adminPassword" rules={[{ min: 6, message: 'Min 6 characters' }]}>
                 <AppInput.Password placeholder="Auto-generated if blank" autoComplete="new-password" />
               </AppForm.Item>
@@ -1031,6 +1077,7 @@ export default function SuperAdminPage() {
                 ...(welcomeKit.initialAdmin
                   ? [
                       `Admin Email: ${welcomeKit.initialAdmin.email}`,
+                      ...(welcomeKit.initialAdmin.username ? [`Admin Username: ${welcomeKit.initialAdmin.username}`] : []),
                       `Password: ${welcomeKit.initialAdmin.temporaryPassword}`,
                     ]
                   : []),
@@ -1068,6 +1115,9 @@ export default function SuperAdminPage() {
                 {welcomeKit.initialAdmin && (
                   <>
                     <div><Text type="secondary">Admin Email: </Text><Text strong copyable>{welcomeKit.initialAdmin.email}</Text></div>
+                    {welcomeKit.initialAdmin.username && (
+                      <div><Text type="secondary">Admin Username: </Text><Text code copyable>{welcomeKit.initialAdmin.username}</Text></div>
+                    )}
                     <div><Text type="secondary">Password: </Text><Text code copyable>{welcomeKit.initialAdmin.temporaryPassword}</Text></div>
                   </>
                 )}
@@ -1149,6 +1199,7 @@ export default function SuperAdminPage() {
         confirmLoading={submitting}
         onCancel={() => {
           setAssignAdminClient(null);
+          setAssignUsernameTouched(false);
           setModalError(null);
           assignForm.resetFields();
         }}
@@ -1158,7 +1209,32 @@ export default function SuperAdminPage() {
         {modalError && <Alert type="error" showIcon message={modalError} style={{ marginBottom: 12 }} />}
         <AppForm form={assignForm} layout="vertical" onFinish={handleAssignAdmin}>
           <AppForm.Item label="Full Name" name="fullName" rules={[{ required: true, whitespace: true }]}><AppInput /></AppForm.Item>
-          <AppForm.Item label="Email" name="email" rules={[{ required: true, type: 'email' }]}><AppInput /></AppForm.Item>
+          <AppForm.Item label="Email" name="email" rules={[{ required: true, type: 'email' }]}>
+            <AppInput
+              onChange={(e) => {
+                if (!assignUsernameTouched) {
+                  assignForm.setFieldValue('username', suggestUsernameFromEmail(e.target.value || ''));
+                }
+              }}
+            />
+          </AppForm.Item>
+          <AppForm.Item
+            label="Username"
+            name="username"
+            validateFirst
+            rules={[
+              { required: true, whitespace: true, message: 'Please enter a username' },
+              {
+                validator: (_, val) => {
+                  if (!val || !String(val).trim()) return Promise.resolve();
+                  const err = validateUsernameFormat(val);
+                  return err ? Promise.reject(new Error(err)) : Promise.resolve();
+                },
+              },
+            ]}
+          >
+            <AppInput placeholder="e.g. aarav.mehta" onChange={() => setAssignUsernameTouched(true)} />
+          </AppForm.Item>
           <AppForm.Item label="Password" name="password" rules={[{ required: true, min: 6 }]}><AppInput.Password /></AppForm.Item>
         </AppForm>
       </FormModal>

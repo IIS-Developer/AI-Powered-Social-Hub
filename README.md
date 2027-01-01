@@ -2,7 +2,7 @@
 
 Multi-tenant SaaS platform for **WhatsApp messaging**, **dynamic contact schemas**, **interactive PDF template placement**, and **personalized bulk PDF generation & delivery** — built across **8 phases (Modules 1–13)**.
 
-> **Database Note (Mentor-Approved):** While the initial assignment brief specified MySQL, the platform was built on **PostgreSQL 16** (DBeaver-compatible, 51+ tables across 8 areas + `schema_migrations` + `JSONB` dynamic fields) with mentor approval.
+> **Database Note (Mentor-Approved):** While the initial assignment brief specified MySQL, the platform was built on **PostgreSQL 16** (DBeaver-compatible, migrations `001`–`013` + `schema_migrations` + `JSONB` dynamic fields) with mentor approval.
 
 ---
 
@@ -10,8 +10,8 @@ Multi-tenant SaaS platform for **WhatsApp messaging**, **dynamic contact schemas
 
 | Role | Portal | Capabilities | Restrictions |
 | :--- | :--- | :--- | :--- |
-| **Super Admin** | `/admin/login` (direct URL only) | Manage clients/workspaces, assign modules & limits (`users`, `devices`, `whatsapp_accounts`, `monthly_messages`, `monthly_pdfs`, `storage_mb`), configure platform WhatsApp senders, publish What's New releases, edit Landing Page CMS, monitor usage & error logs | Cannot access private client data beyond monitoring |
-| **Client Admin** | `/login` (or `<slug>.localhost:3000/login`) | Manage staff & 4-column RBAC permissions, connect WhatsApp accounts within limits, manage dynamic fields, contacts/groups & Excel imports, create message templates & bulk campaigns, upload PDF templates, generate & deliver PDFs, view reports | Cannot exceed Super Admin limits or access other clients |
+| **Super Admin** | `/admin/login` (direct URL only) | Manage clients/workspaces, assign modules & limits (`users`, `devices`, `whatsapp_accounts`, `monthly_messages`, `monthly_pdfs`, `storage_mb`), configure platform WhatsApp senders, customize global & per-org sidebar visibility/names (`/settings`), run encrypted DB backups/restores, publish What's New releases, edit Landing Page CMS, monitor usage & error logs | Cannot access private client data beyond monitoring |
+| **Client Admin** | `/login` (or `<slug>.localhost:3000/login`) | Manage staff & 4-column RBAC permissions, connect WhatsApp accounts within limits, manage dynamic fields, contacts/groups & Excel imports, create message templates & bulk campaigns, upload PDF templates, generate & deliver PDFs, view reports, reset password via WhatsApp (`/reset-password`) | Cannot exceed Super Admin limits or access other clients |
 | **Client Staff** | `/login` | Access only modules, actions (`view`, `add`, `edit`, `delete`, `import`, `export`, `send`), and WhatsApp accounts explicitly assigned to them | Cannot change restricted settings or access other tenants |
 
 **Core Security Invariants:**
@@ -25,7 +25,7 @@ Multi-tenant SaaS platform for **WhatsApp messaging**, **dynamic contact schemas
 
 - **Frontend (`apps/web`)**: Next.js 15 (App Router) + React 18 + Ant Design 5 + Socket.IO Client
 - **Backend (`apps/api`)**: Node.js + Express.js + Socket.IO + Swagger (`/api-docs`) + Baileys (`@whiskeysockets/baileys`)
-- **Shared (`packages/shared`)**: Role/module/permission constants, landing content defaults, and Zod validation schemas
+- **Shared (`packages/shared`)**: Role/module/permission/sidebar constants, username validation & email suggestion helpers, landing content defaults, and Zod validation schemas
 - **Database**: PostgreSQL 16 (`apps/api/src/database/migrations/` & `seeds/`)
 - **Queue / Cache**: Redis + BullMQ workers (`npm run worker`, `docker-compose.yml` included; falls back to in-process async in local dev)
 - **PDF & Excel**: `pdf-lib`, `pdfjs-dist`, `@pdf-lib/fontkit`, `exceljs`, `jszip`
@@ -40,23 +40,25 @@ ai-powered-social-hub/
 │   ├── api/                        # Express REST API, Socket.IO, Baileys sockets & BullMQ workers
 │   │   ├── src/
 │   │   │   ├── config/             # db, env, socket, swagger
-│   │   │   ├── database/           # migrations/, seeds/, migrate.js, seed.js, verifyWorkflow.js
-│   │   │   ├── middlewares/        # auth, tenant, permission, limit, idempotency, rateLimit, error
-│   │   │   ├── modules/            # auth, admin, users, roles, dynamic-fields, contacts,
-│   │   │   │                       # whatsapp, campaigns, pdf-templates, pdf-generation,
-│   │   │   │                       # pdf-delivery, reports, releases, landing-content, client-errors
+│   │   │   ├── database/           # migrations/ (001–013), seeds/, migrate.js, seed.js, verifyWorkflow.js
+│   │   │   ├── middlewares/        # auth, tenant, permission, limit, idempotency, maintenance, rateLimit, error
+│   │   │   ├── modules/            # auth (incl. passwordReset), admin (incl. backup, sidebarSettings),
+│   │   │   │                       # users, roles, dynamic-fields, contacts, whatsapp, campaigns,
+│   │   │   │                       # pdf-templates, pdf-generation, pdf-delivery, reports, releases,
+│   │   │   │                       # landing-content, client-errors
 │   │   │   ├── queues/             # BullMQ queue factory
 │   │   │   ├── workers/            # Standalone BullMQ worker entrypoint (src/workers/index.js)
-│   │   │   ├── services/           # audit, permissions, authContextCache
+│   │   │   ├── services/           # audit, permissions, authContextCache, sidebarSettings
 │   │   │   └── utils/              # appError, apiResponse, jwt, pagination, phone, spreadsheet
 │   │   ├── storage/                # Private local file storage (templates, generated PDFs, WA auth)
-│   │   └── tests/                  # Node test runner suites (112 tests)
+│   │   └── tests/                  # Node test runner suites (`apps/api/tests/*.test.js`)
 │   └── web/                        # Next.js 15 App Router frontend
 │       └── src/
-│           ├── app/                # Pages: /, /login, /admin/login, /dashboard, /super-admin,
-│           │                       # /users, /dynamic-fields, /contacts, /whatsapp, /campaigns,
-│           │                       # /template-studio, /reports, /settings, /shop/[slug]
-│           ├── components/         # AppShell, NetworkStatusBar, SocketStatusChip, shared tables
+│           ├── app/                # Pages: /, /login, /admin/login, /reset-password, /dashboard,
+│           │                       # /super-admin, /database-design, /users, /dynamic-fields, /contacts,
+│           │                       # /whatsapp, /campaigns, /template-studio, /reports, /settings, /shop/[slug]
+│           ├── components/         # AppShell, SidebarAccessEditor, LandingPageEditor, AuthLoginCard,
+│           │                       # NetworkStatusBar, SocketStatusChip, shared tables
 │           ├── context/            # AuthContext
 │           ├── hooks/              # useBeforeUnload, useRetryAfterCountdown
 │           ├── lib/                # errorMessages, notify, permissions, domain, format
@@ -83,6 +85,7 @@ ai-powered-social-hub/
 | **Phase 6** | Module 9 (PDF Template Studio) | Multi-page PDF upload, zoom-invariant normalized coordinates (`x_ratio`, `y_ratio`, `width_ratio`, `height_ratio`), font/color/alignment/wrapping controls, live preview |
 | **Phase 7** | Modules 10–11 (PDF Generation & Delivery) | Batch PDF generation, custom `{field}` filename patterns, inline PDF renaming, `.ZIP` bulk download, private local storage, ID-locked WhatsApp PDF delivery |
 | **Phase 8** | Modules 12–13 (Reports, Releases & Hardening) | Super Admin & Client Admin reports, audit logs, What's New release popups, Landing Page CMS, error-handling hardening, Obsidian docs vault & `v1.0.0` handover |
+| **Post-v1.0** | Platform Upgrades (`009`–`013`) | Encrypted logical DB backup & restore (`db_backup_jobs`), Super Admin **Sidebar Access Editor** (global & per-org visibility + custom display names), WhatsApp-delivered **Forgot Password** (`/reset-password`) with 15-min single-use hashed tokens & queued delivery on reconnect, and globally unique `client_users.username` |
 
 ---
 
@@ -120,7 +123,7 @@ ai-powered-social-hub/
 ## 6. Testing & Verification
 
 ```powershell
-# Backend unit & integration tests (112 tests)
+# Backend unit & integration tests
 npm test
 
 # Frontend ESLint (includes no-undef)
@@ -140,8 +143,10 @@ npm run db:verify
 
 ## 7. Deployment Architecture
 
-- **Frontend (`apps/web`) — Vercel-ready:** Deploy Next.js to Vercel with `NEXT_PUBLIC_API_BASE_URL`, `INTERNAL_API_BASE_URL`, `NEXT_PUBLIC_SWAGGER_URL`, and `NEXT_PUBLIC_BASE_DOMAIN` pointing to your API host.
-- **Backend (`apps/api` + `workers`) — Persistent Node Host:** Deploy on Railway, Render, Fly.io, or a VPS with PostgreSQL 16, Redis, and persistent disk storage for `apps/api/storage/` (Baileys WebSockets and Socket.IO require a persistent server rather than serverless functions).
+- **Unified Vercel Services (`vercel.json`):** Configured with Vercel Fluid Compute (`"fluid": true`) and `services`:
+  - `frontend` (`apps/web`): Next.js 15 App Router
+  - `backend` (`apps/api`, entrypoint `src/server.js`): Express API & Socket.IO (`/api/v1/*`, `/api-docs*`, `/socket.io/*`)
+- **Persistent Worker / WhatsApp Host (Optional):** For long-running Baileys WhatsApp sockets and dedicated BullMQ workers (`npm run worker`), deploy `apps/api` on a persistent Node host (Railway, Render, Fly.io, or VPS) with PostgreSQL 16, Redis, and persistent disk storage for `apps/api/storage/`.
 
 ---
 

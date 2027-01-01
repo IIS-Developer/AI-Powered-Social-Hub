@@ -197,7 +197,7 @@ export async function loginUser({ email, password, clientCode, deviceName, devic
   // 2. Client Admin / Staff lookup
   const userRes = normalizedCode
     ? await query(
-        `SELECT u.id, u.client_id, u.full_name, u.email, u.password_hash, u.user_type, u.is_active, u.deleted_at,
+        `SELECT u.id, u.client_id, u.full_name, u.email, u.username, u.password_hash, u.user_type, u.is_active, u.deleted_at,
                 c.client_code, c.name AS client_name, c.status AS client_status,
                 c.is_active AS client_is_active, c.deleted_at AS client_deleted_at,
                 c.sidebar_config AS client_sidebar_config
@@ -207,7 +207,7 @@ export async function loginUser({ email, password, clientCode, deviceName, devic
         [normalizedCode, normalizedEmail]
       )
     : await query(
-        `SELECT u.id, u.client_id, u.full_name, u.email, u.password_hash, u.user_type, u.is_active, u.deleted_at,
+        `SELECT u.id, u.client_id, u.full_name, u.email, u.username, u.password_hash, u.user_type, u.is_active, u.deleted_at,
                 c.client_code, c.name AS client_name, c.status AS client_status,
                 c.is_active AS client_is_active, c.deleted_at AS client_deleted_at,
                 c.sidebar_config AS client_sidebar_config
@@ -366,6 +366,7 @@ export async function loginUser({ email, password, clientCode, deviceName, devic
       role: user.user_type,
       fullName: user.full_name,
       email: user.email,
+      username: user.username || null,
       clientId: Number(user.client_id),
       clientCode: user.client_code,
       clientName: user.client_name,

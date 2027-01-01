@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import {
   DeleteOutlined,
@@ -22,7 +22,13 @@ import { useAuth } from '../../../context/AuthContext';
 import { apiRequest, getCachedResponse } from '../../../services/apiClient';
 import { hasPermission, CLIENT_ROLE_OPTIONS, ROLE_LABELS } from '../../../lib/permissions';
 import { applyFieldErrors, notifyApiError, notifySuccess } from '../../../lib/notify';
-import { PERMISSIONS, STAFF_PERMISSION_MATRIX } from '@social-hub/shared';
+import {
+  PERMISSIONS,
+  STAFF_PERMISSION_MATRIX,
+  normalizeUsername,
+  suggestUsernameFromEmail,
+  validateUsernameFormat,
+} from '@social-hub/shared';
 
 import {
   ActionButton,
@@ -69,6 +75,34 @@ export default function UsersRolesPage() {
   const [userStatusFilter, setUserStatusFilter] = useState('all');
   const [form] = AppForm.useForm();
   const [editUserForm] = AppForm.useForm();
+  const [usernameTouched, setUsernameTouched] = useState(false);
+  const [usernameHint, setUsernameHint] = useState(null);
+  const usernameCheckTimerRef = useRef(null);
+
+  const scheduleUsernameCheck = useCallback((rawValue, excludeUserId = null) => {
+    if (usernameCheckTimerRef.current) {
+      clearTimeout(usernameCheckTimerRef.current);
+      usernameCheckTimerRef.current = null;
+    }
+    const normalized = normalizeUsername(rawValue || '');
+    if (!normalized || validateUsernameFormat(normalized)) {
+      setUsernameHint(null);
+      return;
+    }
+    usernameCheckTimerRef.current = setTimeout(async () => {
+      try {
+        const qs = new URLSearchParams({ username: normalized });
+        if (excludeUserId) qs.set('excludeUserId', String(excludeUserId));
+        const res = await apiRequest(`/users/check-username?${qs.toString()}`, { auth: true });
+        setUsernameHint({
+          username: normalized,
+          available: Boolean(res?.data?.available),
+        });
+      } catch {
+        setUsernameHint(null);
+      }
+    }, 350);
+  }, []);
 
   // Is the row being edited the logged-in user themselves?
   const isSelf = (rec) => user && Number(rec.id) === Number(user.id);
@@ -143,9 +177,14 @@ export default function UsersRolesPage() {
       const res = await apiRequest('/users', {
         method: 'POST',
         auth: true,
-        body: values,
+        body: {
+          ...values,
+          username: normalizeUsername(values.username || ''),
+        },
       });
       form.resetFields();
+      setUsernameTouched(false);
+      setUsernameHint(null);
       setModalOpen(false);
       notifySuccess('Member added', res?.message || `${values.fullName || 'Team member'} added.`);
       await loadData();
@@ -457,6 +496,7 @@ export default function UsersRolesPage() {
                 title="Team & Staff"
                 columns={[
                   { key: 'full_name', header: 'Full Name' },
+                  { key: 'username', header: 'Username' },
                   { key: 'email', header: 'Email' },
                   { key: 'mobile', header: 'Mobile' },
                   { key: 'user_type', header: 'Role' },
@@ -464,6 +504,7 @@ export default function UsersRolesPage() {
                 ]}
                 rows={users.map((u) => ({
                   full_name: u.full_name,
+                  username: u.username || '',
                   email: u.email,
                   mobile: u.mobile || '',
                   user_type: u.user_type,
@@ -475,7 +516,12 @@ export default function UsersRolesPage() {
                 icon={<PlusOutlined />}
                 title="Add User"
                 description="Invite a new team admin or staff member with module permissions."
-                onClick={() => setModalOpen(true)}
+                onClick={() => {
+                  setUsernameTouched(false);
+                  setUsernameHint(null);
+                  form.resetFields();
+                  setModalOpen(true);
+                }}
                 disabled={!user || !canAdd}
                 disabledReason={!canAdd ? 'Requires user creation permission.' : 'Sign in to add users.'}
               />
@@ -505,7 +551,7 @@ export default function UsersRolesPage() {
           dataSource={users.filter((u) => {
             const q = userSearch.trim().toLowerCase();
             if (q) {
-              const hay = `${u.full_name || ''} ${u.email || ''}`.toLowerCase();
+              const hay = `${u.full_name || ''} ${u.username || ''} ${u.email || ''}`.toLowerCase();
               if (!hay.includes(q)) return false;
             }
             if (userRoleFilter !== 'all' && u.user_type !== userRoleFilter) return false;
@@ -527,6 +573,17 @@ export default function UsersRolesPage() {
                     {rec.email}
                   </div>
                 </div>
+              ),
+            },
+            {
+              title: 'Username',
+              dataIndex: 'username',
+              width: 170,
+              ellipsis: true,
+              render: (username) => (
+                <Text code style={{ fontSize: 12.5 }}>
+                  @{username || '—'}
+                </Text>
               ),
             },
             {
@@ -571,9 +628,11 @@ export default function UsersRolesPage() {
                     disabled={!canEdit}
                     disabledReason="Requires team edit permission."
                     onClick={() => {
+                      setUsernameHint(null);
                       setEditingUser(rec);
                       editUserForm.setFieldsValue({
                         fullName: rec.full_name,
+                        username: rec.username || '',
                         mobile: rec.mobile || '',
                         userType: rec.user_type,
                         isActive: rec.is_active,
@@ -624,16 +683,69 @@ export default function UsersRolesPage() {
       </PageContainer>
       )}
 
-      <FormModal open={modalOpen} onCancel={() => setModalOpen(false)} onOk={() => form.submit()} title="Add Team Member" width={560}>
+      <FormModal
+        open={modalOpen}
+        onCancel={() => {
+          setModalOpen(false);
+          setUsernameHint(null);
+        }}
+        onOk={() => form.submit()}
+        title="Add Team Member"
+        width={560}
+      >
         <AppForm form={form} layout="vertical" onFinish={handleAddStaff} initialValues={{ userType: 'client_staff' }}>
           <FieldRow>
             <AppForm.Item label="Full Name" name="fullName" rules={[{ required: true }]}>
               <AppInput />
             </AppForm.Item>
             <AppForm.Item label="Email" name="email" rules={[{ required: true, type: 'email' }]}>
-              <AppInput />
+              <AppInput
+                onChange={(e) => {
+                  if (!usernameTouched) {
+                    const suggested = suggestUsernameFromEmail(e.target.value || '');
+                    form.setFieldValue('username', suggested);
+                    scheduleUsernameCheck(suggested);
+                  }
+                }}
+              />
             </AppForm.Item>
           </FieldRow>
+          <AppForm.Item
+            label="Username"
+            name="username"
+            validateFirst
+            rules={[
+              { required: true, whitespace: true, message: 'Please enter a username' },
+              {
+                validator: (_, val) => {
+                  if (!val || !String(val).trim()) return Promise.resolve();
+                  const err = validateUsernameFormat(val);
+                  return err ? Promise.reject(new Error(err)) : Promise.resolve();
+                },
+              },
+            ]}
+            extra={
+              usernameHint ? (
+                <Text type={usernameHint.available ? 'success' : 'danger'} style={{ fontSize: 12 }}>
+                  {usernameHint.available
+                    ? `@${usernameHint.username} is available`
+                    : `@${usernameHint.username} is already taken`}
+                </Text>
+              ) : (
+                <Text type="secondary" style={{ fontSize: 12 }}>
+                  Lowercase letters, numbers, dots, underscores, or hyphens (3–30 chars).
+                </Text>
+              )
+            }
+          >
+            <AppInput
+              placeholder="e.g. john.doe"
+              onChange={(e) => {
+                setUsernameTouched(true);
+                scheduleUsernameCheck(e.target.value);
+              }}
+            />
+          </AppForm.Item>
           <FieldRow>
             <AppForm.Item
               label="Mobile"
@@ -652,7 +764,10 @@ export default function UsersRolesPage() {
 
       <FormModal
         open={Boolean(editingUser)}
-        onCancel={() => setEditingUser(null)}
+        onCancel={() => {
+          setEditingUser(null);
+          setUsernameHint(null);
+        }}
         onOk={() => editUserForm.submit()}
         title={editingUser ? `Edit User: ${editingUser.full_name}` : 'Edit User'}
         width={540}
@@ -665,12 +780,15 @@ export default function UsersRolesPage() {
               auth: true,
               body: {
                 fullName: values.fullName,
+                username: normalizeUsername(values.username || ''),
                 mobile: values.mobile || '',
                 userType: values.userType,
                 isActive: Boolean(values.isActive),
+                ...(editingUser.updated_at ? { expectedUpdatedAt: editingUser.updated_at } : {}),
               },
             });
             setEditingUser(null);
+            setUsernameHint(null);
             notifySuccess('User updated', res?.message || `${values.fullName || editingUser.full_name} updated.`);
             await loadData();
           } catch (err) {
@@ -683,6 +801,38 @@ export default function UsersRolesPage() {
             <AppForm.Item label="Full Name" name="fullName" rules={[{ required: true }]}>
               <AppInput />
             </AppForm.Item>
+            <AppForm.Item
+              label="Username"
+              name="username"
+              validateFirst
+              rules={[
+                { required: true, whitespace: true, message: 'Please enter a username' },
+                {
+                  validator: (_, val) => {
+                    if (!val || !String(val).trim()) return Promise.resolve();
+                    const err = validateUsernameFormat(val);
+                    return err ? Promise.reject(new Error(err)) : Promise.resolve();
+                  },
+                },
+              ]}
+              extra={
+                usernameHint ? (
+                  <Text type={usernameHint.available ? 'success' : 'danger'} style={{ fontSize: 12 }}>
+                    {usernameHint.available
+                      ? `@${usernameHint.username} is available`
+                      : `@${usernameHint.username} is already taken`}
+                  </Text>
+                ) : null
+              }
+            >
+              <AppInput
+                placeholder="e.g. john.doe"
+                disabled={user?.role !== 'client_admin' && user?.role !== 'super_admin'}
+                onChange={(e) => scheduleUsernameCheck(e.target.value, editingUser?.id)}
+              />
+            </AppForm.Item>
+          </FieldRow>
+          <FieldRow>
             <AppForm.Item
               label="Mobile"
               name="mobile"
