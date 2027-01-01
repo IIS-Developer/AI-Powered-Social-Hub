@@ -123,20 +123,20 @@ WHERE r.role_key = 'campaign_operator'
 ON CONFLICT (role_id, permission_id) DO NOTHING;
 
 -- 7. Client Users
-INSERT INTO client_users (client_id, full_name, email, mobile, password_hash, user_type, is_active)
-SELECT c.id, 'Aarav Mehta', 'admin@election-demo.local', '9000000011',
+INSERT INTO client_users (client_id, full_name, email, username, mobile, password_hash, user_type, is_active)
+SELECT c.id, 'Aarav Mehta', 'admin@election-demo.local', 'election.admin', '9000000011',
        '$2a$10$REPLACE_BY_SEED_SCRIPT_OR_USE_NPM_RUN_DB_SEED', 'client_admin', TRUE
 FROM clients c WHERE c.client_code = 'election-demo'
 ON CONFLICT (client_id, email) DO UPDATE SET full_name = EXCLUDED.full_name;
 
-INSERT INTO client_users (client_id, full_name, email, mobile, password_hash, user_type, is_active)
-SELECT c.id, 'Diya Sharma', 'staff@election-demo.local', '9000000012',
+INSERT INTO client_users (client_id, full_name, email, username, mobile, password_hash, user_type, is_active)
+SELECT c.id, 'Diya Sharma', 'staff@election-demo.local', 'election.staff', '9000000012',
        '$2a$10$REPLACE_BY_SEED_SCRIPT_OR_USE_NPM_RUN_DB_SEED', 'client_staff', TRUE
 FROM clients c WHERE c.client_code = 'election-demo'
 ON CONFLICT (client_id, email) DO UPDATE SET full_name = EXCLUDED.full_name;
 
-INSERT INTO client_users (client_id, full_name, email, mobile, password_hash, user_type, is_active)
-SELECT c.id, 'Rohan Desai', 'admin@wedding-demo.local', '9000000021',
+INSERT INTO client_users (client_id, full_name, email, username, mobile, password_hash, user_type, is_active)
+SELECT c.id, 'Rohan Desai', 'admin@wedding-demo.local', 'wedding.admin', '9000000021',
        '$2a$10$REPLACE_BY_SEED_SCRIPT_OR_USE_NPM_RUN_DB_SEED', 'client_admin', TRUE
 FROM clients c WHERE c.client_code = 'wedding-demo'
 ON CONFLICT (client_id, email) DO UPDATE SET full_name = EXCLUDED.full_name;

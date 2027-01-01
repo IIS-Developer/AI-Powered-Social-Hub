@@ -72,12 +72,13 @@ async function verifyWorkflow() {
           OR (table_name = 'campaigns' AND column_name IN ('scheduled_at', 'media_type'))
           OR (table_name = 'document_delivery' AND column_name = 'scheduled_at')
           OR (table_name = 'message_templates' AND column_name = 'translations')
+          OR (table_name = 'client_users' AND column_name = 'username')
         )
     `),
   ]);
 
-  if (colRes.rowCount < 5) {
-    throw new Error(`Missing Batch 2-4 upgrade columns (found ${colRes.rowCount}/5). Run db:migrate first.`);
+  if (colRes.rowCount < 6) {
+    throw new Error(`Missing Batch 2-4 / username upgrade columns (found ${colRes.rowCount}/6). Run db:migrate first.`);
   }
 
   console.log(`[DB Verify] OK: All ${EXPECTED_TABLES.length} expected tables and Batch 2-4 columns exist.`);
