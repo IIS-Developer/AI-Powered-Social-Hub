@@ -1,10 +1,11 @@
 import { Router } from 'express';
 import { z } from 'zod';
-import { MODULE_KEYS, PERMISSIONS } from '@social-hub/shared';
+import { MODULE_KEYS, PERMISSIONS, positiveIdSchema } from '@social-hub/shared';
 import { query } from '../../config/db.js';
 import { authenticate } from '../../middlewares/auth.middleware.js';
 import { requireModule, requirePermission } from '../../middlewares/permission.middleware.js';
 import { requireTenant } from '../../middlewares/tenant.middleware.js';
+import { validate } from '../../middlewares/validate.middleware.js';
 import { recordAuditLog } from '../../services/audit.service.js';
 import { AppError } from '../../utils/appError.js';
 import { assertStaffWhatsappAccountAccess as assertStaffWhatsappAccess } from '../whatsapp/senderScope.js';
@@ -118,12 +119,16 @@ const sendPdfDeliverySchema = z.object({
  *       202:
  *         description: PDF delivery job queued
  */
+const deliveryJobIdParamsSchema = z.object({ jobId: positiveIdSchema });
+const deliveryScheduleBodySchema = z.object({ scheduledAt: z.string().nullable().optional() }).passthrough();
+
 router.post(
   '/process-scheduled',
   authenticate,
   requireTenant,
   requireModule(MODULE_KEYS.PDF_DELIVERY),
   requirePermission(PERMISSIONS.PDF_DELIVERY_VIEW),
+  validate({ noInput: true }),
   async (req, res, next) => {
     try {
       const result = await runDueScheduledCatchup({ force: true });
@@ -144,6 +149,7 @@ router.post(
   requireModule(MODULE_KEYS.PDF_DELIVERY),
   requirePermission(PERMISSIONS.PDF_DELIVERY_SEND),
   idempotency({ ttl: 86400 }),
+  validate({ body: sendPdfDeliverySchema }),
   async (req, res, next) => {
     try {
       const payload = sendPdfDeliverySchema.parse(req.body);
@@ -259,6 +265,7 @@ router.get(
   requireTenant,
   requireModule(MODULE_KEYS.PDF_DELIVERY),
   requirePermission(PERMISSIONS.PDF_DELIVERY_VIEW),
+  validate({ params: deliveryJobIdParamsSchema }),
   async (req, res, next) => {
     try {
       const docsRes = await query(
@@ -317,6 +324,7 @@ router.post(
   requireTenant,
   requireModule(MODULE_KEYS.PDF_DELIVERY),
   requirePermission(PERMISSIONS.PDF_DELIVERY_SEND),
+  validate({ params: deliveryJobIdParamsSchema }),
   async (req, res, next) => {
     try {
       const jobId = Number(req.params.jobId);
@@ -382,6 +390,7 @@ router.get(
   requireTenant,
   requireModule(MODULE_KEYS.PDF_DELIVERY),
   requirePermission(PERMISSIONS.PDF_DELIVERY_VIEW),
+  validate({ params: deliveryJobIdParamsSchema }),
   async (req, res, next) => {
     try {
       const jobId = Number(req.params.jobId);
@@ -419,6 +428,7 @@ router.post(
   requireTenant,
   requireModule(MODULE_KEYS.PDF_DELIVERY),
   requirePermission(PERMISSIONS.PDF_DELIVERY_SEND),
+  validate({ params: deliveryJobIdParamsSchema }),
   async (req, res, next) => {
     try {
       const jobId = Number(req.params.jobId);
@@ -452,6 +462,7 @@ router.patch(
   requireTenant,
   requireModule(MODULE_KEYS.PDF_DELIVERY),
   requirePermission(PERMISSIONS.PDF_DELIVERY_SEND),
+  validate({ params: deliveryJobIdParamsSchema, body: deliveryScheduleBodySchema }),
   async (req, res, next) => {
     try {
       const jobId = Number(req.params.jobId);

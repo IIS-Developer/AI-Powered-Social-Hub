@@ -5,12 +5,13 @@ import path from 'node:path';
 import { Router } from 'express';
 import multer from 'multer';
 import { z } from 'zod';
-import { USER_ROLES } from '@social-hub/shared';
+import { positiveIdSchema, USER_ROLES } from '@social-hub/shared';
 import { pool, query } from '../../config/db.js';
 import { env } from '../../config/env.js';
 import { authenticate } from '../../middlewares/auth.middleware.js';
 import { setMaintenanceMode } from '../../middlewares/maintenance.middleware.js';
 import { requireRole } from '../../middlewares/permission.middleware.js';
+import { validate, validateUpload } from '../../middlewares/validate.middleware.js';
 import { recordAuditLog } from '../../services/audit.service.js';
 import { invalidateAuthContext } from '../../services/permissions.service.js';
 import { sendSuccess } from '../../utils/apiResponse.js';
@@ -51,7 +52,10 @@ async function verifySuperAdminPassword(userId, password) {
   }
 }
 
-router.get('/config', (_req, res) => {
+const jobIdParamsSchema = z.object({ jobId: positiveIdSchema });
+const restoreValidateBodySchema = z.object({ passphrase: z.string().max(128).optional().default('') }).passthrough();
+
+router.get('/config', validate({ noInput: true }), (_req, res) => {
   return sendSuccess(res, {
     message: 'Backup configuration retrieved.',
     data: {
@@ -63,7 +67,7 @@ router.get('/config', (_req, res) => {
   });
 });
 
-router.get('/jobs', async (_req, res, next) => {
+router.get('/jobs', validate({ noInput: true }), async (_req, res, next) => {
   try {
     const r = await query(
       `SELECT id, job_type, status, progress, stage, size_bytes, checksum_sha256,
@@ -84,7 +88,7 @@ router.get('/jobs', async (_req, res, next) => {
   }
 });
 
-router.get('/jobs/:jobId', async (req, res, next) => {
+router.get('/jobs/:jobId', validate({ params: jobIdParamsSchema }), async (req, res, next) => {
   try {
     const jobId = Number(req.params.jobId);
     if (!Number.isInteger(jobId) || jobId <= 0) {
@@ -112,7 +116,7 @@ const createBackupSchema = z.object({
   passphrase: z.string().max(128).optional().default(''),
 });
 
-router.post('/', async (req, res, next) => {
+router.post('/', validate({ body: createBackupSchema }), async (req, res, next) => {
   try {
     if (!env.backupEnabled) {
       throw new AppError('Database backup is disabled on this server.', {
@@ -204,7 +208,7 @@ router.post('/', async (req, res, next) => {
   }
 });
 
-router.get('/:jobId/download', async (req, res, next) => {
+router.get('/:jobId/download', validate({ params: jobIdParamsSchema }), async (req, res, next) => {
   try {
     const jobId = Number(req.params.jobId);
     if (!Number.isInteger(jobId) || jobId <= 0) {
@@ -230,7 +234,7 @@ router.get('/:jobId/download', async (req, res, next) => {
   }
 });
 
-router.post('/restore/validate', uploadBackup.single('backupFile'), async (req, res, next) => {
+router.post('/restore/validate', uploadBackup.single('backupFile'), validateUpload({ kind: 'backup', required: false, field: 'backupFile' }), validate({ body: restoreValidateBodySchema }), async (req, res, next) => {
   const uploadedPath = req.file?.path;
   try {
     if (!env.backupRestoreEnabled) {
@@ -283,7 +287,19 @@ const executeRestoreSchema = z.object({
   confirmPhrase: z.string().trim().min(1),
 });
 
-router.post('/restore/execute', async (req, res, next) => {
+function requireRestoreEnabled(_req, _res, next) {
+  if (!env.backupRestoreEnabled) {
+    return next(
+      new AppError('Database restore is disabled on this server (BACKUP_RESTORE_ENABLED=false).', {
+        statusCode: 403,
+        code: 'RESTORE_DISABLED',
+      })
+    );
+  }
+  return next();
+}
+
+router.post('/restore/execute', requireRestoreEnabled, validate({ body: executeRestoreSchema }), async (req, res, next) => {
   try {
     if (!env.backupRestoreEnabled) {
       throw new AppError('Database restore is disabled on this server (BACKUP_RESTORE_ENABLED=false).', {

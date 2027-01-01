@@ -695,10 +695,10 @@ export default function UsersRolesPage() {
       >
         <AppForm form={form} layout="vertical" onFinish={handleAddStaff} initialValues={{ userType: 'client_staff' }}>
           <FieldRow>
-            <AppForm.Item label="Full Name" name="fullName" rules={[{ required: true }]}>
+            <AppForm.Item label="Full Name" name="fullName" rule="personName" required>
               <AppInput />
             </AppForm.Item>
-            <AppForm.Item label="Email" name="email" rules={[{ required: true, type: 'email' }]}>
+            <AppForm.Item label="Email" name="email" rule="email" required>
               <AppInput
                 onChange={(e) => {
                   if (!usernameTouched) {
@@ -713,17 +713,9 @@ export default function UsersRolesPage() {
           <AppForm.Item
             label="Username"
             name="username"
-            validateFirst
-            rules={[
-              { required: true, whitespace: true, message: 'Please enter a username' },
-              {
-                validator: (_, val) => {
-                  if (!val || !String(val).trim()) return Promise.resolve();
-                  const err = validateUsernameFormat(val);
-                  return err ? Promise.reject(new Error(err)) : Promise.resolve();
-                },
-              },
-            ]}
+            rule="username"
+            required
+            requiredMessage="Please enter a username"
             extra={
               usernameHint ? (
                 <Text type={usernameHint.available ? 'success' : 'danger'} style={{ fontSize: 12 }}>
@@ -754,7 +746,7 @@ export default function UsersRolesPage() {
             >
               <PhoneNumberInput placeholder="10-digit mobile number" />
             </AppForm.Item>
-            <AppForm.Item label="Password" name="password" rules={[{ required: true, min: 6 }]}>
+            <AppForm.Item label="Password" name="password" rule="password" required>
               <AppInput.Password />
             </AppForm.Item>
           </FieldRow>
@@ -798,23 +790,15 @@ export default function UsersRolesPage() {
           }
         }}>
           <FieldRow>
-            <AppForm.Item label="Full Name" name="fullName" rules={[{ required: true }]}>
+            <AppForm.Item label="Full Name" name="fullName" rule="personName" required>
               <AppInput />
             </AppForm.Item>
             <AppForm.Item
               label="Username"
               name="username"
-              validateFirst
-              rules={[
-                { required: true, whitespace: true, message: 'Please enter a username' },
-                {
-                  validator: (_, val) => {
-                    if (!val || !String(val).trim()) return Promise.resolve();
-                    const err = validateUsernameFormat(val);
-                    return err ? Promise.reject(new Error(err)) : Promise.resolve();
-                  },
-                },
-              ]}
+              rule="username"
+              required
+              requiredMessage="Please enter a username"
               extra={
                 usernameHint ? (
                   <Text type={usernameHint.available ? 'success' : 'danger'} style={{ fontSize: 12 }}>
@@ -845,6 +829,7 @@ export default function UsersRolesPage() {
             label="Account Active"
             name="isActive"
             valuePropName="checked"
+            noValidation
           >
             <Switch disabled={isActiveToggleDisabled(editingUser)} />
           </AppForm.Item>

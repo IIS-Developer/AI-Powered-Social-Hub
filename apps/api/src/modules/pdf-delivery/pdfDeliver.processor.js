@@ -11,7 +11,28 @@ import {
   WHATSAPP_SENDER_SCOPE_SQL as WHATSAPP_ACCOUNT_SCOPE_SQL,
   canUsePlatformWhatsapp,
 } from '../whatsapp/senderScope.js';
+import { z } from 'zod';
+import { positiveIdSchema } from '@social-hub/shared';
+import { validateJobPayload } from '../../middlewares/validate.middleware.js';
 import { whatsappProvider, WHATSAPP_ERROR_CODES } from '../whatsapp/whatsappProvider.adapter.js';
+
+const pdfDeliveryJobSchema = z.object({
+  tenantId: positiveIdSchema,
+  jobId: positiveIdSchema,
+  whatsappAccountId: positiveIdSchema,
+  actorType: z.string().min(1).max(32).default('system'),
+  actorId: z.coerce.number().int().min(1).nullable().optional(),
+  actorRole: z.string().max(32).nullable().optional(),
+  documentIds: z.array(positiveIdSchema).nullable().optional(),
+  maxCount: z.coerce.number().int().min(1).nullable().optional(),
+});
+
+const pdfDeliveryRetryJobSchema = z.object({
+  tenantId: positiveIdSchema,
+  jobId: positiveIdSchema,
+  actorType: z.string().min(1).max(32).default('system'),
+  actorId: z.coerce.number().int().min(1).nullable().optional(),
+});
 
 const PAUSE_ERROR_CODES = new Set([
   WHATSAPP_ERROR_CODES.NOT_CONNECTED,
@@ -88,16 +109,17 @@ export async function validatePdfDeliveryBeforeEnqueue({ tenantId, jobId, whatsa
   return { account: accRes.rows[0], totalCount, optedOutCount, eligibleCount };
 }
 
-export async function processPdfDelivery({
-  tenantId,
-  actorType = 'system',
-  actorId = null,
-  actorRole = null,
-  jobId,
-  whatsappAccountId,
-  documentIds = null,
-  maxCount = null,
-}) {
+export async function processPdfDelivery(rawJob) {
+  const {
+    tenantId,
+    actorType = 'system',
+    actorId = null,
+    actorRole = null,
+    jobId,
+    whatsappAccountId,
+    documentIds = null,
+    maxCount = null,
+  } = validateJobPayload(pdfDeliveryJobSchema, rawJob, 'pdfDelivery');
   const [accRes, docsRes] = await Promise.all([
     query(
       `SELECT id, client_id, phone_number, status, daily_cap,
@@ -488,7 +510,12 @@ export async function processPdfDelivery({
  * Retries only FAILED document_delivery rows for a generation job.
  * Runs in the background worker (or in-process fallback) — never in-request.
  */
-export async function processPdfDeliveryRetry({ tenantId, actorType = 'system', actorId = null, jobId }) {
+export async function processPdfDeliveryRetry(rawJob) {
+  const { tenantId, actorType = 'system', actorId = null, jobId } = validateJobPayload(
+    pdfDeliveryRetryJobSchema,
+    rawJob,
+    'pdfDeliveryRetry'
+  );
   const failedRows = await query(
     `SELECT dd.id AS delivery_id, dd.generated_document_id, dd.contact_id, dd.whatsapp_account_id, dd.recipient_mobile,
             fs.original_filename AS filename, fs.relative_path, fs.storage_provider,

@@ -1,9 +1,10 @@
 import { Router } from 'express';
 import { z } from 'zod';
-import { ACTOR_TYPES, USER_ROLES } from '@social-hub/shared';
+import { ACTOR_TYPES, idParamSchema, USER_ROLES } from '@social-hub/shared';
 import { query, withTransaction } from '../../config/db.js';
 import { authenticate } from '../../middlewares/auth.middleware.js';
 import { requireRole } from '../../middlewares/permission.middleware.js';
+import { listQuerySchema, validate } from '../../middlewares/validate.middleware.js';
 import { AppError } from '../../utils/appError.js';
 import { sendSuccess } from '../../utils/apiResponse.js';
 import { parseListQuery, buildSearchClause, buildOrderBy, paginatedData, wantsPagination } from '../../utils/pagination.js';
@@ -96,7 +97,9 @@ adminReleasesRouter.use(authenticate, requireRole(USER_ROLES.SUPER_ADMIN));
  *     responses:
  *       200: { description: Release history }
  */
-adminReleasesRouter.get('/', async (req, res, next) => {
+const releasesListQuerySchema = listQuerySchema(['id', 'title', 'release_date', 'status'], 'release_date');
+
+adminReleasesRouter.get('/', validate({ query: releasesListQuerySchema }), async (req, res, next) => {
   try {
     const lp = parseListQuery(req, {
       sortMap: { id: 'ar.id', title: 'ar.title', release_date: 'ar.release_date', status: 'ar.status' },
@@ -137,7 +140,7 @@ adminReleasesRouter.get('/', async (req, res, next) => {
   }
 });
 
-adminReleasesRouter.post('/', async (req, res, next) => {
+adminReleasesRouter.post('/', validate({ body: releaseSchema }), async (req, res, next) => {
   try {
     const payload = releaseSchema.parse(req.body);
     const created = await withTransaction(async (tx) => {
@@ -187,7 +190,7 @@ adminReleasesRouter.post('/', async (req, res, next) => {
   }
 });
 
-adminReleasesRouter.put('/:id', async (req, res, next) => {
+adminReleasesRouter.put('/:id', validate({ params: idParamSchema, body: releaseSchema }), async (req, res, next) => {
   try {
     const releaseId = Number(req.params.id);
     const payload = releaseSchema.partial().parse(req.body);
@@ -245,7 +248,7 @@ adminReleasesRouter.put('/:id', async (req, res, next) => {
   }
 });
 
-adminReleasesRouter.patch('/:id/status', async (req, res, next) => {
+adminReleasesRouter.patch('/:id/status', validate({ params: idParamSchema, body: statusPatchSchema }), async (req, res, next) => {
   try {
     const { status } = statusPatchSchema.parse(req.body);
     const up = await query(
@@ -296,7 +299,7 @@ async function fetchVisibleReleases(auth, onlyUnseen) {
   return res.rows;
 }
 
-clientReleasesRouter.get('/unseen', authenticate, async (req, res, next) => {
+clientReleasesRouter.get('/unseen', authenticate, validate({ noInput: true }), async (req, res, next) => {
   try {
     const rows = await fetchVisibleReleases(req.auth, true);
     return sendSuccess(res, { message: 'Unseen releases retrieved.', data: rows });
@@ -305,7 +308,7 @@ clientReleasesRouter.get('/unseen', authenticate, async (req, res, next) => {
   }
 });
 
-clientReleasesRouter.post('/:id/seen', authenticate, async (req, res, next) => {
+clientReleasesRouter.post('/:id/seen', authenticate, validate({ params: idParamSchema }), async (req, res, next) => {
   try {
     if (req.auth.actorType === ACTOR_TYPES.CLIENT_USER) {
       await query(
@@ -320,7 +323,7 @@ clientReleasesRouter.post('/:id/seen', authenticate, async (req, res, next) => {
   }
 });
 
-clientReleasesRouter.get('/', authenticate, async (req, res, next) => {
+clientReleasesRouter.get('/', authenticate, validate({ noInput: true }), async (req, res, next) => {
   try {
     const rows = await fetchVisibleReleases(req.auth, false);
     return sendSuccess(res, { message: 'Release history retrieved.', data: rows });

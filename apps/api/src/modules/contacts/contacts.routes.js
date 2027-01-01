@@ -1,11 +1,12 @@
 import { Router } from 'express';
 import multer from 'multer';
 import { z } from 'zod';
-import { MODULE_KEYS, PERMISSIONS } from '@social-hub/shared';
+import { idParamSchema, MODULE_KEYS, PERMISSIONS } from '@social-hub/shared';
 import { query, withTransaction } from '../../config/db.js';
 import { authenticate } from '../../middlewares/auth.middleware.js';
 import { requireModule, requirePermission } from '../../middlewares/permission.middleware.js';
 import { requireTenant } from '../../middlewares/tenant.middleware.js';
+import { listQuerySchema, validate, validateUpload } from '../../middlewares/validate.middleware.js';
 import { recordAuditLog } from '../../services/audit.service.js';
 import { AppError } from '../../utils/appError.js';
 import { assertExpectedUpdatedAt } from '../../utils/concurrency.js';
@@ -259,12 +260,27 @@ async function parseAndValidateExcel(buffer, clientId, filename = '', { headerRo
  *       200:
  *         description: Contacts list
  */
+const contactsListQuerySchema = listQuerySchema(['id', 'full_name', 'mobile_number', 'created_at'], 'id', {
+  groupId: z.coerce.number().int().min(0).optional(),
+  status: z.string().trim().max(32).optional(),
+});
+const bulkContactsBodySchema = z.object({ contacts: z.array(z.record(z.any())).min(1).max(5000) });
+const optOutBodySchema = z.object({ isOptedOut: z.boolean().optional() }).passthrough();
+const importOptionsSchema = z.object({
+  headerRow: z.coerce.number().int().min(1).max(100).optional(),
+  checkWhatsapp: z.any().optional(),
+  skipAlreadyAdded: z.any().optional(),
+  skipNotOnWhatsapp: z.any().optional(),
+  whatsappAccountId: z.any().optional(),
+}).passthrough();
+
 router.get(
   '/',
   authenticate,
   requireTenant,
   requireModule(MODULE_KEYS.CONTACTS),
   requirePermission(PERMISSIONS.CONTACTS_VIEW),
+  validate({ query: contactsListQuerySchema }),
   async (req, res, next) => {
     try {
       const search = String(req.query.search || req.query.q || '').trim();
@@ -403,6 +419,7 @@ router.get(
   requireTenant,
   requireModule(MODULE_KEYS.CONTACTS),
   requirePermission(PERMISSIONS.CONTACTS_EXPORT),
+  validate({ noInput: true }),
   async (req, res, next) => {
     try {
       const [fieldsRes, contactsRes] = await Promise.all([
@@ -469,6 +486,7 @@ router.post(
   requireTenant,
   requireModule(MODULE_KEYS.CONTACTS),
   requirePermission(PERMISSIONS.CONTACTS_ADD),
+  validate({ body: bulkContactsBodySchema }),
   async (req, res, next) => {
     try {
       const items = z.array(contactSchema).min(1).max(5000).parse(req.body?.contacts || []);
@@ -527,6 +545,7 @@ router.put(
   requireTenant,
   requireModule(MODULE_KEYS.CONTACTS),
   requirePermission(PERMISSIONS.CONTACTS_EDIT),
+  validate({ params: idParamSchema, body: z.record(z.any()) }),
   async (req, res, next) => {
     try {
       const contactId = Number(req.params.id);
@@ -587,6 +606,7 @@ router.post(
   requireTenant,
   requireModule(MODULE_KEYS.CONTACTS),
   requirePermission(PERMISSIONS.CONTACTS_ADD),
+  validate({ body: z.record(z.any()) }),
   async (req, res, next) => {
     try {
       const payload = contactSchema.parse(req.body);
@@ -644,6 +664,7 @@ router.delete(
   requireTenant,
   requireModule(MODULE_KEYS.CONTACTS),
   requirePermission(PERMISSIONS.CONTACTS_DELETE),
+  validate({ params: idParamSchema }),
   async (req, res, next) => {
     try {
       const updated = await query(
@@ -677,6 +698,7 @@ router.patch(
   requireTenant,
   requireModule(MODULE_KEYS.CONTACTS),
   requirePermission(PERMISSIONS.CONTACTS_EDIT),
+  validate({ params: idParamSchema, body: optOutBodySchema }),
   async (req, res, next) => {
     try {
       const contactId = Number(req.params.id);
@@ -833,6 +855,8 @@ router.post(
   requireModule(MODULE_KEYS.CONTACTS),
   requirePermission(PERMISSIONS.CONTACTS_IMPORT),
   uploadExcel.single('file'),
+  validateUpload({ kind: 'excel', required: false }),
+  validate({ body: importOptionsSchema, query: importOptionsSchema }),
   async (req, res, next) => {
     try {
       if (!req.file) {
@@ -879,6 +903,8 @@ router.post(
   requirePermission(PERMISSIONS.CONTACTS_IMPORT),
   idempotency({ ttl: 86400 }),
   uploadExcel.single('file'),
+  validateUpload({ kind: 'excel', required: false }),
+  validate({ body: importOptionsSchema, query: importOptionsSchema }),
   async (req, res, next) => {
     try {
       if (!req.file) {

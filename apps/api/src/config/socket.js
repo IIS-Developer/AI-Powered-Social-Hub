@@ -3,6 +3,8 @@ import Redis from 'ioredis';
 import { env, isAllowedCorsOrigin } from './env.js';
 import { query } from './db.js';
 import { parseCookies, verifyAccessToken } from '../utils/jwt.js';
+import { positiveIdSchema } from '@social-hub/shared';
+import { validateSocketPayload } from '../middlewares/validate.middleware.js';
 
 let ioInstance = null;
 let redisSub = null;
@@ -91,8 +93,8 @@ export function initSocketServer(httpServer) {
         }
         socket.on('join:client', (targetId) => {
           try {
-            const cid = Number(targetId);
-            if (cid > 0) socket.join(`client:${cid}`);
+            const checked = validateSocketPayload(positiveIdSchema, targetId);
+            if (checked.ok) socket.join(`client:${checked.data}`);
           } catch {
             // ignore malformed room join
           }

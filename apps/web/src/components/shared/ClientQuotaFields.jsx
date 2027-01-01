@@ -1,9 +1,9 @@
 'use client';
 
 import React from 'react';
-import { Col, InputNumber, Row } from 'antd';
-import { CLIENT_LIMIT_FIELDS } from '@social-hub/shared';
-import { AppForm } from './forms/FormParts';
+import { Col, Row } from 'antd';
+import { CLIENT_LIMIT_FIELDS, integerRangeSchema } from '@social-hub/shared';
+import { AppForm, AppNumber } from './forms/FormParts';
 
 /**
  * Shared 6-field client quota grid used in both Create Shop and Edit Quotas modals.
@@ -17,28 +17,11 @@ export default function ClientQuotaFields({ disabled = false }) {
           <AppForm.Item
             label={field.label}
             name={field.name}
-            rules={[
-              { required: true, message: `${field.label} is required` },
-              {
-                validator: (_, value) => {
-                  if (value === null || value === undefined || value === '') {
-                    return Promise.resolve();
-                  }
-                  const num = Number(value);
-                  if (!Number.isInteger(num)) {
-                    return Promise.reject(new Error(`${field.label} must be a whole number`));
-                  }
-                  if (num < field.min || num > field.max) {
-                    return Promise.reject(
-                      new Error(`Must be between ${field.min.toLocaleString()} and ${field.max.toLocaleString()}`)
-                    );
-                  }
-                  return Promise.resolve();
-                },
-              },
-            ]}
+            required
+            requiredMessage={`${field.label} is required`}
+            schema={integerRangeSchema(field.min, field.max, field.label)}
           >
-            <InputNumber
+            <AppNumber
               min={field.min}
               max={field.max}
               precision={0}

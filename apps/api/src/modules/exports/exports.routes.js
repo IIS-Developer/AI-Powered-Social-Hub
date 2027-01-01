@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { authenticate } from '../../middlewares/auth.middleware.js';
+import { validate } from '../../middlewares/validate.middleware.js';
 import { buildExcelBuffer, buildPdfBuffer } from '../../utils/tableExport.js';
 
 const router = Router();
@@ -33,7 +34,7 @@ const exportSchema = z.object({
  *     responses:
  *       200: { description: Binary file download }
  */
-router.post('/table', authenticate, async (req, res, next) => {
+router.post('/table', authenticate, validate({ body: exportSchema }), async (req, res, next) => {
   try {
     const payload = exportSchema.parse(req.body || {});
     const safeName = payload.filename.replace(/[^a-zA-Z0-9._-]/g, '_').replace(/\.(xlsx|pdf)$/i, '') || 'export';

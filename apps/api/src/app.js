@@ -4,11 +4,13 @@ import cors from 'cors';
 import express from 'express';
 import helmet from 'helmet';
 import morgan from 'morgan';
+import { z } from 'zod';
 import { env, isAllowedCorsOrigin } from './config/env.js';
 import { errorHandler, notFoundHandler } from './middlewares/error.middleware.js';
 import { createRateLimiter } from './middlewares/rateLimit.middleware.js';
 import { requestIdMiddleware } from './middlewares/requestId.middleware.js';
 import { maintenanceModeMiddleware } from './middlewares/maintenance.middleware.js';
+import { validate } from './middlewares/validate.middleware.js';
 import { AppError } from './utils/appError.js';
 import { invalidateAdminChartsCache, invalidateClientChartsCache } from './services/chartCache.service.js';
 import v1Routes from './routes/v1.routes.js';
@@ -114,9 +116,25 @@ export function createApp() {
     }
   });
 
+  const internalActionParamsSchema = z.object({
+    action: z.enum(['live-status', 'send-text', 'send-document', 'send-media']),
+  });
+  const internalWhatsappSchema = z.object({
+    account: z.record(z.any()).optional(),
+    toMobile: z.string().min(7).max(20).optional(),
+    text: z.string().max(8192).optional(),
+    filename: z.string().max(255).optional(),
+    relativePath: z.string().max(500).optional(),
+    pdfBase64: z.string().optional(),
+    mediaType: z.string().max(32).optional(),
+    mediaBase64: z.string().optional(),
+    mediaMime: z.string().max(120).optional(),
+    caption: z.string().max(4096).optional(),
+  }).passthrough();
+
   // Internal loopback-only bridge so BullMQ worker processes can invoke live
   // Baileys sockets held in-memory by the API server process.
-  app.post('/internal/whatsapp/:action', async (req, res) => {
+  app.post('/internal/whatsapp/:action', (req, res, next) => {
     const ip = String(req.socket?.remoteAddress || '');
     const isLoopback = ip === '127.0.0.1' || ip === '::1' || ip === '::ffff:127.0.0.1';
     if (!isLoopback) {
@@ -130,6 +148,8 @@ export function createApp() {
     ) {
       return res.status(401).json({ ok: false, error: 'Unauthorized' });
     }
+    return next();
+  }, validate({ params: internalActionParamsSchema, body: internalWhatsappSchema }), async (req, res) => {
     const { action } = req.params;
     const { account, toMobile, text, filename, relativePath, pdfBase64 } = req.body || {};
     try {

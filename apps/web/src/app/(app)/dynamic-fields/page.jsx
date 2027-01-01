@@ -449,10 +449,10 @@ export default function DynamicFieldsPage() {
           initialValues={{ field_type: 'text', allow_excel_import: true, allow_pdf_mapping: true }}
         >
           <FieldRow>
-            <AppForm.Item label="Field Label" name="label" rules={[{ required: true }]}>
+            <AppForm.Item label="Field Label" name="label" rule="titleText" required>
               <AppInput placeholder="e.g. Polling Station Code" />
             </AppForm.Item>
-            <AppForm.Item label="Field Type" name="field_type" rules={[{ required: true }]}>
+            <AppForm.Item label="Field Type" name="field_type" rule="shortText" required>
               <AppSelect
                 onChange={(v) => setSelectedFieldType(v)}
                 options={FIELD_TYPES.filter((t) => t.mvp).map((t) => ({
@@ -463,12 +463,12 @@ export default function DynamicFieldsPage() {
             </AppForm.Item>
           </FieldRow>
           {(selectedFieldType === 'dropdown' || selectedFieldType === 'radio') && (
-            <AppForm.Item label="Options (comma-separated)" name="optionsText" rules={[{ required: true }]}>
+            <AppForm.Item label="Options (comma-separated)" name="optionsText" rule="shortText" required>
               <AppInput placeholder="e.g. Option A, Option B, Option C" />
             </AppForm.Item>
           )}
           <Space size={24}>
-            <AppForm.Item label="Required" name="is_required" valuePropName="checked">
+            <AppForm.Item label="Required" name="is_required" valuePropName="checked" noValidation>
               <Switch />
             </AppForm.Item>
           </Space>
@@ -479,14 +479,14 @@ export default function DynamicFieldsPage() {
               label: 'Advanced (Excel / PDF / placeholder)',
               children: (
                 <Space direction="vertical" size={8} style={{ width: '100%' }}>
-                  <AppForm.Item label="Placeholder" name="placeholder" style={{ marginBottom: 0 }}>
+                  <AppForm.Item label="Placeholder" name="placeholder" rule="shortText" style={{ marginBottom: 0 }}>
                     <AppInput placeholder="Optional input hint" />
                   </AppForm.Item>
                   <Space size={24}>
-                    <AppForm.Item label="Excel Import" name="allow_excel_import" valuePropName="checked" style={{ marginBottom: 0 }}>
+                    <AppForm.Item label="Excel Import" name="allow_excel_import" valuePropName="checked" noValidation style={{ marginBottom: 0 }}>
                       <Switch />
                     </AppForm.Item>
-                    <AppForm.Item label="PDF Mapping" name="allow_pdf_mapping" valuePropName="checked" style={{ marginBottom: 0 }}>
+                    <AppForm.Item label="PDF Mapping" name="allow_pdf_mapping" valuePropName="checked" noValidation style={{ marginBottom: 0 }}>
                       <Switch />
                     </AppForm.Item>
                   </Space>
@@ -505,19 +505,19 @@ export default function DynamicFieldsPage() {
       >
         <AppForm form={editForm} layout="vertical" onFinish={handleUpdateField}>
           <FieldRow>
-            <AppForm.Item label="Unique Field Key (locked)" name="field_key">
+            <AppForm.Item label="Unique Field Key (locked)" name="field_key" noValidation>
               <AppInput disabled />
             </AppForm.Item>
-            <AppForm.Item label="Field Label" name="label" rules={[{ required: true }]}>
+            <AppForm.Item label="Field Label" name="label" rule="titleText" required>
               <AppInput />
             </AppForm.Item>
           </FieldRow>
           {(editingField?.field_type === 'dropdown' || editingField?.field_type === 'radio') && (
-            <AppForm.Item label="Options (comma-separated)" name="optionsText" rules={[{ required: true }]}>
+            <AppForm.Item label="Options (comma-separated)" name="optionsText" rule="shortText" required>
               <AppInput placeholder="e.g. Option A, Option B, Option C" />
             </AppForm.Item>
           )}
-          <AppForm.Item label="Required" name="is_required" valuePropName="checked">
+          <AppForm.Item label="Required" name="is_required" valuePropName="checked" noValidation>
             <Switch />
           </AppForm.Item>
           <Collapse
@@ -527,17 +527,17 @@ export default function DynamicFieldsPage() {
               label: 'Advanced Options',
               children: (
                 <Space direction="vertical" size={8} style={{ width: '100%' }}>
-                  <AppForm.Item label="Placeholder" name="placeholder" style={{ marginBottom: 0 }}>
+                  <AppForm.Item label="Placeholder" name="placeholder" rule="shortText" style={{ marginBottom: 0 }}>
                     <AppInput />
                   </AppForm.Item>
-                  <AppForm.Item label="Default Value" name="defaultValue" style={{ marginBottom: 0 }}>
+                  <AppForm.Item label="Default Value" name="defaultValue" rule="shortText" style={{ marginBottom: 0 }}>
                     <AppInput />
                   </AppForm.Item>
                   <Space size={24}>
-                    <AppForm.Item label="Excel Import" name="allow_excel_import" valuePropName="checked" style={{ marginBottom: 0 }}>
+                    <AppForm.Item label="Excel Import" name="allow_excel_import" valuePropName="checked" noValidation style={{ marginBottom: 0 }}>
                       <Switch />
                     </AppForm.Item>
-                    <AppForm.Item label="PDF Mapping" name="allow_pdf_mapping" valuePropName="checked" style={{ marginBottom: 0 }}>
+                    <AppForm.Item label="PDF Mapping" name="allow_pdf_mapping" valuePropName="checked" noValidation style={{ marginBottom: 0 }}>
                       <Switch />
                     </AppForm.Item>
                   </Space>

@@ -1,10 +1,11 @@
 ﻿import { Router } from 'express';
 import { z } from 'zod';
-import { MODULE_KEYS, PERMISSIONS } from '@social-hub/shared';
+import { idParamSchema, MODULE_KEYS, PERMISSIONS, positiveIdSchema } from '@social-hub/shared';
 import { query, withTransaction } from '../../config/db.js';
 import { authenticate } from '../../middlewares/auth.middleware.js';
 import { requireModule, requirePermission } from '../../middlewares/permission.middleware.js';
 import { requireTenant } from '../../middlewares/tenant.middleware.js';
+import { listQuerySchema, validate } from '../../middlewares/validate.middleware.js';
 import { AppError } from '../../utils/appError.js';
 import { sendSuccess } from '../../utils/apiResponse.js';
 import { parseListQuery, buildSearchClause, buildOrderBy, paginatedData, wantsPagination } from '../../utils/pagination.js';
@@ -49,12 +50,16 @@ const addMembersSchema = z.object({
  *     responses:
  *       200: { description: Members added }
  */
+const groupsListQuerySchema = listQuerySchema(['id', 'name', 'created_at', 'member_count'], 'id');
+const groupMemberParamsSchema = z.object({ id: positiveIdSchema, contactId: positiveIdSchema });
+
 router.get(
   '/',
   authenticate,
   requireTenant,
   requireModule(MODULE_KEYS.CONTACTS),
   requirePermission(PERMISSIONS.CONTACTS_VIEW),
+  validate({ query: groupsListQuerySchema }),
   async (req, res, next) => {
     try {
       const lp = parseListQuery(req, {
@@ -112,6 +117,7 @@ router.post(
   requireTenant,
   requireModule(MODULE_KEYS.CONTACTS),
   requirePermission(PERMISSIONS.CONTACTS_ADD),
+  validate({ body: createGroupSchema }),
   async (req, res, next) => {
     try {
       const payload = createGroupSchema.parse(req.body);
@@ -157,6 +163,7 @@ router.post(
   requireTenant,
   requireModule(MODULE_KEYS.CONTACTS),
   requirePermission(PERMISSIONS.CONTACTS_EDIT),
+  validate({ params: idParamSchema, body: addMembersSchema }),
   async (req, res, next) => {
     try {
       const groupId = Number(req.params.id);
@@ -235,6 +242,7 @@ router.put(
   requireTenant,
   requireModule(MODULE_KEYS.CONTACTS),
   requirePermission(PERMISSIONS.CONTACTS_EDIT),
+  validate({ params: idParamSchema, body: updateGroupSchema }),
   async (req, res, next) => {
     try {
       const groupId = Number(req.params.id);
@@ -275,6 +283,7 @@ router.delete(
   requireTenant,
   requireModule(MODULE_KEYS.CONTACTS),
   requirePermission(PERMISSIONS.CONTACTS_DELETE),
+  validate({ params: idParamSchema }),
   async (req, res, next) => {
     try {
       const groupId = Number(req.params.id);
@@ -309,6 +318,7 @@ router.delete(
   requireTenant,
   requireModule(MODULE_KEYS.CONTACTS),
   requirePermission(PERMISSIONS.CONTACTS_EDIT),
+  validate({ params: groupMemberParamsSchema }),
   async (req, res, next) => {
     try {
       const groupId = Number(req.params.id);

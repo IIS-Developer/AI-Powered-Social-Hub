@@ -6,6 +6,7 @@ import { env } from '../../config/env.js';
 import { authenticate } from '../../middlewares/auth.middleware.js';
 import { requireModule, requirePermission } from '../../middlewares/permission.middleware.js';
 import { requireTenant } from '../../middlewares/tenant.middleware.js';
+import { validate } from '../../middlewares/validate.middleware.js';
 import { recordAuditLog } from '../../services/audit.service.js';
 import { sendSuccess } from '../../utils/apiResponse.js';
 import { AppError } from '../../utils/appError.js';
@@ -112,6 +113,7 @@ router.post(
   '/verify-send-credentials',
   authenticate,
   requireTenant,
+  validate({ body: verifySendSchema }),
   requireSendPermissionForPurpose,
   async (req, res, next) => {
     try {

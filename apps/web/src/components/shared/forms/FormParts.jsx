@@ -2,12 +2,14 @@
 
 import React, { forwardRef, useState } from 'react';
 import {
+  Alert,
   Button,
   DatePicker,
   Drawer,
   Dropdown,
   Form,
   Input,
+  InputNumber,
   Modal,
   Popconfirm,
   Select,
@@ -16,15 +18,76 @@ import {
   Upload,
 } from 'antd';
 import { CheckOutlined, CopyOutlined, InboxOutlined, SearchOutlined } from '@ant-design/icons';
+import { rulesFor, toAntdRules } from '@social-hub/shared';
 
 const { Text } = Typography;
 const { RangePicker } = DatePicker;
 
-/** Standard form wrapper defaulting validateTrigger to ['onBlur', 'onSubmit'] and re-exporting AntD Form static helpers. */
-export const AppForm = forwardRef(function AppForm({ validateTrigger = ['onBlur', 'onSubmit'], ...props }, ref) {
-  return <Form ref={ref} validateTrigger={validateTrigger} {...props} />;
+/** Standard form wrapper defaulting validateTrigger to ['onBlur', 'onChange'], scrollToFirstError, and polite error summary. */
+export const AppForm = forwardRef(function AppForm(
+  {
+    validateTrigger = ['onBlur', 'onChange'],
+    scrollToFirstError = { behavior: 'smooth', block: 'center', focus: true },
+    onFinishFailed,
+    onFinish,
+    children,
+    ...props
+  },
+  ref,
+) {
+  const [errorSummary, setErrorSummary] = useState(null);
+
+  return (
+    <Form
+      ref={ref}
+      validateTrigger={validateTrigger}
+      scrollToFirstError={scrollToFirstError}
+      onFinish={(vals) => {
+        setErrorSummary(null);
+        onFinish?.(vals);
+      }}
+      onFinishFailed={(info) => {
+        const count = info?.errorFields?.length || 0;
+        if (count > 1) {
+          setErrorSummary(`${count} fields need attention`);
+        } else {
+          setErrorSummary(null);
+        }
+        onFinishFailed?.(info);
+      }}
+      {...props}
+    >
+      {errorSummary && (
+        <div role="status" aria-live="polite" style={{ marginBottom: 12 }}>
+          <Alert type="error" showIcon message={errorSummary} />
+        </div>
+      )}
+      {children}
+    </Form>
+  );
 });
-AppForm.Item = Form.Item;
+
+/** Form.Item wrapper supporting shared rule keys (`rule="email"`), `schema`, and explicit `noValidation` markers. */
+function AppFormItem({
+  rule = null,
+  schema = null,
+  required = false,
+  requiredMessage = undefined,
+  noValidation: _noValidation = false,
+  validateFirst = true,
+  rules,
+  ...props
+}) {
+  let resolvedRules = rules;
+  if (!resolvedRules && rule) {
+    resolvedRules = rulesFor(rule, { required, ...(requiredMessage ? { requiredMessage } : {}) });
+  } else if (!resolvedRules && schema) {
+    resolvedRules = toAntdRules(schema, { required, ...(requiredMessage ? { requiredMessage } : {}) });
+  }
+  return <Form.Item validateFirst={validateFirst} required={required || undefined} rules={resolvedRules} {...props} />;
+}
+
+AppForm.Item = AppFormItem;
 AppForm.List = Form.List;
 AppForm.useForm = Form.useForm;
 AppForm.useWatch = Form.useWatch;
@@ -63,20 +126,36 @@ export const AppSelect = forwardRef(function AppSelect(props, ref) {
   return <Select ref={ref} {...props} />;
 });
 
+/** Standard number stepper wrapper forwarding refs and Ant Design InputNumber props. */
+export const AppNumber = forwardRef(function AppNumber(props, ref) {
+  return <InputNumber ref={ref} {...props} />;
+});
+
+/** Standard date picker wrapper forwarding refs and Ant Design DatePicker props. */
+export const AppDate = forwardRef(function AppDate(props, ref) {
+  return <DatePicker ref={ref} {...props} />;
+});
+
+/** Standard upload wrapper forwarding Ant Design Upload props. */
+export function AppUpload(props) {
+  return <Upload {...props} />;
+}
+
 /** Standard dropdown wrapper forwarding all Ant Design Dropdown props. */
 export function AppDropdown(props) {
   return <Dropdown {...props} />;
 }
 
-/** Compact search input with clear button and search icon. */
+/** Compact search input with clear button, 100-char cap, and search icon. */
 export const SearchInput = forwardRef(function SearchInput(
-  { placeholder = 'Search...', allowClear = true, style, ...props },
+  { placeholder = 'Search...', allowClear = true, maxLength = 100, style, ...props },
   ref,
 ) {
   return (
     <Input
       ref={ref}
       allowClear={allowClear}
+      maxLength={maxLength}
       prefix={<SearchOutlined style={{ color: 'var(--neu-muted)' }} />}
       placeholder={placeholder}
       style={{ width: 220, maxWidth: '100%', ...style }}

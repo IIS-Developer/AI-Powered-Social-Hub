@@ -1,10 +1,11 @@
 import { Router } from 'express';
 import { z } from 'zod';
-import { MODULE_KEYS, PERMISSIONS } from '@social-hub/shared';
+import { idParamSchema, MODULE_KEYS, PERMISSIONS } from '@social-hub/shared';
 import { query } from '../../config/db.js';
 import { authenticate } from '../../middlewares/auth.middleware.js';
 import { requireModule, requirePermission } from '../../middlewares/permission.middleware.js';
 import { requireTenant } from '../../middlewares/tenant.middleware.js';
+import { listQuerySchema, validate } from '../../middlewares/validate.middleware.js';
 import { recordAuditLog } from '../../services/audit.service.js';
 import { AppError } from '../../utils/appError.js';
 import { assertExpectedUpdatedAt } from '../../utils/concurrency.js';
@@ -105,12 +106,18 @@ const TEMPLATE_SELECT = `id, name, body, placeholders, translations, is_active, 
  *     responses:
  *       201: { description: Workspace copy created }
  */
+const templatesListQuerySchema = listQuerySchema(['id', 'name', 'category', 'created_at'], 'id', {
+  includeInactive: z.string().optional(),
+  clientId: z.string().optional(),
+});
+
 router.get(
   '/',
   authenticate,
   resolveTemplateScope,
   requireModule(MODULE_KEYS.CAMPAIGNS),
   requirePermission(PERMISSIONS.CAMPAIGNS_VIEW),
+  validate({ query: templatesListQuerySchema }),
   async (req, res, next) => {
     try {
       const includeInactive = req.query.includeInactive === 'true' || req.query.includeInactive === '1';
@@ -179,6 +186,7 @@ router.post(
   resolveTemplateScope,
   requireModule(MODULE_KEYS.CAMPAIGNS),
   requirePermission(PERMISSIONS.CAMPAIGNS_ADD),
+  validate({ body: z.record(z.any()) }),
   async (req, res, next) => {
     try {
       const payload = templateSchema.parse(normalizeTemplatePayload(req.body));
@@ -240,6 +248,7 @@ router.post(
   requireTenant,
   requireModule(MODULE_KEYS.CAMPAIGNS),
   requirePermission(PERMISSIONS.CAMPAIGNS_ADD),
+  validate({ params: idParamSchema }),
   async (req, res, next) => {
     try {
       const sourceId = Number(req.params.id);
@@ -304,6 +313,7 @@ router.put(
   resolveTemplateScope,
   requireModule(MODULE_KEYS.CAMPAIGNS),
   requirePermission(PERMISSIONS.CAMPAIGNS_EDIT),
+  validate({ params: idParamSchema, body: z.record(z.any()) }),
   async (req, res, next) => {
     try {
       const payload = templateSchema.partial().parse(normalizeTemplatePayload(req.body));
@@ -414,6 +424,7 @@ router.delete(
   resolveTemplateScope,
   requireModule(MODULE_KEYS.CAMPAIGNS),
   requirePermission(PERMISSIONS.CAMPAIGNS_EDIT),
+  validate({ params: idParamSchema }),
   async (req, res, next) => {
     try {
       const isPremadeScope = Boolean(req.isPlatformScope);
@@ -454,6 +465,7 @@ router.post(
   '/translate',
   authenticate,
   translateLimiter,
+  validate({ body: translateSchema }),
   async (req, res, next) => {
     try {
       const payload = translateSchema.parse(req.body || {});

@@ -554,7 +554,7 @@ export default function SettingsPage() {
         <Row gutter={[16, 16]} align="top">
           <Col xs={24} md={isSuperAdmin ? 24 : 13} style={{ minWidth: 0 }}>
             <AppForm form={form} layout="vertical" onFinish={handleSave}>
-              <AppForm.Item label="Template Name" name="name" rules={[{ required: true, message: 'Enter a name' }]}>
+              <AppForm.Item label="Template Name" name="name" rule="titleText" required requiredMessage="Enter a name">
                 <AppInput maxLength={120} placeholder="e.g. Booth Slip Reminder" />
               </AppForm.Item>
 
@@ -579,7 +579,9 @@ export default function SettingsPage() {
               <AppForm.Item
                 label="Message"
                 name="messageBody"
-                rules={[{ required: true, message: 'Enter message text' }]}
+                rule="placeholderText"
+                required
+                requiredMessage="Enter message text"
               >
                 <AppInput.TextArea
                   id="template-message-body-input"
@@ -592,7 +594,7 @@ export default function SettingsPage() {
 
               <Row gutter={12}>
                 <Col span={12}>
-                  <AppForm.Item label="Language" name="language">
+                  <AppForm.Item label="Language" name="language" noValidation>
                     <AppSelect
                       loading={translating}
                       disabled={translating}
@@ -606,7 +608,7 @@ export default function SettingsPage() {
                   </AppForm.Item>
                 </Col>
                 <Col span={12}>
-                  <AppForm.Item label="Active" name="isActive" valuePropName="checked">
+                  <AppForm.Item label="Active" name="isActive" valuePropName="checked" noValidation>
                     <Switch />
                   </AppForm.Item>
                 </Col>

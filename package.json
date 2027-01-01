@@ -18,7 +18,8 @@
     "db:verify": "npm run db:verify --workspace=apps/api",
     "test:font": "npm run test:font --workspace=apps/api",
     "lint": "npm run lint --workspace=apps/web",
-    "test": "npm run test --workspace=apps/api"
+    "test": "npm run test --workspace=apps/api",
+    "validate:coverage": "node scripts/validation-coverage-api.mjs && node scripts/validation-coverage-web.mjs"
   },
   "devDependencies": {
     "concurrently": "^9.1.2"

@@ -6,6 +6,7 @@ import Redis from 'ioredis';
 import { PLATFORM_MODULES, FIELD_TYPES } from '@social-hub/shared';
 import { query } from '../../config/db.js';
 import { env } from '../../config/env.js';
+import { validate } from '../../middlewares/validate.middleware.js';
 import { sendSuccess } from '../../utils/apiResponse.js';
 import { triggerDueScheduledCatchup } from '../../services/scheduledCatchup.service.js';
 
@@ -113,7 +114,7 @@ async function queryWithTimeout(sql, timeoutMs = 2000) {
   }
 }
 
-router.get('/health', async (_req, res) => {
+router.get('/health', validate({ noInput: true }), async (_req, res) => {
   res.set('Cache-Control', 'no-store');
   const now = Date.now();
 
@@ -226,7 +227,7 @@ const DATABASE_WORKFLOW_STEPS = [
   },
 ];
 
-router.get('/foundation/blueprint', async (_req, res) => {
+router.get('/foundation/blueprint', validate({ noInput: true }), async (_req, res) => {
   let fontTestReport = null;
   try {
     const raw = await fs.readFile(FONT_REPORT_PATH, 'utf8');

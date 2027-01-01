@@ -2,12 +2,13 @@ import crypto from 'node:crypto';
 import { Router } from 'express';
 import multer from 'multer';
 import { z } from 'zod';
-import { MODULE_KEYS, PERMISSIONS } from '@social-hub/shared';
+import { idParamSchema, MODULE_KEYS, PERMISSIONS } from '@social-hub/shared';
 import { query, withTransaction } from '../../config/db.js';
 import { authenticate } from '../../middlewares/auth.middleware.js';
 import { assertClientLimit } from '../../middlewares/limit.middleware.js';
 import { requireModule, requirePermission } from '../../middlewares/permission.middleware.js';
 import { requireTenant } from '../../middlewares/tenant.middleware.js';
+import { listQuerySchema, validate } from '../../middlewares/validate.middleware.js';
 import { recordAuditLog } from '../../services/audit.service.js';
 import { AppError } from '../../utils/appError.js';
 import { parseFutureScheduledAt as parseScheduledAt } from '../../utils/schedule.js';
@@ -284,12 +285,18 @@ export function renderTemplateBody(templateBody, contact = {}) {
  *     responses:
  *       200: { description: Campaign report }
  */
+const campaignsListQuerySchema = listQuerySchema(['id', 'name', 'status', 'total_recipients', 'sent_count', 'created_at'], 'id');
+const scheduleBodySchema = z.object({ scheduledAt: z.string().nullable().optional() }).passthrough();
+const mediaSigBodySchema = z.object({ mime: z.string().max(120).optional(), size: z.coerce.number().optional() }).passthrough();
+const emptyPassthroughSchema = z.object({}).passthrough();
+
 router.post(
   '/process-scheduled',
   authenticate,
   requireTenant,
   requireModule(MODULE_KEYS.CAMPAIGNS),
   requirePermission(PERMISSIONS.CAMPAIGNS_VIEW),
+  validate({ noInput: true }),
   async (req, res, next) => {
     try {
       const result = await runDueScheduledCatchup({ force: true });
@@ -309,6 +316,7 @@ router.get(
   requireTenant,
   requireModule(MODULE_KEYS.CAMPAIGNS),
   requirePermission(PERMISSIONS.CAMPAIGNS_VIEW),
+  validate({ query: campaignsListQuerySchema }),
   async (req, res, next) => {
     try {
       const lp = parseListQuery(req, {
@@ -377,6 +385,7 @@ router.post(
   requireTenant,
   requireModule(MODULE_KEYS.CAMPAIGNS),
   requirePermission(PERMISSIONS.CAMPAIGNS_ADD),
+  validate({ body: createCampaignSchema }),
   async (req, res, next) => {
     try {
       const payload = createCampaignSchema.parse(req.body);
@@ -479,6 +488,7 @@ router.post(
   requireTenant,
   requireModule(MODULE_KEYS.CAMPAIGNS),
   requirePermission(PERMISSIONS.CAMPAIGNS_ADD),
+  validate({ body: createFromExcelSchema }),
   async (req, res, next) => {
     try {
       const payload = createFromExcelSchema.parse(req.body);
@@ -775,6 +785,7 @@ router.post(
   requireTenant,
   requireModule(MODULE_KEYS.CAMPAIGNS),
   requirePermission(PERMISSIONS.CAMPAIGNS_VIEW),
+  validate({ params: idParamSchema }),
   async (req, res, next) => {
     try {
       const campId = Number(req.params.id);
@@ -823,6 +834,7 @@ router.post(
   requireModule(MODULE_KEYS.CAMPAIGNS),
   requirePermission(PERMISSIONS.CAMPAIGNS_SEND),
   idempotency({ ttl: 86400 }),
+  validate({ params: idParamSchema, body: scheduleBodySchema }),
   async (req, res, next) => {
     try {
       const campId = Number(req.params.id);
@@ -889,7 +901,7 @@ router.post(
   }
 );
 
-router.post('/:id/pause', authenticate, requireTenant, requireModule(MODULE_KEYS.CAMPAIGNS), requirePermission(PERMISSIONS.CAMPAIGNS_EDIT), async (req, res, next) => {
+router.post('/:id/pause', authenticate, requireTenant, requireModule(MODULE_KEYS.CAMPAIGNS), requirePermission(PERMISSIONS.CAMPAIGNS_EDIT), validate({ params: idParamSchema }), async (req, res, next) => {
   try {
     const campId = Number(req.params.id);
     const curRes = await query(`SELECT whatsapp_account_id FROM campaigns WHERE id = $1 AND client_id = $2`, [campId, req.tenantId]);
@@ -911,7 +923,7 @@ router.post('/:id/pause', authenticate, requireTenant, requireModule(MODULE_KEYS
   }
 });
 
-router.post('/:id/resume', authenticate, requireTenant, requireModule(MODULE_KEYS.CAMPAIGNS), requirePermission(PERMISSIONS.CAMPAIGNS_SEND), async (req, res, next) => {
+router.post('/:id/resume', authenticate, requireTenant, requireModule(MODULE_KEYS.CAMPAIGNS), requirePermission(PERMISSIONS.CAMPAIGNS_SEND), validate({ params: idParamSchema }), async (req, res, next) => {
   try {
     const campId = Number(req.params.id);
     const { campaign, pendingCount } = await validateCampaignBeforeEnqueue({ campId, tenantId: req.tenantId });
@@ -955,7 +967,7 @@ router.post('/:id/resume', authenticate, requireTenant, requireModule(MODULE_KEY
   }
 });
 
-router.post('/:id/retry', authenticate, requireTenant, requireModule(MODULE_KEYS.CAMPAIGNS), requirePermission(PERMISSIONS.CAMPAIGNS_SEND), async (req, res, next) => {
+router.post('/:id/retry', authenticate, requireTenant, requireModule(MODULE_KEYS.CAMPAIGNS), requirePermission(PERMISSIONS.CAMPAIGNS_SEND), validate({ params: idParamSchema }), async (req, res, next) => {
   try {
     const campId = Number(req.params.id);
     const campRes = await query(
@@ -1013,7 +1025,7 @@ router.post('/:id/retry', authenticate, requireTenant, requireModule(MODULE_KEYS
   }
 });
 
-router.post('/:id/cancel', authenticate, requireTenant, requireModule(MODULE_KEYS.CAMPAIGNS), requirePermission(PERMISSIONS.CAMPAIGNS_EDIT), async (req, res, next) => {
+router.post('/:id/cancel', authenticate, requireTenant, requireModule(MODULE_KEYS.CAMPAIGNS), requirePermission(PERMISSIONS.CAMPAIGNS_EDIT), validate({ params: idParamSchema }), async (req, res, next) => {
   try {
     const campId = Number(req.params.id);
     const curRes = await query(`SELECT bullmq_job_id, whatsapp_account_id FROM campaigns WHERE id = $1 AND client_id = $2`, [campId, req.tenantId]);
@@ -1039,7 +1051,7 @@ router.post('/:id/cancel', authenticate, requireTenant, requireModule(MODULE_KEY
   }
 });
 
-router.patch('/:id/schedule', authenticate, requireTenant, requireModule(MODULE_KEYS.CAMPAIGNS), requirePermission(PERMISSIONS.CAMPAIGNS_SEND), async (req, res, next) => {
+router.patch('/:id/schedule', authenticate, requireTenant, requireModule(MODULE_KEYS.CAMPAIGNS), requirePermission(PERMISSIONS.CAMPAIGNS_SEND), validate({ params: idParamSchema, body: scheduleBodySchema }), async (req, res, next) => {
   try {
     const campId = Number(req.params.id);
     const scheduledDate = parseScheduledAt(req.body?.scheduledAt);
@@ -1089,6 +1101,7 @@ router.post(
   requireTenant,
   requireModule(MODULE_KEYS.CAMPAIGNS),
   requirePermission(PERMISSIONS.CAMPAIGNS_ADD),
+  validate({ body: mediaSigBodySchema }),
   async (req, res, next) => {
     try {
       const mime = String(req.body?.mime || '').toLowerCase();
@@ -1144,6 +1157,7 @@ router.post(
   requireModule(MODULE_KEYS.CAMPAIGNS),
   requirePermission(PERMISSIONS.CAMPAIGNS_ADD),
   uploadMedia.single('media'),
+  validate({ body: emptyPassthroughSchema }),
   async (req, res, next) => {
     try {
       if (!req.file) {
@@ -1215,7 +1229,7 @@ router.post(
   }
 );
 
-router.get('/:id/report', authenticate, requireTenant, requireModule(MODULE_KEYS.CAMPAIGNS), requirePermission(PERMISSIONS.CAMPAIGNS_VIEW), async (req, res, next) => {
+router.get('/:id/report', authenticate, requireTenant, requireModule(MODULE_KEYS.CAMPAIGNS), requirePermission(PERMISSIONS.CAMPAIGNS_VIEW), validate({ params: idParamSchema }), async (req, res, next) => {
   try {
     const campId = Number(req.params.id);
     const [campRes, recRes] = await Promise.all([

@@ -180,10 +180,9 @@ export default function SendVerifyModal({
           <AppForm.Item
             label="Account Email"
             name="send_verify_email"
-            rules={[
-              { required: true, message: 'Please enter your email address.' },
-              { type: 'email', message: 'Please enter a valid email address.' },
-            ]}
+            rule="email"
+            required
+            requiredMessage="Please enter your email address."
             style={{ marginBottom: 14 }}
           >
             <AppInput
@@ -197,7 +196,9 @@ export default function SendVerifyModal({
           <AppForm.Item
             label="Password"
             name="send_verify_password"
-            rules={[{ required: true, message: 'Please enter your password.' }]}
+            rule="shortText"
+            required
+            requiredMessage="Please enter your password."
             style={{ marginBottom: 8 }}
           >
             <AppInput.Password

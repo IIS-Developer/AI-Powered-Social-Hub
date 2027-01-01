@@ -4,6 +4,7 @@ import { resolveSidebarConfig, resolveSidebarLabels, SIDEBAR_KEYS, USER_ROLES } 
 import { query, withTransaction } from '../../config/db.js';
 import { authenticate } from '../../middlewares/auth.middleware.js';
 import { requireRole } from '../../middlewares/permission.middleware.js';
+import { validate } from '../../middlewares/validate.middleware.js';
 import { recordAuditLog } from '../../services/audit.service.js';
 import { invalidateAuthContextClient } from '../../services/authContextCache.js';
 import {
@@ -97,7 +98,11 @@ function formatSidebarResponse({ scope, client = null, globalConfig, orgOverride
  *       403: { description: Super Admin access required }
  *       404: { description: Client organization not found }
  */
-router.get('/', async (req, res, next) => {
+const sidebarQuerySchema = z.object({
+  clientId: optionalClientIdSchema,
+});
+
+router.get('/', validate({ query: sidebarQuerySchema }), async (req, res, next) => {
   try {
     res.set('Cache-Control', 'no-store');
     const clientId = parseClientIdQuery(req.query.clientId);
@@ -154,7 +159,7 @@ router.get('/', async (req, res, next) => {
  *       403: { description: Super Admin access required }
  *       404: { description: Client organization not found }
  */
-router.put('/', async (req, res, next) => {
+router.put('/', validate({ body: updateSidebarSchema }), async (req, res, next) => {
   try {
     await ensureSidebarSchema();
     const { clientId, sidebarConfig, sidebarLabels, applyToAll } = updateSidebarSchema.parse(req.body || {});
@@ -258,7 +263,7 @@ router.put('/', async (req, res, next) => {
  *       403: { description: Super Admin access required }
  *       404: { description: Client organization not found }
  */
-router.post('/reset', async (req, res, next) => {
+router.post('/reset', validate({ body: resetSidebarSchema }), async (req, res, next) => {
   try {
     await ensureSidebarSchema();
     const { clientId } = resetSidebarSchema.parse(req.body || {});

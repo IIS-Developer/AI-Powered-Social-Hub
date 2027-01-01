@@ -1794,10 +1794,10 @@ export default function MessageCampaignsPage() {
       )}
       <FormModal forceRender open={campaignModalOpen} onCancel={() => setCampaignModalOpen(false)} onOk={() => campaignForm.submit()} title="Send a WhatsApp Campaign" okText="Create Campaign">
         <AppForm form={campaignForm} layout="vertical" onFinish={handleCreateCampaign}>
-          <AppForm.Item label="Campaign Name" name="name" rules={[{ required: true, message: 'Enter a campaign name' }]}>
+          <AppForm.Item label="Campaign Name" name="name" rule="titleText" required requiredMessage="Enter a campaign name">
             <AppInput placeholder="e.g. Voter Reminder" />
           </AppForm.Item>
-          <AppForm.Item label="Send From (Your Linked WhatsApp)" name="whatsappAccountId" rules={[{ required: true, message: 'Select a sender WhatsApp account' }]}>
+          <AppForm.Item label="Send From (Your Linked WhatsApp)" name="whatsappAccountId" rule="positiveId" required requiredMessage="Select a sender WhatsApp account">
             <AppSelect
               placeholder="Choose sender..."
               options={whatsappSenderOptions(accounts)}
@@ -1806,7 +1806,9 @@ export default function MessageCampaignsPage() {
           <AppForm.Item
             label="Message to Send"
             name="messageTemplateId"
-            rules={[{ required: true, message: 'Select a message template' }]}
+            rule="positiveId"
+            required
+            requiredMessage="Select a message template"
             extra={
               <span>
                 Manage or create templates in{' '}
@@ -1819,6 +1821,7 @@ export default function MessageCampaignsPage() {
           <AppForm.Item
             label="Target Contact Group (optional)"
             name="contactGroupId"
+            noValidation
             extra={
               <span>
                 Select a group created in{' '}
@@ -1832,7 +1835,7 @@ export default function MessageCampaignsPage() {
               options={groups.map((g) => ({ value: Number(g.id), label: `${g.name} (${g.member_count})` }))}
             />
           </AppForm.Item>
-          <AppForm.Item label="Or Pick Specific Receivers" name="contactIds">
+          <AppForm.Item label="Or Pick Specific Receivers" name="contactIds" noValidation>
             <AppSelect
               mode="multiple"
               allowClear

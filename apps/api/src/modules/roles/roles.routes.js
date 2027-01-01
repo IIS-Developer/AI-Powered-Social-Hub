@@ -5,6 +5,8 @@ import { query, withTransaction } from '../../config/db.js';
 import { authenticate } from '../../middlewares/auth.middleware.js';
 import { requireModule, requirePermission } from '../../middlewares/permission.middleware.js';
 import { requireTenant } from '../../middlewares/tenant.middleware.js';
+import { idParamSchema } from '@social-hub/shared';
+import { validate } from '../../middlewares/validate.middleware.js';
 import { recordAuditLog } from '../../services/audit.service.js';
 import { invalidateAuthContextClient } from '../../services/authContextCache.js';
 import { AppError } from '../../utils/appError.js';
@@ -41,6 +43,7 @@ router.get(
   requireTenant,
   requireModule(MODULE_KEYS.USERS),
   requirePermission(PERMISSIONS.USERS_VIEW),
+  validate({ noInput: true }),
   async (req, res, next) => {
     try {
       const [rolesRes, allPermsRes] = await Promise.all([
@@ -100,6 +103,7 @@ router.post(
   requireTenant,
   requireModule(MODULE_KEYS.USERS),
   requirePermission(PERMISSIONS.USERS_ADD),
+  validate({ body: createRoleSchema }),
   async (req, res, next) => {
     try {
       const payload = createRoleSchema.parse(req.body);
@@ -133,6 +137,7 @@ router.put(
   requireTenant,
   requireModule(MODULE_KEYS.USERS),
   requirePermission(PERMISSIONS.USERS_EDIT),
+  validate({ params: idParamSchema, body: assignPermsSchema }),
   async (req, res, next) => {
     try {
       const roleId = Number(req.params.id);
