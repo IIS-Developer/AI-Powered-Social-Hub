@@ -1,11 +1,12 @@
 import { Router } from 'express';
 import { z } from 'zod';
-import { MODULE_KEYS, PERMISSIONS, USER_ROLES } from '@social-hub/shared';
+import { idParamSchema, MODULE_KEYS, PERMISSIONS, USER_ROLES } from '@social-hub/shared';
 import { query, withTransaction } from '../../config/db.js';
 import { authenticate } from '../../middlewares/auth.middleware.js';
 import { checkClientLimit } from '../../middlewares/limit.middleware.js';
 import { requireModule, requirePermission, requireRole } from '../../middlewares/permission.middleware.js';
 import { requireTenant } from '../../middlewares/tenant.middleware.js';
+import { listQuerySchema, validate } from '../../middlewares/validate.middleware.js';
 import { recordAuditLog } from '../../services/audit.service.js';
 import { AppError } from '../../utils/appError.js';
 import { sendSuccess } from '../../utils/apiResponse.js';
@@ -56,12 +57,32 @@ const connectSchema = z.object({
  *       200:
  *         description: WhatsApp accounts list
  */
+const waScopeQuerySchema = z.object({ clientId: z.any().optional() }).passthrough();
+const waMessagesQuerySchema = listQuerySchema(['id', 'created_at', 'status', 'sent_at'], 'created_at', {
+  clientId: z.any().optional(),
+});
+const waConnectBodySchema = z.object({
+  label: z.string().trim().min(1).max(120).optional(),
+  phoneNumber: z.string().max(32).optional(),
+  method: z.enum(['qr', 'pairing_code']).optional(),
+}).passthrough();
+const waConfirmTestBodySchema = z.object({ phoneNumber: z.string().max(32).optional() }).passthrough();
+const waReconnectBodySchema = z.object({
+  force: z.boolean().optional(),
+  phoneNumber: z.string().max(32).optional(),
+  clearAuth: z.boolean().optional(),
+}).passthrough();
+const waAssignUsersBodySchema = z.object({
+  userIds: z.array(z.coerce.number().int().positive()).max(500).optional().default([]),
+});
+
 router.get(
   '/accounts',
   authenticate,
   resolveWhatsappScope,
   requireModule(MODULE_KEYS.WHATSAPP),
   requirePermission(PERMISSIONS.WHATSAPP_VIEW),
+  validate({ query: waScopeQuerySchema }),
   async (req, res, next) => {
     try {
       const isStaff = req.auth?.role === 'client_staff';
@@ -203,6 +224,7 @@ router.post(
   resolveWhatsappScope,
   requireModule(MODULE_KEYS.WHATSAPP),
   requirePermission(PERMISSIONS.WHATSAPP_ADD),
+  validate({ body: waConnectBodySchema }),
   async (req, res, next) => {
     try {
       const hasOptionalPhone = Boolean(String(req.body?.phoneNumber || '').trim());
@@ -446,6 +468,7 @@ router.get(
   resolveWhatsappScope,
   requireModule(MODULE_KEYS.WHATSAPP),
   requirePermission(PERMISSIONS.WHATSAPP_VIEW),
+  validate({ params: idParamSchema }),
   async (req, res, next) => {
     try {
       const accId = Number(req.params.id);
@@ -562,6 +585,7 @@ router.get(
   resolveWhatsappScope,
   requireModule(MODULE_KEYS.WHATSAPP),
   requirePermission(PERMISSIONS.WHATSAPP_VIEW),
+  validate({ params: idParamSchema }),
   async (req, res, next) => {
     try {
       const accId = Number(req.params.id);
@@ -613,6 +637,7 @@ router.get(
   resolveWhatsappScope,
   requireModule(MODULE_KEYS.WHATSAPP),
   requirePermission(PERMISSIONS.WHATSAPP_VIEW),
+  validate({ params: idParamSchema }),
   async (req, res, next) => {
     try {
       const accId = Number(req.params.id);
@@ -649,6 +674,7 @@ router.post(
   resolveWhatsappScope,
   requireModule(MODULE_KEYS.WHATSAPP),
   requirePermission(PERMISSIONS.WHATSAPP_EDIT),
+  validate({ params: idParamSchema, body: waConfirmTestBodySchema }),
   async (req, res, next) => {
     try {
       if (process.env.NODE_ENV === 'production') {
@@ -683,6 +709,7 @@ router.post(
   resolveWhatsappScope,
   requireModule(MODULE_KEYS.WHATSAPP),
   requirePermission(PERMISSIONS.WHATSAPP_EDIT),
+  validate({ params: idParamSchema }),
   async (req, res, next) => {
     try {
       const accId = Number(req.params.id);
@@ -724,6 +751,7 @@ router.delete(
   resolveWhatsappScope,
   requireModule(MODULE_KEYS.WHATSAPP),
   requirePermission(PERMISSIONS.WHATSAPP_EDIT),
+  validate({ params: idParamSchema }),
   async (req, res, next) => {
     try {
       const accId = Number(req.params.id);
@@ -778,6 +806,7 @@ router.patch(
   resolveWhatsappScope,
   requireModule(MODULE_KEYS.WHATSAPP),
   requirePermission(PERMISSIONS.WHATSAPP_EDIT),
+  validate({ params: idParamSchema, body: updateAccountSchema }),
   async (req, res, next) => {
     try {
       const accId = Number(req.params.id);
@@ -851,6 +880,7 @@ router.post(
   resolveWhatsappScope,
   requireModule(MODULE_KEYS.WHATSAPP),
   requirePermission(PERMISSIONS.WHATSAPP_EDIT),
+  validate({ params: idParamSchema, body: waReconnectBodySchema }),
   async (req, res, next) => {
     try {
       const accId = Number(req.params.id);
@@ -916,6 +946,7 @@ router.get(
   requireTenant,
   requireModule(MODULE_KEYS.WHATSAPP),
   requirePermission(PERMISSIONS.WHATSAPP_VIEW),
+  validate({ params: idParamSchema }),
   async (req, res, next) => {
     try {
       const accId = Number(req.params.id);
@@ -947,6 +978,7 @@ router.put(
   requireTenant,
   requireModule(MODULE_KEYS.WHATSAPP),
   requirePermission(PERMISSIONS.WHATSAPP_EDIT),
+  validate({ params: idParamSchema, body: waAssignUsersBodySchema }),
   async (req, res, next) => {
     try {
       const accId = Number(req.params.id);
@@ -1012,6 +1044,7 @@ router.get(
   resolveWhatsappScope,
   requireModule(MODULE_KEYS.WHATSAPP),
   requirePermission(PERMISSIONS.WHATSAPP_VIEW),
+  validate({ query: waMessagesQuerySchema }),
   async (req, res, next) => {
     try {
       const lp = parseListQuery(req, {

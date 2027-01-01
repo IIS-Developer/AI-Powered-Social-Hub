@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { usernameSchema } from '@social-hub/shared';
 import { env } from '../../config/env.js';
 import { createRateLimiter } from '../../middlewares/rateLimit.middleware.js';
+import { validate } from '../../middlewares/validate.middleware.js';
 import { sendSuccess } from '../../utils/apiResponse.js';
 import * as passwordResetService from './passwordReset.service.js';
 
@@ -64,7 +65,7 @@ const resetPasswordSchema = z
  *       400: { description: Invalid email, username, or disallowed fields }
  *       429: { description: Rate limit exceeded }
  */
-router.post('/forgot-password', forgotPasswordLimiter, async (req, res, next) => {
+router.post('/forgot-password', forgotPasswordLimiter, validate({ body: forgotPasswordSchema }), async (req, res, next) => {
   try {
     const payload = forgotPasswordSchema.parse(req.body || {});
     const data = await passwordResetService.requestPasswordReset(payload, req);
@@ -98,7 +99,7 @@ router.post('/forgot-password', forgotPasswordLimiter, async (req, res, next) =>
  *       200: { description: Password updated successfully }
  *       400: { description: Invalid or expired reset token }
  */
-router.post('/reset-password', async (req, res, next) => {
+router.post('/reset-password', validate({ body: resetPasswordSchema }), async (req, res, next) => {
   try {
     const payload = resetPasswordSchema.parse(req.body || {});
     const data = await passwordResetService.completePasswordReset(payload, req);

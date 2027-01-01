@@ -5,6 +5,7 @@ import {
   clientLimitsSchema,
   createClientLimitsSchema,
   DEFAULT_CLIENT_LIMITS,
+  idParamSchema,
   PLATFORM_MODULES,
   suggestUsernameFromEmail,
   USER_ROLES,
@@ -13,6 +14,7 @@ import {
 import { query, withTransaction } from '../../config/db.js';
 import { authenticate } from '../../middlewares/auth.middleware.js';
 import { requireRole } from '../../middlewares/permission.middleware.js';
+import { listQuerySchema, validate } from '../../middlewares/validate.middleware.js';
 import { recordAuditLog } from '../../services/audit.service.js';
 import { invalidateAuthContextClient } from '../../services/authContextCache.js';
 import { ensureUsernameSchema } from '../../services/usernameSchema.service.js';
@@ -147,7 +149,18 @@ async function assertClientExists(clientId) {
  *       200:
  *         description: Super Admin dashboard metrics
  */
-router.get('/dashboard', async (_req, res, next) => {
+const clientsListQuerySchema = listQuerySchema(['id', 'name', 'client_code', 'status', 'created_at'], 'id');
+const auditLogsQuerySchema = listQuerySchema(['created_at'], 'created_at', { limit: z.coerce.number().int().min(1).max(100).optional() });
+const errorLogsQuerySchema = listQuerySchema(['created_at', 'severity', 'error_type'], 'created_at', {
+  limit: z.coerce.number().int().min(1).max(100).optional(),
+  errorType: z.string().trim().max(64).optional(),
+  severity: z.string().trim().max(32).optional(),
+});
+const pruneQuerySchema = z.object({ days: z.coerce.number().int().min(1).max(3650).optional() }).passthrough();
+const errorIdParamsSchema = z.object({ errorId: z.string().trim().min(1).max(64) });
+const chartsQuerySchema = z.object({ days: z.coerce.number().int().optional() }).passthrough();
+
+router.get('/dashboard', validate({ noInput: true }), async (_req, res, next) => {
   try {
     const [totalsRes, perClientRes, logsRes] = await Promise.all([
       query(`
@@ -204,7 +217,7 @@ router.get('/dashboard', async (_req, res, next) => {
  *     responses:
  *       200: { description: Platform reports }
  */
-router.get('/reports', async (_req, res, next) => {
+router.get('/reports', validate({ noInput: true }), async (_req, res, next) => {
   try {
     const [clientSummaryRes, failedJobsRes, auditRes, auditCountRes, deliveryLogsRes, campaignsRes] = await Promise.all([
       query(`
@@ -336,7 +349,7 @@ router.get('/reports', async (_req, res, next) => {
  *     responses:
  *       201: { description: Client Admin assigned }
  */
-router.post('/clients/:id/assign-admin', async (req, res, next) => {
+router.post('/clients/:id/assign-admin', validate({ params: idParamSchema, body: z.record(z.any()) }), async (req, res, next) => {
   try {
     await ensureUsernameSchema();
     const clientId = Number(req.params.id);
@@ -423,7 +436,7 @@ router.post('/clients/:id/assign-admin', async (req, res, next) => {
  *       200:
  *         description: List of clients
  */
-router.get('/clients', async (req, res, next) => {
+router.get('/clients', validate({ query: clientsListQuerySchema }), async (req, res, next) => {
   try {
     const lp = parseListQuery(req, {
       sortMap: { id: 'c.id', name: 'c.name', status: 'c.status', created_at: 'c.created_at', contact_count: 'contact_count' },
@@ -489,7 +502,7 @@ router.get('/clients', async (req, res, next) => {
  *       201:
  *         description: Client created
  */
-router.post('/clients', async (req, res, next) => {
+router.post('/clients', validate({ body: z.object({ name: z.string().trim().min(1).max(150) }).passthrough() }), async (req, res, next) => {
   try {
     const rawBody = {
       ...(req.body || {}),
@@ -731,7 +744,7 @@ router.post('/clients', async (req, res, next) => {
  *     responses:
  *       200: { description: Client updated }
  */
-router.put('/clients/:id', async (req, res, next) => {
+router.put('/clients/:id', validate({ params: idParamSchema, body: updateClientSchema }), async (req, res, next) => {
   try {
     const clientId = Number(req.params.id);
     const payload = updateClientSchema.parse(req.body);
@@ -784,7 +797,7 @@ router.put('/clients/:id', async (req, res, next) => {
  *     responses:
  *       200: { description: Client status updated }
  */
-router.patch('/clients/:id/status', async (req, res, next) => {
+router.patch('/clients/:id/status', validate({ params: idParamSchema, body: statusSchema }), async (req, res, next) => {
   try {
     const clientId = Number(req.params.id);
     const { status } = statusSchema.parse(req.body);
@@ -830,7 +843,7 @@ router.patch('/clients/:id/status', async (req, res, next) => {
  *     responses:
  *       200: { description: Client limits updated }
  */
-router.put('/clients/:id/limits', async (req, res, next) => {
+router.put('/clients/:id/limits', validate({ params: idParamSchema, body: limitsSchema }), async (req, res, next) => {
   try {
     const clientId = Number(req.params.id);
     await assertClientExists(clientId);
@@ -881,7 +894,7 @@ router.put('/clients/:id/limits', async (req, res, next) => {
  *     responses:
  *       200: { description: Client modules updated }
  */
-router.put('/clients/:id/modules', async (req, res, next) => {
+router.put('/clients/:id/modules', validate({ params: idParamSchema, body: modulesSchema }), async (req, res, next) => {
   try {
     const clientId = Number(req.params.id);
     await assertClientExists(clientId);
@@ -925,7 +938,7 @@ router.put('/clients/:id/modules', async (req, res, next) => {
  *     responses:
  *       200: { description: Client usage metrics }
  */
-router.get('/clients/:id/usage', async (req, res, next) => {
+router.get('/clients/:id/usage', validate({ params: idParamSchema }), async (req, res, next) => {
   try {
     const clientId = Number(req.params.id);
     await assertClientExists(clientId);
@@ -960,7 +973,7 @@ router.get('/clients/:id/usage', async (req, res, next) => {
  *       200:
  *         description: Client dynamic fields
  */
-router.get('/clients/:id/fields', async (req, res, next) => {
+router.get('/clients/:id/fields', validate({ params: idParamSchema }), async (req, res, next) => {
   try {
     const clientId = Number(req.params.id);
     await assertClientExists(clientId);
@@ -998,7 +1011,7 @@ router.get('/clients/:id/fields', async (req, res, next) => {
  *       201:
  *         description: Dynamic field created
  */
-router.post('/clients/:id/fields', async (req, res, next) => {
+router.post('/clients/:id/fields', validate({ params: idParamSchema, body: adminFieldSchema }), async (req, res, next) => {
   try {
     const clientId = Number(req.params.id);
     await assertClientExists(clientId);
@@ -1077,7 +1090,7 @@ router.post('/clients/:id/fields', async (req, res, next) => {
  *       200:
  *         description: Dynamic field updated
  */
-router.put('/fields/:id', async (req, res, next) => {
+router.put('/fields/:id', validate({ params: idParamSchema, body: adminUpdateFieldSchema }), async (req, res, next) => {
   try {
     const fieldId = Number(req.params.id);
     const payload = adminUpdateFieldSchema.parse(req.body);
@@ -1161,7 +1174,7 @@ router.put('/fields/:id', async (req, res, next) => {
  *       200:
  *         description: Recent audit logs
  */
-router.get('/audit-logs', async (req, res, next) => {
+router.get('/audit-logs', validate({ query: auditLogsQuerySchema }), async (req, res, next) => {
   try {
     const limit = Math.min(Math.max(Number(req.query.limit || 25), 1), 100);
     const logsRes = await query(
@@ -1191,7 +1204,7 @@ router.get('/audit-logs', async (req, res, next) => {
  *     responses:
  *       200: { description: Error logs retrieved }
  */
-router.get('/error-logs', async (req, res, next) => {
+router.get('/error-logs', validate({ query: errorLogsQuerySchema }), async (req, res, next) => {
   try {
     const page = Math.max(1, Number(req.query.page || 1));
     const limit = Math.min(100, Math.max(1, Number(req.query.limit || 25)));
@@ -1290,7 +1303,7 @@ router.get('/error-logs', async (req, res, next) => {
  *     responses:
  *       200: { description: Pruned old error logs }
  */
-router.delete('/error-logs/prune', async (req, res, next) => {
+router.delete('/error-logs/prune', validate({ query: pruneQuerySchema, body: pruneQuerySchema }), async (req, res, next) => {
   try {
     const days = Math.min(3650, Math.max(1, Number(req.query.days ?? req.body?.days ?? 90)));
     const del = await query(
@@ -1325,7 +1338,7 @@ router.delete('/error-logs/prune', async (req, res, next) => {
  *     responses:
  *       200: { description: Error log detail }
  */
-router.get('/error-logs/:errorId', async (req, res, next) => {
+router.get('/error-logs/:errorId', validate({ params: errorIdParamsSchema }), async (req, res, next) => {
   try {
     const errorId = String(req.params.errorId || '').trim();
     const resRow = await query(
@@ -1346,7 +1359,7 @@ router.get('/error-logs/:errorId', async (req, res, next) => {
   }
 });
 
-router.get('/charts', async (req, res, next) => {
+router.get('/charts', validate({ query: chartsQuerySchema }), async (req, res, next) => {
   try {
     const rawDays = Number(req.query.days);
     const days = rawDays === 7 || rawDays === 30 || rawDays === 90 ? rawDays : 30;

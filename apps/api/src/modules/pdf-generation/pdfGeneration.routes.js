@@ -4,7 +4,7 @@ import path from 'node:path';
 import { Router } from 'express';
 import multer from 'multer';
 import { z } from 'zod';
-import { MODULE_KEYS, PERMISSIONS } from '@social-hub/shared';
+import { idParamSchema, MODULE_KEYS, PERMISSIONS } from '@social-hub/shared';
 import { query, withTransaction } from '../../config/db.js';
 import { fetchBufferFromUrl } from '../../config/cloudinary.js';
 import { env } from '../../config/env.js';
@@ -12,6 +12,7 @@ import { authenticate } from '../../middlewares/auth.middleware.js';
 import { assertClientLimit } from '../../middlewares/limit.middleware.js';
 import { requireModule, requirePermission } from '../../middlewares/permission.middleware.js';
 import { requireTenant } from '../../middlewares/tenant.middleware.js';
+import { listQuerySchema, validate, validateUpload } from '../../middlewares/validate.middleware.js';
 import { recordAuditLog } from '../../services/audit.service.js';
 import { AppError } from '../../utils/appError.js';
 import { sendSuccess } from '../../utils/apiResponse.js';
@@ -107,12 +108,22 @@ function requireExcelParseAccess(req, _res, next) {
   return next();
 }
 
+const excelParseOptionsSchema = z.object({
+  headerRow: z.coerce.number().int().min(1).max(100).optional(),
+}).passthrough();
+const excelSampleBodySchema = z.object({
+  fieldKeys: z.array(z.string().trim().min(1).max(80)).max(50).optional(),
+}).passthrough();
+const documentsListQuerySchema = listQuerySchema(['id', 'created_at', 'status'], 'id');
+
 router.post(
   '/excel/parse',
   authenticate,
   requireTenant,
   requireExcelParseAccess,
   uploadExcel.single('file'),
+  validateUpload({ kind: 'excel', required: false }),
+  validate({ body: excelParseOptionsSchema, query: excelParseOptionsSchema }),
   async (req, res, next) => {
     try {
       if (!req.file) {
@@ -192,6 +203,7 @@ router.post(
   requireTenant,
   requireModule(MODULE_KEYS.PDF_GENERATION),
   requirePermission(PERMISSIONS.PDF_GENERATION_VIEW),
+  validate({ body: excelSampleBodySchema }),
   async (req, res, next) => {
     try {
       const fieldKeys = Array.isArray(req.body?.fieldKeys) && req.body.fieldKeys.length > 0
@@ -266,6 +278,7 @@ router.post(
   requireTenant,
   requireModule(MODULE_KEYS.PDF_GENERATION),
   requirePermission(PERMISSIONS.PDF_GENERATION_ADD),
+  validate({ body: previewSchema }),
   async (req, res, next) => {
     try {
       const payload = previewSchema.parse(req.body);
@@ -308,6 +321,7 @@ router.post(
   requireModule(MODULE_KEYS.PDF_GENERATION),
   requirePermission(PERMISSIONS.PDF_GENERATION_ADD),
   idempotency({ ttl: 86400 }),
+  validate({ body: bulkGenerateSchema }),
   async (req, res, next) => {
     try {
       const payload = bulkGenerateSchema.parse(req.body);
@@ -437,6 +451,7 @@ router.get(
   requireTenant,
   requireModule(MODULE_KEYS.PDF_GENERATION),
   requirePermission(PERMISSIONS.PDF_GENERATION_VIEW),
+  validate({ params: idParamSchema }),
   async (req, res, next) => {
     try {
       const jobId = Number(req.params.id);
@@ -472,6 +487,7 @@ router.get(
   requireTenant,
   requireModule(MODULE_KEYS.PDF_GENERATION),
   requirePermission(PERMISSIONS.PDF_GENERATION_VIEW),
+  validate({ query: documentsListQuerySchema }),
   async (req, res, next) => {
     try {
       const docsRes = await query(
@@ -498,6 +514,7 @@ router.get(
   requireTenant,
   requireModule(MODULE_KEYS.PDF_GENERATION),
   requirePermission(PERMISSIONS.PDF_GENERATION_EXPORT),
+  validate({ params: idParamSchema }),
   async (req, res, next) => {
     try {
       const docRes = await query(
@@ -534,6 +551,7 @@ router.patch(
   requireTenant,
   requireModule(MODULE_KEYS.PDF_GENERATION),
   requirePermission(PERMISSIONS.PDF_GENERATION_ADD),
+  validate({ params: idParamSchema, body: renameDocumentSchema }),
   async (req, res, next) => {
     try {
       const docId = Number(req.params.id);
@@ -576,6 +594,7 @@ router.get(
   requireTenant,
   requireModule(MODULE_KEYS.PDF_GENERATION),
   requirePermission(PERMISSIONS.PDF_GENERATION_EXPORT),
+  validate({ params: idParamSchema }),
   async (req, res, next) => {
     try {
       const jobId = Number(req.params.id);

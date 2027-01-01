@@ -5,7 +5,17 @@ import { recordAuditLog } from '../../services/audit.service.js';
 import { recordErrorLog } from '../../services/errorLog.service.js';
 import { AppError } from '../../utils/appError.js';
 import { fetchBufferFromUrl, isTrustedCloudinaryUrl } from '../../config/cloudinary.js';
+import { z } from 'zod';
+import { positiveIdSchema } from '@social-hub/shared';
+import { validateJobPayload } from '../../middlewares/validate.middleware.js';
 import { whatsappProvider, WHATSAPP_ERROR_CODES } from '../whatsapp/whatsappProvider.adapter.js';
+
+const campaignJobSchema = z.object({
+  campId: positiveIdSchema,
+  tenantId: positiveIdSchema,
+  actorType: z.string().min(1).max(32).default('system'),
+  actorId: z.coerce.number().int().min(1).nullable().optional(),
+});
 
 const PAUSE_ERROR_CODES = new Set([
   WHATSAPP_ERROR_CODES.NOT_CONNECTED,
@@ -68,7 +78,12 @@ export async function validateCampaignBeforeEnqueue({ campId, tenantId }) {
   return { campaign, pendingCount };
 }
 
-export async function processCampaignSend({ campId, tenantId, actorType = 'system', actorId = null }) {
+export async function processCampaignSend(rawJob) {
+  const { campId, tenantId, actorType = 'system', actorId = null } = validateJobPayload(
+    campaignJobSchema,
+    rawJob,
+    'campaignSend'
+  );
   const campRes = await query(
     `SELECT c.*, wa.status AS wa_status, wa.phone_number AS wa_phone_number, wa.daily_cap, wa.client_id AS wa_client_id,
             CASE WHEN wa.last_activity_at IS NOT NULL AND wa.last_activity_at::date < CURRENT_DATE THEN 0 ELSE wa.messages_sent_today END AS messages_sent_today,

@@ -12,7 +12,22 @@ import { emitToClient } from '../../config/socket.js';
 import { recordAuditLog } from '../../services/audit.service.js';
 import { AppError } from '../../utils/appError.js';
 import { digitsOnly, phoneLookupKeys } from '../../utils/phone.js';
+import { z } from 'zod';
+import { positiveIdSchema } from '@social-hub/shared';
+import { validateJobPayload } from '../../middlewares/validate.middleware.js';
 import { renderPersonalizedPdf } from './pdfRenderer.service.js';
+
+const pdfGenerateJobSchema = z.object({
+  jobId: positiveIdSchema,
+  tenantId: positiveIdSchema,
+  templateId: positiveIdSchema,
+  effectiveRows: z.array(z.record(z.any())).min(1, 'effectiveRows cannot be empty'),
+  actorType: z.string().min(1).max(32).default('system'),
+  actorId: z.coerce.number().int().min(1).nullable().optional(),
+  columnMapping: z.record(z.any()).optional(),
+  mappingsOverride: z.array(z.any()).nullable().optional(),
+  filenamePattern: z.string().max(180).optional(),
+});
 
 export function sanitizePdfFilenameBase(raw) {
   let s = String(raw || '')
@@ -137,17 +152,18 @@ export async function loadTemplateForGeneration(clientId, templateId) {
   return { tpl, mappings: mappingsRes.rows, templateBytes };
 }
 
-export async function processBulkPdfGeneration({
-  jobId,
-  tenantId,
-  actorType = 'system',
-  actorId = null,
-  templateId,
-  effectiveRows,
-  columnMapping = {},
-  mappingsOverride = null,
-  filenamePattern = '',
-}) {
+export async function processBulkPdfGeneration(rawJob) {
+  const {
+    jobId,
+    tenantId,
+    actorType = 'system',
+    actorId = null,
+    templateId,
+    effectiveRows,
+    columnMapping = {},
+    mappingsOverride = null,
+    filenamePattern = '',
+  } = validateJobPayload(pdfGenerateJobSchema, rawJob, 'pdfGenerate');
   try {
     const { tpl, mappings, templateBytes } = await loadTemplateForGeneration(tenantId, templateId);
   const effectiveMappings =

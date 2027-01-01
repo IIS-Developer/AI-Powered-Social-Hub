@@ -4,7 +4,7 @@ import path from 'node:path';
 import { Router } from 'express';
 import multer from 'multer';
 import { z } from 'zod';
-import { MODULE_KEYS, PERMISSIONS } from '@social-hub/shared';
+import { idParamSchema, MODULE_KEYS, PERMISSIONS, positiveIdSchema } from '@social-hub/shared';
 import { query, withTransaction } from '../../config/db.js';
 import {
   deleteRawAsset,
@@ -17,6 +17,7 @@ import { authenticate } from '../../middlewares/auth.middleware.js';
 import { checkClientLimit } from '../../middlewares/limit.middleware.js';
 import { requireModule, requirePermission } from '../../middlewares/permission.middleware.js';
 import { requireTenant } from '../../middlewares/tenant.middleware.js';
+import { validate, validateUpload } from '../../middlewares/validate.middleware.js';
 import { recordAuditLog } from '../../services/audit.service.js';
 import { AppError } from '../../utils/appError.js';
 import { assertExpectedUpdatedAt } from '../../utils/concurrency.js';
@@ -181,12 +182,26 @@ async function saveTemplateBuffer({ tenantId, userId, buffer, originalFilename, 
  *       200:
  *         description: List of PDF templates
  */
+const mappingParamsSchema = z.object({ id: positiveIdSchema, mappingId: positiveIdSchema });
+const uploadPdfBodySchema = z.object({
+  name: z.string().trim().max(200).optional(),
+  category: z.string().trim().max(100).optional(),
+  description: z.string().max(1000).optional(),
+}).passthrough();
+const updateTemplateSettingsSchema = z.object({
+  name: z.string().trim().min(1).max(200).optional(),
+  category: z.string().trim().max(100).optional(),
+  description: z.string().max(1000).optional(),
+  status: z.enum(['active', 'archived']).optional(),
+});
+
 router.get(
   '/',
   authenticate,
   requireTenant,
   requireModule(MODULE_KEYS.PDF_TEMPLATES),
   requirePermission(PERMISSIONS.PDF_TEMPLATES_VIEW),
+  validate({ noInput: true }),
   async (req, res, next) => {
     try {
       const listRes = await query(
@@ -233,6 +248,8 @@ router.post(
   requirePermission(PERMISSIONS.PDF_TEMPLATES_ADD),
   checkClientLimit('storage_mb', 1),
   uploadPdf.single('file'),
+  validateUpload({ kind: 'pdf', required: false }),
+  validate({ body: uploadPdfBodySchema }),
   async (req, res, next) => {
     try {
       if (!req.file) {
@@ -322,6 +339,7 @@ router.get(
   requireTenant,
   requireModule(MODULE_KEYS.PDF_TEMPLATES),
   requirePermission(PERMISSIONS.PDF_TEMPLATES_VIEW),
+  validate({ params: idParamSchema }),
   async (req, res, next) => {
     try {
       const tplId = Number(req.params.id);
@@ -357,6 +375,7 @@ router.get(
   requireTenant,
   requireModule(MODULE_KEYS.PDF_TEMPLATES),
   requirePermission(PERMISSIONS.PDF_TEMPLATES_VIEW),
+  validate({ params: idParamSchema }),
   async (req, res, next) => {
     try {
       const tplId = Number(req.params.id);
@@ -399,6 +418,7 @@ router.put(
   requireTenant,
   requireModule(MODULE_KEYS.PDF_TEMPLATES),
   requirePermission(PERMISSIONS.PDF_TEMPLATES_EDIT),
+  validate({ params: idParamSchema, body: updateTemplateSettingsSchema }),
   async (req, res, next) => {
     try {
       const body = z
@@ -434,6 +454,7 @@ router.delete(
   requireTenant,
   requireModule(MODULE_KEYS.PDF_TEMPLATES),
   requirePermission(PERMISSIONS.PDF_TEMPLATES_DELETE),
+  validate({ params: idParamSchema }),
   async (req, res, next) => {
     try {
       const updated = await query(
@@ -477,6 +498,7 @@ router.post(
   requireTenant,
   requireModule(MODULE_KEYS.PDF_TEMPLATES),
   requirePermission(PERMISSIONS.PDF_TEMPLATES_EDIT),
+  validate({ params: idParamSchema, body: saveMappingsSchema }),
   async (req, res, next) => {
     try {
       const tplId = Number(req.params.id);
@@ -586,6 +608,7 @@ router.put(
   requireTenant,
   requireModule(MODULE_KEYS.PDF_TEMPLATES),
   requirePermission(PERMISSIONS.PDF_TEMPLATES_EDIT),
+  validate({ params: mappingParamsSchema, body: mappingItemSchema.partial() }),
   async (req, res, next) => {
     try {
       const tplId = Number(req.params.id);

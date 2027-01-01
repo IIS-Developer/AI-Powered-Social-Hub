@@ -1,16 +1,21 @@
 import { Router } from 'express';
+import { z } from 'zod';
 import { USER_ROLES } from '@social-hub/shared';
 import { authenticate } from '../../middlewares/auth.middleware.js';
 import { requireRole } from '../../middlewares/permission.middleware.js';
+import { validate } from '../../middlewares/validate.middleware.js';
 import { AppError } from '../../utils/appError.js';
 
 const router = Router();
+const simTypeParamsSchema = z.object({
+  type: z.string().trim().min(1).max(40),
+});
 
 /**
  * Dev-only error simulator for demo & testing.
  * Returns 404 in production.
  */
-router.get('/simulate/:type', (req, res, next) => {
+router.get('/simulate/:type', validate({ params: simTypeParamsSchema }), (req, res, next) => {
   if (process.env.NODE_ENV === 'production') {
     return next(new AppError('Endpoint not found.', { statusCode: 404, code: 'NOT_FOUND' }));
   }

@@ -3,6 +3,7 @@ import express, { Router } from 'express';
 import { z } from 'zod';
 import { query } from '../../config/db.js';
 import { createRateLimiter } from '../../middlewares/rateLimit.middleware.js';
+import { validate } from '../../middlewares/validate.middleware.js';
 import { sendSuccess } from '../../utils/apiResponse.js';
 import { parseCookies, verifyAccessToken } from '../../utils/jwt.js';
 import { recordErrorLog } from '../../services/errorLog.service.js';
@@ -79,6 +80,7 @@ router.post(
   '/',
   clientErrorsLimiter,
   express.json({ limit: '4kb' }),
+  validate({ body: clientErrorSchema }),
   async (req, res, next) => {
     try {
       const payload = clientErrorSchema.parse(req.body || {});

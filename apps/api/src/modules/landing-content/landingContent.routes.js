@@ -8,6 +8,7 @@ import {
 import { query } from '../../config/db.js';
 import { authenticate } from '../../middlewares/auth.middleware.js';
 import { requireRole } from '../../middlewares/permission.middleware.js';
+import { validate } from '../../middlewares/validate.middleware.js';
 import { recordAuditLog } from '../../services/audit.service.js';
 import { sendSuccess } from '../../utils/apiResponse.js';
 
@@ -34,7 +35,11 @@ async function fetchStoredLandingContent() {
 
 export const publicLandingRouter = Router();
 
-publicLandingRouter.get('/landing-content', async (_req, res, next) => {
+const workspaceSlugParamsSchema = z.object({
+  slug: z.string().trim().min(1).max(64).regex(/^[a-z0-9-]+$/i, 'Invalid workspace slug.'),
+});
+
+publicLandingRouter.get('/landing-content', validate({ noInput: true }), async (_req, res, next) => {
   try {
     res.set('Cache-Control', 'public, s-maxage=60, stale-while-revalidate=300');
     const data = await fetchStoredLandingContent();
@@ -62,7 +67,7 @@ publicLandingRouter.get('/landing-content', async (_req, res, next) => {
  *       200: { description: Workspace public metadata }
  *       404: { description: Workspace not found }
  */
-publicLandingRouter.get('/workspace/:slug', async (req, res, next) => {
+publicLandingRouter.get('/workspace/:slug', validate({ params: workspaceSlugParamsSchema }), async (req, res, next) => {
   try {
     res.set('Cache-Control', 'public, s-maxage=60, stale-while-revalidate=300');
     const slug = String(req.params.slug || '').trim().toLowerCase();
@@ -97,7 +102,7 @@ publicLandingRouter.get('/workspace/:slug', async (req, res, next) => {
 export const adminLandingRouter = Router();
 adminLandingRouter.use(authenticate, requireRole(USER_ROLES.SUPER_ADMIN));
 
-adminLandingRouter.get('/', async (_req, res, next) => {
+adminLandingRouter.get('/', validate({ noInput: true }), async (_req, res, next) => {
   try {
     const data = await fetchStoredLandingContent();
     return sendSuccess(res, {
@@ -112,7 +117,7 @@ adminLandingRouter.get('/', async (_req, res, next) => {
   }
 });
 
-adminLandingRouter.put('/', async (req, res, next) => {
+adminLandingRouter.put('/', validate({ body: updateLandingSchema }), async (req, res, next) => {
   try {
     const parsed = updateLandingSchema.parse(req.body || {});
     const sanitized = mergeLandingContent(parsed.content);
@@ -159,7 +164,7 @@ adminLandingRouter.put('/', async (req, res, next) => {
   }
 });
 
-adminLandingRouter.post('/reset', async (req, res, next) => {
+adminLandingRouter.post('/reset', validate({ noInput: true }), async (req, res, next) => {
   try {
     await query(`DELETE FROM system_settings WHERE setting_key = $1`, [SETTING_KEY]);
 

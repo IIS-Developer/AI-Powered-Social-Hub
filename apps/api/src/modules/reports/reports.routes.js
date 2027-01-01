@@ -1,9 +1,11 @@
 import { Router } from 'express';
+import { z } from 'zod';
 import { MODULE_KEYS, PERMISSIONS, USER_ROLES } from '@social-hub/shared';
 import { query } from '../../config/db.js';
 import { authenticate } from '../../middlewares/auth.middleware.js';
 import { requireModule, requirePermission } from '../../middlewares/permission.middleware.js';
 import { requireTenant } from '../../middlewares/tenant.middleware.js';
+import { listQuerySchema, validate } from '../../middlewares/validate.middleware.js';
 import { getClientChartsCache, setClientChartsCache } from '../../services/chartCache.service.js';
 import { sendSuccess } from '../../utils/apiResponse.js';
 import { parseListQuery, buildSearchClause, buildOrderBy, paginatedData, wantsPagination } from '../../utils/pagination.js';
@@ -21,12 +23,21 @@ const router = Router();
  *       200:
  *         description: Usage counts and campaign metrics
  */
+const deliveryLogsQuerySchema = listQuerySchema(['created_at', 'status', 'delivery_type'], 'created_at', {
+  status: z.string().trim().max(32).optional(),
+  type: z.string().trim().max(32).optional(),
+});
+const chartsQuerySchema = z.object({
+  days: z.coerce.number().int().optional(),
+}).passthrough();
+
 router.get(
   '/overview',
   authenticate,
   requireTenant,
   requireModule(MODULE_KEYS.REPORTS),
   requirePermission(PERMISSIONS.REPORTS_VIEW),
+  validate({ noInput: true }),
   async (req, res, next) => {
     try {
       const isStaff = req.auth.role === USER_ROLES.CLIENT_STAFF;
@@ -164,6 +175,7 @@ router.get(
   requireTenant,
   requireModule(MODULE_KEYS.REPORTS),
   requirePermission(PERMISSIONS.REPORTS_VIEW),
+  validate({ query: deliveryLogsQuerySchema }),
   async (req, res, next) => {
     try {
       const statusFilter = String(req.query.status || '').trim().toLowerCase();
@@ -304,6 +316,7 @@ router.get(
   authenticate,
   requireTenant,
   requirePermission(PERMISSIONS.DASHBOARD_VIEW),
+  validate({ query: chartsQuerySchema }),
   async (req, res, next) => {
     try {
       const days = parseDaysParam(req.query.days);

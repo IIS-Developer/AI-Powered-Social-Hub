@@ -1,8 +1,12 @@
 import { Router } from 'express';
+import { z } from 'zod';
+import { idParamSchema, loginSchema } from '@social-hub/shared';
 import { authenticate } from '../../middlewares/auth.middleware.js';
+import { validate } from '../../middlewares/validate.middleware.js';
 import * as authController from './auth.controller.js';
 
 const router = Router();
+const refreshBodySchema = z.object({ refreshToken: z.string().min(1).optional() }).passthrough();
 
 /**
  * @openapi
@@ -26,7 +30,7 @@ const router = Router();
  *       200:
  *         description: Access + Refresh tokens and user permissions
  */
-router.post('/login', authController.login);
+router.post('/login', validate({ body: loginSchema }), authController.login);
 
 /**
  * @openapi
@@ -47,7 +51,7 @@ router.post('/login', authController.login);
  *       200:
  *         description: Rotated JWT tokens
  */
-router.post('/refresh', authController.refresh);
+router.post('/refresh', validate({ body: refreshBodySchema }), authController.refresh);
 
 /**
  * @openapi
@@ -60,7 +64,7 @@ router.post('/refresh', authController.refresh);
  *       200:
  *         description: Logged out
  */
-router.post('/logout', authenticate, authController.logout);
+router.post('/logout', authenticate, validate({ noInput: true }), authController.logout);
 
 /**
  * @openapi
@@ -73,7 +77,7 @@ router.post('/logout', authenticate, authController.logout);
  *       200:
  *         description: Authenticated user context
  */
-router.get('/me', authenticate, authController.me);
+router.get('/me', authenticate, validate({ noInput: true }), authController.me);
 
 /**
  * @openapi
@@ -86,7 +90,7 @@ router.get('/me', authenticate, authController.me);
  *       200:
  *         description: List of active device sessions
  */
-router.get('/sessions', authenticate, authController.sessions);
+router.get('/sessions', authenticate, validate({ noInput: true }), authController.sessions);
 
 /**
  * @openapi
@@ -104,6 +108,6 @@ router.get('/sessions', authenticate, authController.sessions);
  *       200:
  *         description: Session terminated
  */
-router.delete('/sessions/:id', authenticate, authController.revokeSession);
+router.delete('/sessions/:id', authenticate, validate({ params: idParamSchema }), authController.revokeSession);
 
 export default router;

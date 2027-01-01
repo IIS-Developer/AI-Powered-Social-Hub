@@ -1,10 +1,11 @@
 import { Router } from 'express';
 import { z } from 'zod';
-import { MODULE_KEYS, PERMISSIONS } from '@social-hub/shared';
+import { idParamSchema, MODULE_KEYS, PERMISSIONS } from '@social-hub/shared';
 import { query, withTransaction } from '../../config/db.js';
 import { authenticate } from '../../middlewares/auth.middleware.js';
 import { requireAnyPermission, requireModule, requirePermission } from '../../middlewares/permission.middleware.js';
 import { requireTenant } from '../../middlewares/tenant.middleware.js';
+import { listQuerySchema, validate } from '../../middlewares/validate.middleware.js';
 import { recordAuditLog } from '../../services/audit.service.js';
 import { AppError } from '../../utils/appError.js';
 import { sendSuccess } from '../../utils/apiResponse.js';
@@ -66,6 +67,9 @@ const updateFieldSchema = z.object({
  *       200:
  *         description: Dynamic fields list
  */
+const fieldsListQuerySchema = listQuerySchema(['id', 'field_key', 'label', 'field_type', 'display_order'], 'display_order');
+const excelTemplateKeyParamsSchema = z.object({ key: z.string().trim().min(1).max(64) });
+
 router.get(
   '/fields',
   authenticate,
@@ -76,6 +80,7 @@ router.get(
     PERMISSIONS.PDF_GENERATION_VIEW,
     PERMISSIONS.CAMPAIGNS_VIEW
   ),
+  validate({ query: fieldsListQuerySchema }),
   async (req, res, next) => {
     try {
       const lp = parseListQuery(req, {
@@ -137,6 +142,7 @@ router.post(
   requireTenant,
   requireModule(MODULE_KEYS.DYNAMIC_FIELDS),
   requirePermission(PERMISSIONS.DYNAMIC_FIELDS_ADD),
+  validate({ body: createFieldSchema }),
   async (req, res, next) => {
     try {
       const payload = createFieldSchema.parse(req.body);
@@ -244,6 +250,7 @@ router.put(
   requireTenant,
   requireModule(MODULE_KEYS.DYNAMIC_FIELDS),
   requirePermission(PERMISSIONS.DYNAMIC_FIELDS_EDIT),
+  validate({ params: idParamSchema, body: updateFieldSchema }),
   async (req, res, next) => {
     try {
       const fieldId = Number(req.params.id);
@@ -342,6 +349,7 @@ router.get(
   requireTenant,
   requireModule(MODULE_KEYS.CONTACTS),
   requirePermission(PERMISSIONS.CONTACTS_VIEW),
+  validate({ params: excelTemplateKeyParamsSchema }),
   async (req, res, next) => {
     try {
       const fieldsRes = await query(

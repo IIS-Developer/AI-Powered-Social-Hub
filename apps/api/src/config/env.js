@@ -2,6 +2,7 @@ import dotenv from 'dotenv';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { z } from 'zod';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -52,6 +53,28 @@ export const env = {
     process.env.STORAGE_ROOT ||
     (process.env.VERCEL ? path.join(os.tmpdir(), 'socialhub-storage') : path.resolve(__dirname, '../../storage')),
 };
+
+const envSchema = z.object({
+  nodeEnv: z.enum(['development', 'test', 'production', 'staging']).default('development'),
+  port: z.number().int().min(1).max(65535),
+  databaseUrl: z.string().min(1, 'DATABASE_URL is required'),
+  redisUrl: z.string().min(1, 'REDIS_URL is required'),
+  jwtAccessSecret: z.string().min(8, 'JWT_ACCESS_SECRET must be at least 8 characters'),
+  jwtRefreshSecret: z.string().min(8, 'JWT_REFRESH_SECRET must be at least 8 characters'),
+  imageMaxDimension: z.number().int().min(200).max(4096),
+  backupMaxMb: z.number().int().min(5).max(500),
+});
+
+export function validateEnv(targetEnv = env) {
+  const res = envSchema.safeParse(targetEnv);
+  if (!res.success) {
+    const details = res.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; ');
+    throw new Error(`[Env] Invalid environment configuration: ${details}`);
+  }
+  return res.data;
+}
+
+validateEnv();
 
 const allowedOrigins = new Set(
   env.corsOrigin

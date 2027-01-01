@@ -1,12 +1,13 @@
 import { Router } from 'express';
 import { z } from 'zod';
-import { ACTOR_TYPES, MODULE_KEYS, normalizeUsername, PERMISSIONS, USER_ROLES, usernameSchema, validateUsernameFormat } from '@social-hub/shared';
+import { ACTOR_TYPES, idParamSchema, MODULE_KEYS, normalizeUsername, PERMISSIONS, USER_ROLES, usernameSchema, validateUsernameFormat } from '@social-hub/shared';
 import { query, withTransaction } from '../../config/db.js';
 import { authenticate } from '../../middlewares/auth.middleware.js';
 import { checkClientLimit } from '../../middlewares/limit.middleware.js';
 import { requireModule, requirePermission, requireRole } from '../../middlewares/permission.middleware.js';
 import { createRateLimiter } from '../../middlewares/rateLimit.middleware.js';
 import { requireTenant } from '../../middlewares/tenant.middleware.js';
+import { listQuerySchema, validate } from '../../middlewares/validate.middleware.js';
 import { recordAuditLog } from '../../services/audit.service.js';
 import { invalidateAuthContextUser } from '../../services/authContextCache.js';
 import { loadUserPermissions } from '../../services/permissions.service.js';
@@ -134,12 +135,23 @@ const updateUserSchema = z.object({
  *       200: { description: Availability status }
  *       400: { description: Invalid username format }
  */
+const checkUsernameQuerySchema = z.object({
+  username: z.string().optional(),
+  excludeUserId: z.string().optional(),
+}).passthrough();
+const usersListQuerySchema = listQuerySchema(['id', 'full_name', 'email', 'created_at'], 'id');
+const deleteUserBodySchema = z.object({ expectedUpdatedAt: z.string().optional() }).passthrough();
+const updateUserPermsBodySchema = z.object({
+  overrides: z.array(z.object({ code: z.string().min(1), effect: z.enum(['allow', 'deny']) })).optional().default([]),
+}).passthrough();
+
 router.get(
   '/check-username',
   authenticate,
   requireTenant,
   requireModule(MODULE_KEYS.USERS),
   checkUsernameLimiter,
+  validate({ query: checkUsernameQuerySchema }),
   async (req, res, next) => {
     try {
       await ensureUsernameSchema();
@@ -196,6 +208,7 @@ router.get(
   requireTenant,
   requireModule(MODULE_KEYS.USERS),
   requirePermission(PERMISSIONS.USERS_VIEW),
+  validate({ query: usersListQuerySchema }),
   async (req, res, next) => {
     try {
       const lp = parseListQuery(req, {
@@ -269,6 +282,7 @@ router.post(
   requireModule(MODULE_KEYS.USERS),
   requirePermission(PERMISSIONS.USERS_ADD),
   checkClientLimit('users', 1),
+  validate({ body: createUserSchema }),
   async (req, res, next) => {
     try {
       await ensureUsernameSchema();
@@ -435,6 +449,7 @@ router.put(
   requireTenant,
   requireModule(MODULE_KEYS.USERS),
   requirePermission(PERMISSIONS.USERS_EDIT),
+  validate({ params: idParamSchema, body: updateUserSchema }),
   async (req, res, next) => {
     try {
       await ensureUsernameSchema();
@@ -637,6 +652,7 @@ router.delete(
   requireTenant,
   requireModule(MODULE_KEYS.USERS),
   requirePermission(PERMISSIONS.USERS_DELETE),
+  validate({ params: idParamSchema, body: deleteUserBodySchema }),
   async (req, res, next) => {
     try {
       const userId = Number(req.params.id);
@@ -710,6 +726,7 @@ router.get(
   requireTenant,
   requireModule(MODULE_KEYS.USERS),
   requirePermission(PERMISSIONS.USERS_VIEW),
+  validate({ params: idParamSchema }),
   async (req, res, next) => {
     try {
       const userId = Number(req.params.id);
@@ -748,6 +765,7 @@ router.put(
   requireTenant,
   requireModule(MODULE_KEYS.USERS),
   requirePermission(PERMISSIONS.USERS_EDIT),
+  validate({ params: idParamSchema, body: updateUserPermsBodySchema }),
   async (req, res, next) => {
     try {
       const userId = Number(req.params.id);
