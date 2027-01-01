@@ -9,7 +9,7 @@ import { useAuth } from '../context/AuthContext';
 import { resolveErrorInfo } from '../lib/errorMessages';
 import { applyFieldErrors } from '../lib/notify';
 import { useRetryAfterCountdown } from '../hooks/useRetryAfterCountdown';
-import { normalizeUsername, validateUsernameFormat } from '@social-hub/shared';
+import { normalizeUsername, textSchema, toAntdRules } from '@social-hub/shared';
 import LoadingScreen from './LoadingScreen';
 
 const { Title, Text } = Typography;
@@ -190,11 +190,9 @@ export default function AuthLoginCard({
             <AppForm.Item
               label={emailLabel}
               name={emailName}
-              validateFirst
-              rules={[
-                { required: true, whitespace: true, message: emailRequiredMessage },
-                { type: 'email', message: 'Please enter a valid email address' },
-              ]}
+              rule="email"
+              required
+              requiredMessage={emailRequiredMessage}
             >
               <AppInput
                 id={emailName}
@@ -208,20 +206,10 @@ export default function AuthLoginCard({
             <AppForm.Item
               label="Password"
               name={passwordName}
-              validateFirst
               rules={
                 simplePassword
-                  ? [{ required: true, message: 'Please enter your password' }]
-                  : [
-                      { required: true, message: 'Please enter your password' },
-                      { min: 6, message: 'Password must be at least 6 characters' },
-                      {
-                        validator: (_, value) =>
-                          value && value.trim().length === 0
-                            ? Promise.reject(new Error('Password cannot be blank spaces'))
-                            : Promise.resolve(),
-                      },
-                    ]
+                  ? toAntdRules(textSchema(1, 128, 'Password'), { required: true, requiredMessage: 'Please enter your password' })
+                  : toAntdRules(textSchema(6, 128, 'Password'), { required: true, requiredMessage: 'Please enter your password' })
               }
             >
               <AppInput.Password
@@ -309,11 +297,9 @@ export default function AuthLoginCard({
                 <AppForm.Item
                   label="Registered Email Address"
                   name="email"
-                  validateFirst
-                  rules={[
-                    { required: true, whitespace: true, message: 'Please enter your email address' },
-                    { type: 'email', message: 'Please enter a valid email address' },
-                  ]}
+                  rule="email"
+                  required
+                  requiredMessage="Please enter your email address"
                 >
                   <AppInput
                     id="forgot-email"
@@ -326,17 +312,9 @@ export default function AuthLoginCard({
                 <AppForm.Item
                   label="Username"
                   name="username"
-                  validateFirst
-                  rules={[
-                    { required: true, whitespace: true, message: 'Please enter your username' },
-                    {
-                      validator: (_, val) => {
-                        if (!val || !String(val).trim()) return Promise.resolve();
-                        const err = validateUsernameFormat(val);
-                        return err ? Promise.reject(new Error(err)) : Promise.resolve();
-                      },
-                    },
-                  ]}
+                  rule="username"
+                  required
+                  requiredMessage="Please enter your username"
                 >
                   <AppInput
                     id="forgot-username"

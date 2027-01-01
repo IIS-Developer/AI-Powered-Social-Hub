@@ -3153,7 +3153,7 @@ export default function TemplateStudioPage() {
         title={`Assign Field on Page ${pendingBoxRect?.pageNumber || currentPage}`}
       >
         <AppForm form={assignForm} layout="vertical" onFinish={handleConfirmDrawnBox}>
-          <AppForm.Item label="Field Source" name="sourceMode">
+          <AppForm.Item label="Field Source" name="sourceMode" noValidation>
             <Segmented
               block
               options={[
@@ -3167,10 +3167,10 @@ export default function TemplateStudioPage() {
             {({ getFieldValue }) =>
               getFieldValue('sourceMode') === 'manual_entry' ? (
                 <>
-                  <AppForm.Item label="Label" name="displayLabel" rules={[{ required: true, message: 'Enter a label' }]}>
+                  <AppForm.Item label="Label" name="displayLabel" rule="shortText" required requiredMessage="Enter a label">
                     <AppInput placeholder="e.g. Event Date" />
                   </AppForm.Item>
-                  <AppForm.Item label="Fixed Text" name="defaultManualValue" rules={[{ required: true, message: 'Enter fixed text' }]}>
+                  <AppForm.Item label="Fixed Text" name="defaultManualValue" rule="multilineMessage" required requiredMessage="Enter fixed text">
                     <AppInput.TextArea rows={2} placeholder="Text that stays the same on every PDF" />
                   </AppForm.Item>
                 </>
@@ -3185,7 +3185,7 @@ export default function TemplateStudioPage() {
                     />
                   )}
                   {excelData?.columns?.length > 0 && (
-                    <AppForm.Item label="Pick Column from Uploaded Excel / CSV" name="excelColumn">
+                    <AppForm.Item label="Pick Column from Uploaded Excel / CSV" name="excelColumn" noValidation>
                       <AppSelect
                         allowClear
                         showSearch
@@ -3205,7 +3205,9 @@ export default function TemplateStudioPage() {
                   <AppForm.Item
                     label="Field Key (matches Excel/CSV column or Dynamic Field)"
                     name="fieldKey"
-                    rules={[{ required: true, message: 'Select or enter a field key' }]}
+                    rule="shortText"
+                    required
+                    requiredMessage="Select or enter a field key"
                   >
                     <AppSelect
                       showSearch
@@ -3220,7 +3222,7 @@ export default function TemplateStudioPage() {
                       }}
                     />
                   </AppForm.Item>
-                  <AppForm.Item label="Box Label" name="displayLabel">
+                  <AppForm.Item label="Box Label" name="displayLabel" rule="shortText">
                     <AppInput placeholder="e.g. Full Name" />
                   </AppForm.Item>
                 </>
@@ -3230,12 +3232,12 @@ export default function TemplateStudioPage() {
 
           <Row gutter={12}>
             <Col span={12}>
-              <AppForm.Item label="Font Size" name="fontSize">
+              <AppForm.Item label="Font Size" name="fontSize" rule="fontSizePt">
                 <InputNumber min={8} max={48} style={{ width: '100%' }} />
               </AppForm.Item>
             </Col>
             <Col span={12}>
-              <AppForm.Item label="Alignment" name="alignment">
+              <AppForm.Item label="Alignment" name="alignment" noValidation>
                 <AppSelect
                   options={[
                     { value: 'left', label: 'Left' },
@@ -3285,16 +3287,16 @@ export default function TemplateStudioPage() {
         title="Edit PDF Template Details"
       >
         <AppForm form={tplForm} layout="vertical" onFinish={handleSaveTemplateMeta}>
-          <AppForm.Item label="Template Name" name="name" rules={[{ required: true }]}>
+          <AppForm.Item label="Template Name" name="name" rule="titleText" required>
             <AppInput />
           </AppForm.Item>
-          <AppForm.Item label="Category" name="category">
+          <AppForm.Item label="Category" name="category" rule="shortText">
             <AppInput placeholder="e.g. Invitation, Booth Slip, Certificate" />
           </AppForm.Item>
-          <AppForm.Item label="Description" name="description">
+          <AppForm.Item label="Description" name="description" rule="multilineMessage">
             <AppInput.TextArea rows={2} />
           </AppForm.Item>
-          <AppForm.Item label="Status" name="status">
+          <AppForm.Item label="Status" name="status" noValidation>
             <AppSelect
               options={[
                 { value: 'active', label: 'Active' },

@@ -35,10 +35,13 @@ export { default as PhoneNumberInput, validatePhoneValue } from './PhoneNumberIn
 export {
   ActionButton,
   AppButton,
+  AppDate,
   AppDropdown,
   AppForm,
   AppInput,
+  AppNumber,
   AppSelect,
+  AppUpload,
   ConfirmAction,
   CopyableCode,
   DateRangeField,

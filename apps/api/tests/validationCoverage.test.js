@@ -5,6 +5,7 @@ import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { collectApiCoverage } from '../../../scripts/validation-coverage-api.mjs';
+import { collectWebCoverage } from '../../../scripts/validation-coverage-web.mjs';
 import {
   emailSchema,
   fieldKeySchema,
@@ -40,6 +41,11 @@ test('API validation coverage gate: 100% of routes, sockets, jobs, env, and inte
   );
   assert.equal(report.nonHttp.envValidated, true, 'Environment variables must be validated at boot');
   assert.equal(report.nonHttp.internalBridgeValidated, true, 'Internal bridge must validate params and body');
+
+  const webReport = collectWebCoverage();
+  assert.equal(webReport.handwrittenFormItems, 0, 'Zero handwritten Form.Item rules allowed');
+  assert.equal(webReport.unvalidatedFormItems, 0, 'Zero unvalidated Form.Items allowed');
+  assert.equal(webReport.coveragePct, 100, 'Web Form.Item coverage must be 100%');
 });
 
 test('Regression corpus: valid-payloads.json passes shared validators', () => {

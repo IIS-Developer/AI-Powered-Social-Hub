@@ -1199,7 +1199,7 @@ export default function ContactsPage() {
       >
         <AppForm form={form} layout="vertical" onFinish={handleAddContact} initialValues={{ consentGiven: true }}>
           <FieldRow>
-            <AppForm.Item label="Full Name" name="fullName" rules={[{ required: true, whitespace: true, message: 'Full name is required' }]}>
+            <AppForm.Item label="Full Name" name="fullName" rule="personName" required requiredMessage="Full name is required">
               <AppInput placeholder="Enter full name" />
             </AppForm.Item>
             <AppForm.Item
@@ -1214,7 +1214,7 @@ export default function ContactsPage() {
               <PhoneNumberInput />
             </AppForm.Item>
           </FieldRow>
-          <AppForm.Item label="Email" name="email">
+          <AppForm.Item label="Email" name="email" rule="email">
             <AppInput placeholder="Optional email" />
           </AppForm.Item>
           {dynamicFields.map((f) => (
@@ -1223,12 +1223,14 @@ export default function ContactsPage() {
               label={f.label}
               name={f.field_key}
               valuePropName={f.field_type === 'checkbox' ? 'checked' : 'value'}
-              rules={[{ required: f.is_required }]}
+              rule={f.field_type === 'email' ? 'email' : f.field_type === 'mobile' ? 'mobile' : f.field_type === 'checkbox' ? undefined : 'shortText'}
+              required={f.is_required}
+              noValidation={f.field_type === 'checkbox'}
             >
               {renderDynamicFieldInput(f)}
             </AppForm.Item>
           ))}
-          <AppForm.Item label="Opt-in Consent Recorded" name="consentGiven" valuePropName="checked">
+          <AppForm.Item label="Opt-in Consent Recorded" name="consentGiven" valuePropName="checked" noValidation>
             <Switch />
           </AppForm.Item>
         </AppForm>
@@ -1243,7 +1245,7 @@ export default function ContactsPage() {
       >
         <AppForm form={editForm} layout="vertical" onFinish={handleEditContact}>
           <FieldRow>
-            <AppForm.Item label="Full Name" name="fullName" rules={[{ required: true }]}>
+            <AppForm.Item label="Full Name" name="fullName" rule="personName" required>
               <AppInput />
             </AppForm.Item>
             <AppForm.Item
@@ -1257,7 +1259,7 @@ export default function ContactsPage() {
               <PhoneNumberInput />
             </AppForm.Item>
           </FieldRow>
-          <AppForm.Item label="Email" name="email">
+          <AppForm.Item label="Email" name="email" rule="email">
             <AppInput />
           </AppForm.Item>
           {dynamicFields.map((f) => (
@@ -1266,7 +1268,9 @@ export default function ContactsPage() {
               label={f.label}
               name={f.field_key}
               valuePropName={f.field_type === 'checkbox' ? 'checked' : 'value'}
-              rules={[{ required: f.is_required }]}
+              rule={f.field_type === 'email' ? 'email' : f.field_type === 'mobile' ? 'mobile' : f.field_type === 'checkbox' ? undefined : 'shortText'}
+              required={f.is_required}
+              noValidation={f.field_type === 'checkbox'}
             >
               {renderDynamicFieldInput(f)}
             </AppForm.Item>
@@ -1306,7 +1310,7 @@ export default function ContactsPage() {
                   >
                     <Row gutter={[12, 8]}>
                       <Col xs={24} md={8}>
-                        <AppForm.Item {...restField} label="Full Name" name={[name, 'fullName']} rules={[{ required: true }]}>
+                        <AppForm.Item {...restField} label="Full Name" name={[name, 'fullName']} rule="personName" required>
                           <AppInput placeholder="Full name" />
                         </AppForm.Item>
                       </Col>
@@ -1324,7 +1328,7 @@ export default function ContactsPage() {
                         </AppForm.Item>
                       </Col>
                       <Col xs={24} md={8}>
-                        <AppForm.Item {...restField} label="Email" name={[name, 'email']}>
+                        <AppForm.Item {...restField} label="Email" name={[name, 'email']} rule="email">
                           <AppInput placeholder="Optional email" />
                         </AppForm.Item>
                       </Col>
@@ -1335,7 +1339,9 @@ export default function ContactsPage() {
                             label={df.label}
                             name={[name, df.field_key]}
                             valuePropName={df.field_type === 'checkbox' ? 'checked' : 'value'}
-                            rules={[{ required: df.is_required }]}
+                            rule={df.field_type === 'email' ? 'email' : df.field_type === 'mobile' ? 'mobile' : df.field_type === 'checkbox' ? undefined : 'shortText'}
+                            required={df.is_required}
+                            noValidation={df.field_type === 'checkbox'}
                           >
                             {renderDynamicFieldInput(df)}
                           </AppForm.Item>

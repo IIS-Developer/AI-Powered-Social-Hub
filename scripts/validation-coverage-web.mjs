@@ -36,8 +36,8 @@ export function collectWebCoverage() {
     const rel = path.relative(ROOT, file).replace(/\\/g, '/');
     const src = fs.readFileSync(file, 'utf8');
 
-    // Match <AppForm.Item ...> or <Form.Item ...> opening tags with name=
-    const itemMatches = [...src.matchAll(/<(?:App)?Form\.Item\b([\s\S]*?)>/g)];
+    // Match <AppForm.Item ...> or <Form.Item ...> opening tags with name= (skipping '=>' arrow functions)
+    const itemMatches = [...src.matchAll(/<(?:App)?Form\.Item\b((?:=>|[^>]|\n)*?)>/g)];
     let fTotal = 0;
     let fShared = 0;
     let fHand = 0;
@@ -53,7 +53,13 @@ export function collectWebCoverage() {
       if (/\bnoValidation\b/.test(attrs) || /noValidation\s*:/.test(attrs)) {
         fExceptions += 1;
         documentedExceptions += 1;
-      } else if (/\brule\s*=/.test(attrs) || /rulesFor\s*\(/.test(attrs) || /toAntdRules\s*\(/.test(attrs) || /validatePhoneValue/.test(attrs)) {
+      } else if (
+        /\brule\s*=/.test(attrs) ||
+        /\bschema\s*=/.test(attrs) ||
+        /rulesFor\s*\(/.test(attrs) ||
+        /toAntdRules\s*\(/.test(attrs) ||
+        /validatePhoneValue/.test(attrs)
+      ) {
         fShared += 1;
         sharedFormItems += 1;
       } else if (/\brules\s*=/.test(attrs)) {

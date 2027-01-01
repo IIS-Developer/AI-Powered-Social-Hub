@@ -28,9 +28,11 @@ import {
 } from 'antd';
 import {
   DEFAULT_CLIENT_LIMITS,
+  idListSchema,
   PERMISSIONS,
   PLATFORM_MODULES,
   normalizeUsername,
+  rulesFor,
   suggestUsernameFromEmail,
   validateUsernameFormat,
 } from '@social-hub/shared';
@@ -905,7 +907,7 @@ export default function SuperAdminPage() {
         >
           <Row gutter={12}>
             <Col xs={24} sm={12}>
-              <AppForm.Item label="Shop Name" name="name" rules={[{ required: true, whitespace: true, message: 'Enter shop name' }]}>
+              <AppForm.Item label="Shop Name" name="name" rule="organizationName" required requiredMessage="Enter shop name">
                 <AppInput placeholder="e.g. Royal Celebrations" />
               </AppForm.Item>
             </Col>
@@ -913,10 +915,9 @@ export default function SuperAdminPage() {
               <AppForm.Item
                 label="Shop Slug (subdomain)"
                 name="code"
-                rules={[
-                  { required: true, message: 'Enter a unique shop slug' },
-                  { pattern: /^[a-z0-9][a-z0-9-]{2,40}$/, message: '3–41 lowercase letters, numbers, or hyphens' },
-                ]}
+                rule="slug"
+                required
+                requiredMessage="Enter a unique shop slug"
               >
                 <AppInput
                   placeholder="e.g. royalcelebrations"
@@ -950,7 +951,7 @@ export default function SuperAdminPage() {
 
           <Row gutter={12}>
             <Col xs={24} sm={8}>
-              <AppForm.Item label="Industry" name="industry">
+              <AppForm.Item label="Industry" name="industry" noValidation>
                 <AppSelect
                   options={INDUSTRY_OPTIONS}
                   onChange={(val) => setCreateIndustryCustom(val === 'Other (Custom)')}
@@ -959,7 +960,9 @@ export default function SuperAdminPage() {
               {createIndustryCustom && (
                 <AppForm.Item
                   name="industryCustom"
-                  rules={[{ required: true, whitespace: true, message: 'Enter custom industry name' }]}
+                  rule="shortText"
+                  required
+                  requiredMessage="Enter custom industry name"
                   style={{ marginTop: -16 }}
                 >
                   <AppInput placeholder="Enter custom industry name" maxLength={100} autoComplete="off" />
@@ -967,7 +970,7 @@ export default function SuperAdminPage() {
               )}
             </Col>
             <Col xs={24} sm={8}>
-              <AppForm.Item label="Contact Email" name="contactEmail" rules={[{ type: 'email', message: 'Valid email required' }]}>
+              <AppForm.Item label="Contact Email" name="contactEmail" rule="email">
                 <AppInput placeholder="Optional" autoComplete="off" />
               </AppForm.Item>
             </Col>
@@ -982,7 +985,7 @@ export default function SuperAdminPage() {
             </Col>
           </Row>
 
-          <AppForm.Item label="Services to Enable" name="enabledModules">
+          <AppForm.Item label="Services to Enable" name="enabledModules" noValidation>
             <Checkbox.Group style={{ width: '100%' }}>
               <Row gutter={[8, 6]}>
                 {PLATFORM_MODULES.map((m) => (
@@ -996,12 +999,12 @@ export default function SuperAdminPage() {
 
           <Row gutter={10}>
             <Col xs={24} sm={12}>
-              <AppForm.Item label="Client Admin Name" name="adminFullName">
+              <AppForm.Item label="Client Admin Name" name="adminFullName" rule="personName">
                 <AppInput placeholder="e.g. Aarav Mehta" />
               </AppForm.Item>
             </Col>
             <Col xs={24} sm={12}>
-              <AppForm.Item label="Client Admin Email" name="adminEmail" rules={[{ type: 'email', message: 'Valid email required' }]}>
+              <AppForm.Item label="Client Admin Email" name="adminEmail" rule="email">
                 <AppInput
                   placeholder="owner@shop.com"
                   autoComplete="new-password"
@@ -1019,14 +1022,14 @@ export default function SuperAdminPage() {
                 name="adminUsername"
                 validateFirst
                 rules={[
+                  ...rulesFor('username', { required: false }),
                   {
                     validator: (_, val) => {
                       const hasEmail = Boolean(clientForm.getFieldValue('adminEmail')?.trim());
                       if (!val || !String(val).trim()) {
                         return hasEmail ? Promise.reject(new Error('Username is required when creating an admin')) : Promise.resolve();
                       }
-                      const err = validateUsernameFormat(val);
-                      return err ? Promise.reject(new Error(err)) : Promise.resolve();
+                      return Promise.resolve();
                     },
                   },
                 ]}
@@ -1039,7 +1042,7 @@ export default function SuperAdminPage() {
               </AppForm.Item>
             </Col>
             <Col xs={24} sm={12}>
-              <AppForm.Item label="Password" name="adminPassword" rules={[{ min: 6, message: 'Min 6 characters' }]}>
+              <AppForm.Item label="Password" name="adminPassword" rule="password">
                 <AppInput.Password placeholder="Auto-generated if blank" autoComplete="new-password" />
               </AppForm.Item>
             </Col>
@@ -1141,8 +1144,8 @@ export default function SuperAdminPage() {
       >
         {modalError && <Alert type="error" showIcon message={modalError} style={{ marginBottom: 12 }} />}
         <AppForm form={editForm} layout="vertical" onFinish={handleEditClient}>
-          <AppForm.Item label="Organization Name" name="name" rules={[{ required: true, whitespace: true, message: 'Organization name required' }]}><AppInput /></AppForm.Item>
-          <AppForm.Item label="Industry" name="industryType">
+          <AppForm.Item label="Organization Name" name="name" rule="organizationName" required requiredMessage="Organization name required"><AppInput /></AppForm.Item>
+          <AppForm.Item label="Industry" name="industryType" noValidation>
             <AppSelect
               options={INDUSTRY_OPTIONS}
               onChange={(val) => setEditIndustryCustom(val === 'Other (Custom)')}
@@ -1151,13 +1154,15 @@ export default function SuperAdminPage() {
           {editIndustryCustom && (
             <AppForm.Item
               name="industryTypeCustom"
-              rules={[{ required: true, whitespace: true, message: 'Enter custom industry name' }]}
+              rule="shortText"
+              required
+              requiredMessage="Enter custom industry name"
               style={{ marginTop: -16 }}
             >
               <AppInput placeholder="Enter custom industry name" maxLength={100} autoComplete="off" />
             </AppForm.Item>
           )}
-          <AppForm.Item label="Contact Email" name="contactEmail" rules={[{ type: 'email', message: 'Valid email required' }]}><AppInput /></AppForm.Item>
+          <AppForm.Item label="Contact Email" name="contactEmail" rule="email"><AppInput /></AppForm.Item>
           <AppForm.Item
             label="Contact Phone"
             name="contactPhone"
@@ -1208,8 +1213,8 @@ export default function SuperAdminPage() {
       >
         {modalError && <Alert type="error" showIcon message={modalError} style={{ marginBottom: 12 }} />}
         <AppForm form={assignForm} layout="vertical" onFinish={handleAssignAdmin}>
-          <AppForm.Item label="Full Name" name="fullName" rules={[{ required: true, whitespace: true }]}><AppInput /></AppForm.Item>
-          <AppForm.Item label="Email" name="email" rules={[{ required: true, type: 'email' }]}>
+          <AppForm.Item label="Full Name" name="fullName" rule="personName" required><AppInput /></AppForm.Item>
+          <AppForm.Item label="Email" name="email" rule="email" required>
             <AppInput
               onChange={(e) => {
                 if (!assignUsernameTouched) {
@@ -1221,21 +1226,13 @@ export default function SuperAdminPage() {
           <AppForm.Item
             label="Username"
             name="username"
-            validateFirst
-            rules={[
-              { required: true, whitespace: true, message: 'Please enter a username' },
-              {
-                validator: (_, val) => {
-                  if (!val || !String(val).trim()) return Promise.resolve();
-                  const err = validateUsernameFormat(val);
-                  return err ? Promise.reject(new Error(err)) : Promise.resolve();
-                },
-              },
-            ]}
+            rule="username"
+            required
+            requiredMessage="Please enter a username"
           >
             <AppInput placeholder="e.g. aarav.mehta" onChange={() => setAssignUsernameTouched(true)} />
           </AppForm.Item>
-          <AppForm.Item label="Password" name="password" rules={[{ required: true, min: 6 }]}><AppInput.Password /></AppForm.Item>
+          <AppForm.Item label="Password" name="password" rule="password" required><AppInput.Password /></AppForm.Item>
         </AppForm>
       </FormModal>
 
@@ -1271,9 +1268,9 @@ export default function SuperAdminPage() {
         {modalError && <Alert type="error" showIcon message={modalError} style={{ marginBottom: 12 }} />}
         <AppForm form={releaseForm} layout="vertical" onFinish={handleSaveRelease} initialValues={{ targetType: 'all_clients', status: 'published' }}>
           <Row gutter={10}>
-            <Col span={8}><AppForm.Item label="Semantic Version" name="version" rules={[{ required: true }]}><AppInput placeholder="e.g. 1.4.0" /></AppForm.Item></Col>
+            <Col span={8}><AppForm.Item label="Semantic Version" name="version" rule="semver" required><AppInput placeholder="e.g. 1.4.0" /></AppForm.Item></Col>
             <Col span={8}>
-              <AppForm.Item label="Status" name="status">
+              <AppForm.Item label="Status" name="status" noValidation>
                 <AppSelect options={[
                   { value: 'published', label: 'Publish Now' },
                   { value: 'draft', label: 'Save as Draft' },
@@ -1281,13 +1278,13 @@ export default function SuperAdminPage() {
               </AppForm.Item>
             </Col>
             <Col span={8}>
-              <AppForm.Item label="Related Module" name="moduleKey">
+              <AppForm.Item label="Related Module" name="moduleKey" noValidation>
                 <AppSelect allowClear showSearch optionFilterProp="label" options={PLATFORM_MODULES.map((m) => ({ value: m.key, label: m.label }))} />
               </AppForm.Item>
             </Col>
           </Row>
-          <AppForm.Item label="Title" name="title" rules={[{ required: true }]}><AppInput /></AppForm.Item>
-          <AppForm.Item label="Target Audience" name="targetType">
+          <AppForm.Item label="Title" name="title" rule="titleText" required><AppInput /></AppForm.Item>
+          <AppForm.Item label="Target Audience" name="targetType" noValidation>
             <AppSelect
               onChange={(v) => setReleaseTargetType(v)}
               options={[
@@ -1298,16 +1295,16 @@ export default function SuperAdminPage() {
             />
           </AppForm.Item>
           {releaseTargetType === 'client' && (
-            <AppForm.Item label="Select Clients" name="targetClientIds" rules={[{ required: true }]}>
+            <AppForm.Item label="Select Clients" name="targetClientIds" schema={idListSchema(500)} required>
               <AppSelect mode="multiple" showSearch optionFilterProp="label" options={clients.map((c) => ({ value: Number(c.id), label: c.name }))} />
             </AppForm.Item>
           )}
           {releaseTargetType === 'role' && (
-            <AppForm.Item label="Select Roles" name="targetRoleNames" rules={[{ required: true }]}>
+            <AppForm.Item label="Select Roles" name="targetRoleNames" noValidation>
               <AppSelect mode="multiple" options={CLIENT_ROLE_OPTIONS} />
             </AppForm.Item>
           )}
-          <AppForm.Item label="Highlights (one bullet per line)" name="notesMarkdown" rules={[{ required: true }]}>
+          <AppForm.Item label="Highlights (one bullet per line)" name="notesMarkdown" rule="multilineMessage" required>
             <AppInput.TextArea rows={3} />
           </AppForm.Item>
         </AppForm>

@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { CheckCircleOutlined, LockOutlined } from '@ant-design/icons';
 import { Alert, Card, Space, Typography } from 'antd';
 import { AppButton, AppForm, AppInput } from '../../components/shared';
+import { rulesFor } from '@social-hub/shared';
 import { apiRequest, clearTokens } from '../../services/apiClient';
 import { resolveErrorInfo } from '../../lib/errorMessages';
 
@@ -118,13 +119,11 @@ export default function ResetPasswordPage() {
                 <AppForm.Item
                   label="New Password"
                   name="newPassword"
-                  validateFirst
-                  rules={[
-                    { required: true, message: 'Please enter a new password' },
-                    { min: 6, message: 'Password must be at least 6 characters' },
-                  ]}
+                  rule="password"
+                  required
+                  requiredMessage="Please enter a new password"
                 >
-                  <AppInput.Password prefix={<LockOutlined />} placeholder="New password" autoComplete="new-password" />
+                  <AppInput.Password prefix={<LockOutlined />} placeholder="New password (8+ chars, letter & digit)" autoComplete="new-password" />
                 </AppForm.Item>
 
                 <AppForm.Item
@@ -133,7 +132,7 @@ export default function ResetPasswordPage() {
                   dependencies={['newPassword']}
                   validateFirst
                   rules={[
-                    { required: true, message: 'Please confirm your new password' },
+                    ...rulesFor('shortText', { required: true, requiredMessage: 'Please confirm your new password' }),
                     ({ getFieldValue }) => ({
                       validator(_, value) {
                         if (!value || getFieldValue('newPassword') === value) {
