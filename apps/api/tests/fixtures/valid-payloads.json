@@ -1,0 +1,89 @@
+{
+  "auth": {
+    "login": {
+      "email": "admin@demo.local",
+      "password": "Password123!",
+      "clientCode": "demo-shop"
+    },
+    "forgotPassword": {
+      "email": "admin@demo.local",
+      "username": "demo.admin",
+      "clientCode": "demo-shop"
+    },
+    "resetPassword": {
+      "token": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+      "newPassword": "NewPassword123!"
+    }
+  },
+  "users": {
+    "create": {
+      "fullName": "Staff Member",
+      "email": "staff@demo.local",
+      "username": "staff.member",
+      "mobile": "9876543210",
+      "password": "Password123!",
+      "userType": "client_staff"
+    },
+    "update": {
+      "fullName": "Staff Member Updated",
+      "username": "staff.updated",
+      "mobile": "9876543211",
+      "isActive": true
+    }
+  },
+  "contacts": {
+    "create": {
+      "fullName": "Aarav Mehta",
+      "email": "aarav@example.com",
+      "mobile": "9876543210",
+      "customFields": {}
+    },
+    "bulkAdd": {
+      "contacts": [
+        { "fullName": "Priya Shah", "mobile": "9876543212" }
+      ]
+    }
+  },
+  "contactGroups": {
+    "create": {
+      "name": "VIP Customers",
+      "description": "High priority contacts"
+    }
+  },
+  "dynamicFields": {
+    "create": {
+      "fieldKey": "ward_number",
+      "label": "Ward Number",
+      "fieldType": "number",
+      "isRequired": false
+    }
+  },
+  "messageTemplates": {
+    "create": {
+      "name": "Welcome Greeting",
+      "body": "Hello {full_name}, welcome!",
+      "language": "en"
+    }
+  },
+  "campaigns": {
+    "create": {
+      "name": "Festive Outreach",
+      "whatsappAccountId": 1,
+      "messageTemplateId": 1,
+      "recipientIds": [1, 2]
+    }
+  },
+  "admin": {
+    "createClient": {
+      "clientCode": "sunrise-mart",
+      "name": "Sunrise Mart",
+      "industryType": "Retail",
+      "contactEmail": "owner@sunrisemart.in",
+      "contactPhone": "9876543210",
+      "adminFullName": "Rohan Patel",
+      "adminEmail": "rohan@sunrisemart.in",
+      "adminUsername": "rohan.patel",
+      "adminPassword": "Password123!"
+    }
+  }
+}
