@@ -69,7 +69,7 @@ export default function ResetPasswordPage() {
   const [errorMsg, setErrorMsg] = useState(null);
   const submitLockRef = useRef(false);
   const otpInputRef = useRef(null);
-  const { isCoolingDown, cooldownLabel, triggerFromError, startCooldown } = useRetryAfterCountdown();
+  const { isCoolingDown, cooldownLabel, triggerFromError, startCountdown } = useRetryAfterCountdown();
 
   useEffect(() => {
     if (typeof window === 'undefined') return undefined;
@@ -150,7 +150,7 @@ export default function ResetPasswordPage() {
         body: { token, channel: channelToUse },
       });
       const cd = Number(res?.data?.cooldownSeconds || 60);
-      startCooldown(cd);
+      startCountdown(cd);
       setSelectedChannel(channelToUse);
       if (passwords) setPendingPasswords(passwords);
       setAttemptsLeft(null);
