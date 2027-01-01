@@ -386,6 +386,16 @@ router.post(
         metadata: { email: created.email, userType: created.user_type },
         req,
       });
+      await recordAuditLog({
+        clientId: req.tenantId,
+        actorType: req.auth.actorType,
+        actorId: req.auth.userId,
+        action: 'PASSWORD_CHANGED',
+        entityType: 'client_user',
+        entityId: Number(created.id),
+        metadata: { method: 'admin_create_user', targetUserId: Number(created.id) },
+        req,
+      });
 
       return sendSuccess(res, { statusCode: 201, message: 'User created.', data: created });
     } catch (err) {

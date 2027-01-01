@@ -100,6 +100,54 @@ const ERROR_CODE_MAP = {
     title: 'Workspace suspended',
     message: 'This workspace has been suspended. Contact support for assistance.',
   },
+  LINK_USED: {
+    title: 'Link already used',
+    message: 'This link has already been used to change the password.',
+  },
+  LINK_SUPERSEDED: {
+    title: 'Link replaced',
+    message: 'A newer reset link was sent. Please use the latest link.',
+  },
+  LINK_LOCKED: {
+    title: 'Link locked',
+    message: 'Too many incorrect codes. This link is no longer valid. Request a new one.',
+  },
+  LINK_INVALID: {
+    title: 'Invalid link',
+    message: 'This link is not valid.',
+  },
+  OTP_INVALID: {
+    title: 'Incorrect code',
+    message: 'Incorrect verification code. Please check and try again.',
+  },
+  OTP_EXPIRED: {
+    title: 'Code expired',
+    message: 'This code has expired. Request a new code.',
+  },
+  OTP_LOCKED: {
+    title: 'Code locked',
+    message: 'Too many incorrect codes. Request a new code.',
+  },
+  OTP_COOLDOWN: {
+    title: 'Please wait',
+    message: 'Please wait before requesting a new verification code.',
+  },
+  OTP_LIMIT_REACHED: {
+    title: 'Limit reached',
+    message: 'Too many verification codes requested for this link. Please request a new link.',
+  },
+  OTP_REQUIRED: {
+    title: 'Verification required',
+    message: 'OTP verification is required to reset your password.',
+  },
+  WHATSAPP_UNAVAILABLE: {
+    title: 'WhatsApp unavailable',
+    message: 'WhatsApp is not connected for your workspace right now. Get the code by email instead.',
+  },
+  EMAIL_UNAVAILABLE: {
+    title: 'Email unavailable',
+    message: 'Email verification is not available right now.',
+  },
   DEVICE_LIMIT_EXCEEDED: {
     title: 'Device limit reached',
     message: 'You have reached the maximum number of active devices for this account.',

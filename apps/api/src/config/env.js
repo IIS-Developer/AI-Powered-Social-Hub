@@ -52,6 +52,18 @@ export const env = {
   storageRoot:
     process.env.STORAGE_ROOT ||
     (process.env.VERCEL ? path.join(os.tmpdir(), 'socialhub-storage') : path.resolve(__dirname, '../../storage')),
+  resetLinkMaxAgeDays: Math.max(0, Number(process.env.RESET_LINK_MAX_AGE_DAYS || 0) || 0),
+  resetOtpRequired: String(process.env.RESET_OTP_REQUIRED ?? 'true').trim().toLowerCase() !== 'false',
+  otpTtlSeconds: Math.max(60, Math.min(1800, Number(process.env.OTP_TTL_SECONDS || 300) || 300)),
+  otpMaxAttempts: Math.max(1, Math.min(10, Number(process.env.OTP_MAX_ATTEMPTS || 5) || 5)),
+  otpResendCooldownSeconds: Math.max(15, Math.min(600, Number(process.env.OTP_RESEND_COOLDOWN_SECONDS || 60) || 60)),
+  linkMaxFailedOtpAttempts: Math.max(5, Math.min(25, Number(process.env.LINK_MAX_FAILED_OTP_ATTEMPTS || 10) || 10)),
+  otpHourlyLimitPerLink: Math.max(1, Math.min(20, Number(process.env.OTP_HOURLY_LIMIT_PER_LINK || 5) || 5)),
+  emailDriver: String(process.env.EMAIL_DRIVER || 'none').trim().toLowerCase(),
+  gmailClientId: String(process.env.GMAIL_CLIENT_ID || '').trim(),
+  gmailClientSecret: String(process.env.GMAIL_CLIENT_SECRET || '').trim(),
+  gmailRefreshToken: String(process.env.GMAIL_REFRESH_TOKEN || '').trim(),
+  gmailSender: String(process.env.GMAIL_SENDER || '').trim(),
 };
 
 const envSchema = z.object({
@@ -63,6 +75,7 @@ const envSchema = z.object({
   jwtRefreshSecret: z.string().min(8, 'JWT_REFRESH_SECRET must be at least 8 characters'),
   imageMaxDimension: z.number().int().min(200).max(4096),
   backupMaxMb: z.number().int().min(5).max(500),
+  emailDriver: z.enum(['gmail_api', 'smtp', 'none']).default('none'),
 });
 
 export function validateEnv(targetEnv = env) {

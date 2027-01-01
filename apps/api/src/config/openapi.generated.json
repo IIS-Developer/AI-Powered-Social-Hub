@@ -2260,7 +2260,7 @@
         "tags": [
           "Auth"
         ],
-        "summary": "Request a WhatsApp password reset link using email and username",
+        "summary": "Request a WhatsApp one-time password reset link using email and username",
         "requestBody": {
           "required": true,
           "content": {
@@ -2305,12 +2305,46 @@
         }
       }
     },
-    "/auth/reset-password": {
+    "/auth/reset-password/validate": {
       "post": {
         "tags": [
           "Auth"
         ],
-        "summary": "Complete password reset using a single-use WhatsApp reset token",
+        "summary": "Validate a one-time reset token and inspect available OTP channels",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "token"
+                ],
+                "properties": {
+                  "token": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Token state and available channels"
+          },
+          "429": {
+            "description": "Rate limit exceeded"
+          }
+        }
+      }
+    },
+    "/auth/reset-password/request-otp": {
+      "post": {
+        "tags": [
+          "Auth"
+        ],
+        "summary": "Generate and send a 6-digit OTP via WhatsApp or Email for a valid reset link",
         "requestBody": {
           "required": true,
           "content": {
@@ -2319,12 +2353,71 @@
                 "type": "object",
                 "required": [
                   "token",
+                  "channel"
+                ],
+                "properties": {
+                  "token": {
+                    "type": "string"
+                  },
+                  "channel": {
+                    "type": "string",
+                    "enum": [
+                      "whatsapp",
+                      "email"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OTP sent"
+          },
+          "403": {
+            "description": "LINK_LOCKED or ACCOUNT_INACTIVE"
+          },
+          "404": {
+            "description": "LINK_INVALID"
+          },
+          "409": {
+            "description": "LINK_USED or LINK_SUPERSEDED"
+          },
+          "429": {
+            "description": "OTP_COOLDOWN or OTP_LIMIT_REACHED"
+          },
+          "503": {
+            "description": "WHATSAPP_UNAVAILABLE or EMAIL_UNAVAILABLE"
+          }
+        }
+      }
+    },
+    "/auth/reset-password/confirm": {
+      "post": {
+        "tags": [
+          "Auth"
+        ],
+        "summary": "Verify 6-digit OTP and complete password reset in a single transaction",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "token",
+                  "otp",
                   "newPassword",
                   "confirmPassword"
                 ],
                 "properties": {
                   "token": {
                     "type": "string"
+                  },
+                  "otp": {
+                    "type": "string",
+                    "example": "123456"
                   },
                   "newPassword": {
                     "type": "string"
@@ -2339,10 +2432,32 @@
         },
         "responses": {
           "200": {
-            "description": "Password updated successfully"
+            "description": "Password updated and all sessions revoked"
           },
           "400": {
-            "description": "Invalid or expired reset token"
+            "description": "OTP_INVALID",
+            "OTP_EXPIRED": null,
+            "OTP_LOCKED": null,
+            "or password policy error": null
+          },
+          "403": {
+            "description": "LINK_LOCKED or ACCOUNT_INACTIVE"
+          },
+          "409": {
+            "description": "LINK_USED or LINK_SUPERSEDED"
+          }
+        }
+      }
+    },
+    "/auth/reset-password": {
+      "post": {
+        "tags": [
+          "Auth"
+        ],
+        "summary": "Legacy reset-password endpoint (returns 400 OTP_REQUIRED when RESET_OTP_REQUIRED=true)",
+        "responses": {
+          "400": {
+            "description": "OTP_REQUIRED"
           }
         }
       }

@@ -29,17 +29,35 @@ async function runSeeds() {
     [superAdminHash]
   );
 
-  await pool.query(
+  const updatedAdmins = await pool.query(
     `UPDATE client_users SET password_hash = $1
-     WHERE user_type = 'client_admin' AND email IN ('admin@election-demo.local', 'admin@wedding-demo.local')`,
+     WHERE user_type = 'client_admin' AND email IN ('admin@election-demo.local', 'admin@wedding-demo.local')
+     RETURNING id, client_id`,
     [clientAdminHash]
   );
 
-  await pool.query(
+  const updatedStaff = await pool.query(
     `UPDATE client_users SET password_hash = $1
-     WHERE user_type = 'client_staff' AND email IN ('staff@election-demo.local', 'staff@wedding-demo.local')`,
+     WHERE user_type = 'client_staff' AND email IN ('staff@election-demo.local', 'staff@wedding-demo.local')
+     RETURNING id, client_id`,
     [clientStaffHash]
   );
+
+  const seededUsers = [...updatedAdmins.rows, ...updatedStaff.rows];
+  if (seededUsers.length > 0) {
+    const userIds = seededUsers.map((u) => u.id);
+    await pool.query(
+      `UPDATE password_reset_tokens SET superseded_at = NOW() WHERE user_id = ANY($1::bigint[]) AND used_at IS NULL AND superseded_at IS NULL`,
+      [userIds]
+    ).catch(() => {});
+    for (const u of seededUsers) {
+      await pool.query(
+        `INSERT INTO audit_logs (client_id, actor_type, actor_id, action, entity_type, entity_id, metadata)
+         VALUES ($1, 'system', NULL, 'PASSWORD_CHANGED', 'client_user', $2, $3::jsonb)`,
+        [u.client_id, u.id, JSON.stringify({ method: 'seed_script', targetUserId: Number(u.id) })]
+      ).catch(() => {});
+    }
+  }
 
   console.log('[Seed] Foundation seed completed (demo credentials hashed with bcryptjs).');
 }
