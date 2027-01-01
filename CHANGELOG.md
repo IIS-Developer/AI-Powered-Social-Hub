@@ -3,6 +3,16 @@
 All notable changes to **AI Powered Social Hub** will be documented in this file.
 Versioning follows [Semantic Versioning](https://semver.org/) (`MAJOR.MINOR.PATCH`).
 
+## [1.5.0-global-usernames] - 2027-01-01
+
+### Added & Changed
+- **Global Usernames & Hardened Forgot Password (`013_client_users_username.sql`)**:
+  - Added `RESERVED_USERNAMES`, `normalizeUsername()`, `validateUsernameFormat()`, `usernameSchema`, and `suggestUsernameFromEmail()` in `packages/shared/src/validation/auth.schema.js` (keeping `loginSchema` byte-for-byte unchanged).
+  - Added `013_client_users_username.sql` (`username VARCHAR(30) NOT NULL`, advisory-locked deterministic backfill, `chk_client_users_username_format`, and global `idx_client_users_username_unique ON client_users (LOWER(username))`), plus guarded `ensureUsernameSchema()` and `verifyWorkflow.js` / `001_seed_foundation.sql` updates.
+  - Added global `username` support to `POST /api/v1/users`, `PUT /api/v1/users/:id` (admin/super_admin only, audited `oldUsername`/`newUsername`), `POST /api/v1/admin/clients`, `POST /api/v1/admin/clients/:id/assign-admin`, `GET /api/v1/users/check-username`, and additive `username` / `admin_username` fields in `GET /users`, `GET /admin/clients`, `GET /auth/me`, `POST /auth/login`, and Welcome Kit.
+  - Hardened `POST /api/v1/auth/forgot-password` to accept strict `{ email, username, clientCode? }` (rejecting `mobile`/`phone` with 400), look up `user.mobile` from PostgreSQL, enforce per-user (`user_id`) cooldown + IP rate limiting, and return a neutral anti-enumeration response.
+  - Updated `AuthLoginCard.jsx` Forgot Password modal (Email + Username), `users/page.jsx`, `super-admin/page.jsx`, `errorMessages.js`, OpenAPI spec (`openapi.generated.json`), `docs/username-rollout.md`, and added `usernameValidation.test.js`, `usernameMigration.test.js`, and `usernameApi.test.js`.
+
 ## [1.4.0-forgot-password-and-sidebar-access] - 2027-01-01
 
 ### Added & Changed
