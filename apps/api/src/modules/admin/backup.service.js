@@ -13,6 +13,8 @@ const BATCH_SIZE = 500;
 export const EXCLUDED_BACKUP_TABLES = new Set([
   'user_devices',
   'send_verification_tokens',
+  'password_reset_tokens',
+  'password_reset_otps',
   'schema_migrations',
   'db_backup_jobs',
 ]);
