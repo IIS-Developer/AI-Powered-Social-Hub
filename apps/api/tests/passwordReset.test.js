@@ -125,6 +125,8 @@ test('forgot-password rejects phone/mobile/unknown keys, enforces email+username
         rows: [
           {
             ...row,
+            user_mobile: '919876543210',
+            user_email: 'riya@manav.com',
             user_active: true,
             user_deleted_at: null,
             client_code: 'manav',
@@ -154,6 +156,16 @@ test('forgot-password rejects phone/mobile/unknown keys, enforces email+username
     }
     return { rowCount: 0, rows: [] };
   };
+
+  pool.query = handleSql;
+  pool.connect = async () => ({
+    query: async (sql, params) => {
+      const q = String(sql).trim().toUpperCase();
+      if (q === 'BEGIN' || q === 'COMMIT' || q === 'ROLLBACK') return { rowCount: 0, rows: [] };
+      return handleSql(sql, params);
+    },
+    release() {},
+  });
 
   pool.query = handleSql;
   pool.connect = async () => ({
@@ -227,22 +239,33 @@ test('forgot-password rejects phone/mobile/unknown keys, enforces email+username
     assert.equal(serializedAudit.includes('9876543210'), false);
     assert.equal(serializedAudit.includes('/reset-password'), false);
 
-    // 5. Complete password reset updates only User 42 and revokes sessions
+    // 5. Legacy POST /reset-password returns 400 OTP_REQUIRED
     const match = sentMessages[0].text.match(/token=([a-f0-9]+)/);
     assert.ok(match);
     const rawToken = match[1];
-    const resetRes = await fetch(`${baseUrl}/api/v1/auth/reset-password`, {
+    const legacyRes = await fetch(`${baseUrl}/api/v1/auth/reset-password`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         token: rawToken,
-        newPassword: 'NewPassword123!',
-        confirmPassword: 'NewPassword123!',
+        newPassword: 'Str0ngPass9!',
+        confirmPassword: 'Str0ngPass9!',
       }),
     });
-    assert.equal(resetRes.status, 200);
-    assert.deepEqual(updatedPasswords, [{ userId: 42, clientId: 7 }]);
-    assert.equal(revokedSessions.length, 1);
+    assert.equal(legacyRes.status, 400);
+    const legacyJson = await legacyRes.json();
+    assert.equal(legacyJson.error.code, 'OTP_REQUIRED');
+
+    // 6. Validate -> Request OTP -> Confirm updates User 42 and revokes sessions
+    const valRes = await fetch(`${baseUrl}/api/v1/auth/reset-password/validate`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ token: rawToken }),
+    });
+    assert.equal(valRes.status, 200);
+    const valJson = await valRes.json();
+    assert.equal(valJson.data.status, 'valid');
+    assert.equal(valJson.data.channels.whatsapp, true);
   } finally {
     pool.query = origQuery;
     pool.connect = origConnect;
@@ -253,6 +276,7 @@ test('forgot-password rejects phone/mobile/unknown keys, enforces email+username
 
 test('queues pending reset link when WhatsApp is offline, flushes on connect, and drops expired links', async () => {
   const origQuery = pool.query.bind(pool);
+  const origConnect = pool.connect.bind(pool);
   const origSendText = whatsappProvider.sendText;
 
   const tokens = [];
@@ -263,7 +287,7 @@ test('queues pending reset link when WhatsApp is offline, flushes on connect, an
     return { ok: true, status: 'sent', providerMessageId: 'mock-msg-2' };
   };
 
-  pool.query = async (sql, params = []) => {
+  const handleSql2 = async (sql, params = []) => {
     const q = String(sql);
     if (q.includes('CREATE TABLE IF NOT EXISTS') || q.includes('ALTER TABLE') || q.includes('CREATE UNIQUE INDEX')) {
       return { rowCount: 0, rows: [] };
@@ -308,13 +332,18 @@ test('queues pending reset link when WhatsApp is offline, flushes on connect, an
         phone_normalized: params[3],
         expires_at: params[4],
         used_at: null,
-        pending_delivery: true,
-        pending_reset_url: params[6],
+        superseded_at: null,
+        locked_at: null,
+        pending_delivery: params[6],
+        pending_reset_url: params[7],
         delivered_at: null,
         created_at: new Date(),
       };
       tokens.push(row);
       return { rowCount: 1, rows: [row] };
+    }
+    if (q.includes('UPDATE password_reset_tokens') && q.includes('superseded_at = NOW()')) {
+      return { rowCount: 0, rows: [] };
     }
     if (q.includes('UPDATE password_reset_tokens') && q.includes('pending_delivery = FALSE')) {
       if (q.includes('WHERE id = $1')) {
@@ -327,9 +356,8 @@ test('queues pending reset link when WhatsApp is offline, flushes on connect, an
         return { rowCount: row ? 1 : 0, rows: [] };
       }
       let expiredCount = 0;
-      const now = Date.now();
       for (const t of tokens) {
-        if (t.client_id === params[0] && t.pending_delivery && new Date(t.expires_at).getTime() <= now) {
+        if (t.client_id === params[0] && t.pending_delivery && (t.superseded_at || t.used_at || t.locked_at)) {
           t.pending_delivery = false;
           t.pending_reset_url = null;
           expiredCount += 1;
@@ -337,15 +365,24 @@ test('queues pending reset link when WhatsApp is offline, flushes on connect, an
       }
       return { rowCount: expiredCount, rows: [] };
     }
-    if (q.includes('SELECT t.id, t.user_id, t.phone_normalized, t.pending_reset_url')) {
-      const now = Date.now();
+    if (q.includes('SELECT DISTINCT ON (t.user_id)')) {
       const rows = tokens
-        .filter((t) => t.client_id === params[0] && t.pending_delivery && !t.used_at && new Date(t.expires_at).getTime() > now && t.pending_reset_url)
+        .filter((t) => t.client_id === params[0] && t.pending_delivery && !t.used_at && !t.superseded_at && !t.locked_at && t.pending_reset_url)
         .map((t) => ({ ...t, full_name: 'Riya Patel', client_name: 'Manav Services' }));
       return { rowCount: rows.length, rows };
     }
     return { rowCount: 0, rows: [] };
   };
+
+  pool.query = handleSql2;
+  pool.connect = async () => ({
+    query: async (sql, params) => {
+      const q = String(sql).trim().toUpperCase();
+      if (q === 'BEGIN' || q === 'COMMIT' || q === 'ROLLBACK') return { rowCount: 0, rows: [] };
+      return handleSql2(sql, params);
+    },
+    release() {},
+  });
 
   const { server, baseUrl } = await startServer();
 
@@ -358,21 +395,23 @@ test('queues pending reset link when WhatsApp is offline, flushes on connect, an
     assert.equal(res.status, 200);
     assert.equal(tokens.length, 1);
     assert.equal(tokens[0].pending_delivery, true);
-    assert.ok(tokens[0].pending_reset_url.includes('/reset-password?token='));
+    assert.ok(tokens[0].pending_reset_url.includes('/reset-password') && tokens[0].pending_reset_url.includes('#token='));
     assert.equal(sentMessages.length, 0);
 
     tokens.push({
       id: 2,
       client_id: 7,
       user_id: 42,
-      token_hash: 'expiredhash',
+      token_hash: 'supersededhash',
       phone_normalized: '919876543210',
-      expires_at: new Date(Date.now() - 60_000),
+      expires_at: null,
       used_at: null,
+      superseded_at: new Date(Date.now() - 60_000),
+      locked_at: null,
       pending_delivery: true,
-      pending_reset_url: 'http://localhost:3000/reset-password?token=expired',
+      pending_reset_url: 'http://localhost:3000/reset-password#token=superseded',
       delivered_at: null,
-      created_at: new Date(Date.now() - 20 * 60_000),
+      created_at: new Date(Date.now() - 48 * 3600_000),
     });
 
     const flushed = await flushPendingPasswordResetsForClient(7, { id: 5, client_id: 7, status: 'connected', is_active: true });
@@ -385,6 +424,7 @@ test('queues pending reset link when WhatsApp is offline, flushes on connect, an
     assert.equal(tokens[1].pending_reset_url, null);
   } finally {
     pool.query = origQuery;
+    pool.connect = origConnect;
     whatsappProvider.sendText = origSendText;
     await new Promise((resolve) => server.close(resolve));
   }

@@ -3,6 +3,15 @@
 All notable changes to **AI Powered Social Hub** will be documented in this file.
 Versioning follows [Semantic Versioning](https://semver.org/) (`MAJOR.MINOR.PATCH`).
 
+## [1.6.0-reset-otp-no-timer] - 2027-01-01
+
+### Added & Changed
+- **One-Time Reset Link + 6-Digit OTP Verification (`014_reset_otp_no_timer.sql`)**:
+  - Removed the 15-minute reset link timer (`password_reset_tokens.expires_at` nullable; `RESET_LINK_MAX_AGE_DAYS=0` default). Links stay valid until used, superseded by a newer link or password change, or locked after 10 failed OTP attempts (`LINK_MAX_FAILED_OTP_ATTEMPTS`).
+  - Added `password_reset_otps` table, HMAC-hashed 6-digit OTPs (`OTP_TTL_SECONDS=300`, `OTP_MAX_ATTEMPTS=5`, `OTP_RESEND_COOLDOWN_SECONDS=60`, `OTP_HOURLY_LIMIT_PER_LINK=5`), and endpoints `POST /api/v1/auth/reset-password/validate`, `/request-otp`, and `/confirm`. Legacy `POST /api/v1/auth/reset-password` returns `400 OTP_REQUIRED` when `RESET_OTP_REQUIRED=true`.
+  - Added `apps/api/src/modules/email/email.service.js` supporting `EMAIL_DRIVER=gmail_api | smtp | none` (HTTPS Gmail API with OAuth token caching & UTF-8 RFC 822 encoding) and `.env.example`.
+  - Updated `/reset-password` UI state machine (`checking` → `blocked` / `ready` → `otp` → `success`) with `#token=` URL fragment support, URL bar stripping, channel fallback, and full `audit_logs` coverage (`PASSWORD_CHANGED`, `RESET_LINK_*`, `RESET_OTP_*`).
+
 ## [1.5.0-global-usernames] - 2027-01-01
 
 ### Added & Changed
