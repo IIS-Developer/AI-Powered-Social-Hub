@@ -1,13 +1,15 @@
 'use client';
 
-import React, { useState } from 'react';
-import { ArrowLeftOutlined, LockOutlined, MailOutlined, WhatsAppOutlined } from '@ant-design/icons';
+import React, { useRef, useState } from 'react';
+import { ArrowLeftOutlined, LockOutlined, MailOutlined, UserOutlined, WhatsAppOutlined } from '@ant-design/icons';
 import { Alert, Card, Space, Typography } from 'antd';
-import { AppButton, AppForm, AppInput, FormModal, PhoneNumberInput, validatePhoneValue } from './shared';
+import { AppButton, AppForm, AppInput, FormModal } from './shared';
 import { apiRequest } from '../services/apiClient';
 import { useAuth } from '../context/AuthContext';
 import { resolveErrorInfo } from '../lib/errorMessages';
+import { applyFieldErrors } from '../lib/notify';
 import { useRetryAfterCountdown } from '../hooks/useRetryAfterCountdown';
+import { normalizeUsername, validateUsernameFormat } from '@social-hub/shared';
 import LoadingScreen from './LoadingScreen';
 
 const { Title, Text } = Typography;
@@ -46,9 +48,15 @@ export default function AuthLoginCard({
   const [forgotSending, setForgotSending] = useState(false);
   const [forgotFeedback, setForgotFeedback] = useState(null);
   const [forgotError, setForgotError] = useState(null);
+  const forgotSubmittingRef = useRef(false);
   const [errorMsg, setErrorMsg] = useState(null);
   const [errorCode, setErrorCode] = useState(null);
   const { isCoolingDown, cooldownLabel, triggerFromError } = useRetryAfterCountdown();
+  const {
+    isCoolingDown: isForgotCoolingDown,
+    cooldownLabel: forgotCooldownLabel,
+    triggerFromError: triggerForgotCooldown,
+  } = useRetryAfterCountdown();
 
   const handleFinish = async (values, replaceOldest = false) => {
     setErrorMsg(null);
@@ -64,6 +72,8 @@ export default function AuthLoginCard({
   };
 
   const handleForgotSubmit = async (values) => {
+    if (forgotSubmittingRef.current) return;
+    forgotSubmittingRef.current = true;
     setForgotSending(true);
     setForgotError(null);
     setForgotFeedback(null);
@@ -72,17 +82,20 @@ export default function AuthLoginCard({
         method: 'POST',
         body: {
           email: values.email?.trim(),
-          mobile: values.mobile,
+          username: normalizeUsername(values.username || ''),
           ...(forgotClientCode ? { clientCode: forgotClientCode } : {}),
         },
       });
       setForgotFeedback(
         res?.message ||
-          'Please wait a few minutes. If this number is registered, a password reset link is being sent to your WhatsApp.'
+          'If an account matches those details, a password reset link has been sent to your registered WhatsApp number.'
       );
     } catch (err) {
+      triggerForgotCooldown(err);
+      applyFieldErrors(forgotForm, err);
       setForgotError(resolveErrorInfo(err).message);
     } finally {
+      forgotSubmittingRef.current = false;
       setForgotSending(false);
     }
   };
@@ -258,7 +271,8 @@ export default function AuthLoginCard({
           forceRender
           open={forgotOpen}
           title="Reset Password via WhatsApp"
-          okText={forgotFeedback ? 'Done' : 'Send Reset Link'}
+          okText={forgotFeedback ? 'Done' : (forgotCooldownLabel || 'Send Reset Link')}
+          okButtonProps={{ disabled: !forgotFeedback && isForgotCoolingDown }}
           confirmLoading={forgotSending}
           onCancel={() => {
             setForgotOpen(false);
@@ -275,7 +289,7 @@ export default function AuthLoginCard({
         >
           <Space direction="vertical" size={12} style={{ width: '100%' }}>
             <Text type="secondary" style={{ fontSize: 13.5 }}>
-              Enter your registered email address and 10-digit WhatsApp mobile number.
+              Your username was set by your workspace admin. Ask them if you forgot it.
             </Text>
 
             {forgotFeedback && (
@@ -301,14 +315,36 @@ export default function AuthLoginCard({
                     { type: 'email', message: 'Please enter a valid email address' },
                   ]}
                 >
-                  <AppInput prefix={<MailOutlined />} placeholder="name@company.com" autoComplete="email" />
+                  <AppInput
+                    id="forgot-email"
+                    name="forgot-email"
+                    prefix={<MailOutlined />}
+                    placeholder="name@company.com"
+                    autoComplete="email"
+                  />
                 </AppForm.Item>
                 <AppForm.Item
-                  label="Registered WhatsApp Number"
-                  name="mobile"
-                  rules={[{ validator: (_, val) => validatePhoneValue(val, { required: true }) }]}
+                  label="Username"
+                  name="username"
+                  validateFirst
+                  rules={[
+                    { required: true, whitespace: true, message: 'Please enter your username' },
+                    {
+                      validator: (_, val) => {
+                        if (!val || !String(val).trim()) return Promise.resolve();
+                        const err = validateUsernameFormat(val);
+                        return err ? Promise.reject(new Error(err)) : Promise.resolve();
+                      },
+                    },
+                  ]}
                 >
-                  <PhoneNumberInput placeholder="10-digit mobile number" />
+                  <AppInput
+                    id="forgot-username"
+                    name="forgot-username"
+                    prefix={<UserOutlined />}
+                    placeholder="e.g. john.doe"
+                    autoComplete="username"
+                  />
                 </AppForm.Item>
               </AppForm>
             )}
