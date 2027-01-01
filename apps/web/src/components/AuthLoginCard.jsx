@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { ArrowLeftOutlined, LockOutlined, MailOutlined, UserOutlined, WhatsAppOutlined } from '@ant-design/icons';
 import { Alert, Card, Space, Typography } from 'antd';
 import { AppButton, AppForm, AppInput, FormModal } from './shared';
@@ -58,6 +58,14 @@ export default function AuthLoginCard({
     triggerFromError: triggerForgotCooldown,
   } = useRetryAfterCountdown();
 
+  useEffect(() => {
+    if (!showForgotPassword || typeof window === 'undefined') return;
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('forgot') === '1') {
+      queueMicrotask(() => setForgotOpen(true));
+    }
+  }, [showForgotPassword]);
+
   const handleFinish = async (values, replaceOldest = false) => {
     setErrorMsg(null);
     setErrorCode(null);
@@ -88,7 +96,7 @@ export default function AuthLoginCard({
       });
       setForgotFeedback(
         res?.message ||
-          'If an account matches those details, your reset link will arrive on your registered WhatsApp number shortly (or as soon as your workspace admin connects WhatsApp).'
+          "If an account matches those details, your reset link will arrive on your registered WhatsApp number shortly. If your workspace's WhatsApp is offline, delivery can be delayed."
       );
     } catch (err) {
       triggerForgotCooldown(err);
