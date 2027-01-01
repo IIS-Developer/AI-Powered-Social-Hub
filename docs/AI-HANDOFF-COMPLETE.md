@@ -33,7 +33,8 @@ tags:
 | :--- | :--- | :--- | :--- |
 | `/` | Public | `page.jsx`, `LandingInteractive.jsx`, `LandingReveal.jsx` | CMS-driven public landing page with Client Login (`/login`) and Primary CTA. Zero public links to `/admin/login`. |
 | `/shop/[slug]` | Public / Tenant | `shop/[slug]/page.jsx` | Branded workspace portal resolved by slug via `GET /public/workspace/:slug`. |
-| `/login` | Client Admin / Staff | `login/page.jsx`, `AuthLoginCard.jsx` | Tenant login (supports subdomain `<slug>.localhost:3000` and multi-shop disambiguation), `useRetryAfterCountdown` on 429, `httpOnly` cookie + JWT session. |
+| `/login` | Client Admin / Staff | `login/page.jsx`, `AuthLoginCard.jsx` | Tenant login (supports subdomain `<slug>.localhost:3000` and multi-shop disambiguation), `useRetryAfterCountdown` on 429, `httpOnly` cookie + JWT session, **Forgot password?** modal (email + 10-digit WhatsApp number). |
+| `/reset-password` | Public (Token-Gated) | `reset-password/page.jsx` | Separate-tab password reset form (`New Password` + `Confirm New Password`), validates 15-minute single-use `password_reset_tokens`, clears existing client cookies, and redirects to `/shop/<slug>` or `/login`. |
 | `/admin/login` | Super Admin (Direct URL only) | `admin/login/page.jsx`, `admin/login/layout.jsx` | Hidden Super Admin login (`robots: noindex, nofollow`, `x-auth-portal: admin`). |
 | `/dashboard` | Client Admin / Staff / Super Admin | `dashboard/page.jsx` | Workspace overview: contacts, WhatsApp senders, campaign/PDF metrics, 80% quota warnings, What's New release popup (`releases/unseen`), wrapped in `SectionErrorBoundary`. |
 | `/super-admin` | Super Admin | `super-admin/page.jsx` | 1-step client provisioning, client edit/activate/suspend, module toggles, usage limits, Client Admin Access management, per-client dynamic field builder, What's New release publisher (draft/publish/target), audit logs, and error logs viewer. |
@@ -44,7 +45,7 @@ tags:
 | `/campaigns` | Client (`campaigns`) | `campaigns/page.jsx`, `campaigns/page.client.jsx` | Two modes: **Contacts/Group Campaign** & **Send from Excel / CSV** (with live `{tag}` validation, clickable `+column` pills, WhatsApp live preview), start/pause/resume/retry/cancel, real-time progress, and **Delivery Report** modal with campaign-level `failure_reason` + per-recipient Failure Reason column. |
 | `/template-studio` | Client (`pdf_templates`, `pdf_generation`, `pdf_delivery`) | `template-studio/page.jsx`, `template-studio/page.client.jsx` | **Quick Edit** & **Manual Settings** modes: multi-page PDF upload (`pdfjs-dist`), drag/draw normalized field boxes (`x_ratio`, `y_ratio`, `width_ratio`, `height_ratio`), font/color/alignment/wrapping, Excel or Contact Group source, Test PDF preview, **PDF Filename Pattern** (`{first_name}-invite` with live preview), bulk generation, **inline PDF rename** (`PATCH /pdf/documents/:id/rename`), `.ZIP` bulk download, and ID-locked WhatsApp PDF delivery. |
 | `/reports` | Client Admin (`reports`) | `reports/page.jsx` | Campaign delivery metrics, PDF generation/delivery summaries, usage counts, and delivery logs. |
-| `/settings` | Client / Super Admin (`message_templates`) | `settings/page.jsx`, `LandingPageEditor.jsx` | WhatsApp Message Templates CRUD (premade + custom, live WhatsApp chat preview) + Super Admin sub-tabs (**Message Templates** / **Landing Page** CMS editor). |
+| `/settings` | Client / Super Admin (`message_templates`) | `settings/page.jsx`, `LandingPageEditor.jsx`, `SidebarAccessEditor.jsx` | WhatsApp Message Templates CRUD (premade + custom, live WhatsApp chat preview) + Super Admin sub-tabs (**Message Templates**, **Landing Page**, **Sidebar Access**, **Data & Backup**). |
 | `/database-design` | Admin / Dev | `database-design/page.jsx` | Interactive schema & DBeaver setup reference. |
 | `/dev/error-lab` | Super Admin (`NODE_ENV !== 'production'`) | `dev/error-lab/page.jsx` | Interactive error/timeout/500/429/disconnect simulator UI backed by `/api/v1/dev/simulate/:type`. |
 
@@ -58,8 +59,8 @@ tags:
 - **Database (`database/`):** `migrate.js`, `seed.js`, `verifyWorkflow.js`, `auditIndexes.js`; migrations `001_initial_schema.sql` through `005_error_handling_hardening.sql`; seeds `001_seed_foundation.sql`, `002_seed_premade_templates.sql`.
 - **Middlewares (`middlewares/`):** `auth.middleware.js`, `tenant.middleware.js`, `permission.middleware.js`, `limit.middleware.js`, `idempotency.middleware.js`, `rateLimit.middleware.js`, `requestId.middleware.js`, `error.middleware.js`.
 - **Modules (`modules/`):**
-  - `auth/`: `auth.routes.js`, `auth.controller.js`, `auth.service.js`
-  - `admin/`: `admin.routes.js` (dashboard, reports, clients, limits, modules, fields, audit-logs, error-logs)
+  - `auth/`: `auth.routes.js`, `auth.controller.js`, `auth.service.js`, `passwordReset.routes.js`, `passwordReset.service.js`, `verifySend.routes.js`
+  - `admin/`: `admin.routes.js`, `backup.routes.js`, `backup.service.js`, `sidebarSettings.routes.js`
   - `users/`: `users.routes.js`
   - `roles/`: `roles.routes.js`
   - `dynamic-fields/`: `dynamicFields.routes.js`
@@ -113,3 +114,30 @@ tags:
     2. Migrate PDF template/document storage from local disk (`env.storageRoot`) to **Vercel Blob** (or S3).
     3. Update `findBrowserBinary()` in `pdfRenderer.service.js` to read `process.env.CHROMIUM_PATH` (`/usr/bin/chromium`) for Linux containers.
     4. Socket.IO (`server.js`) does not run inside `src/app.js` serverless functions (UI falls back to REST polling unless Socket.IO runs on a stateful host).
+
+---
+
+## 6. Recent Platform Updates (`2026-12-31` – `2027-01-01`)
+
+1. **WhatsApp Forgot Password & Reset Password Flow (Client Workspaces Only):**
+   - **Migrations:** `011_password_reset_tokens.sql` & `012_pending_password_reset_delivery.sql` (plus `ensurePasswordResetSchema()` self-healing DDL for Vercel serverless).
+   - **Backend (`passwordReset.routes.js`, `passwordReset.service.js`, `utils/phone.js`, `users.routes.js`):**
+     - `POST /api/v1/auth/forgot-password`: Requires **both** `email` and 10-digit `mobile` (`normalizeIndianMobile` -> `91XXXXXXXXXX`) to match the same active `client_users` row (`client_admin` or `client_staff`; Super Admin `/admin/login` is excluded). Enforces a **2-minute cooldown** per phone and `clientCode` disambiguation (`409 TENANT_SELECTION_REQUIRED` on `/login` if multiple workspaces match).
+     - Sends a 15-minute single-use `/reset-password?token=...` link via the **client organization's own connected WhatsApp account** (never Super Admin). If no WhatsApp sender is connected or sending fails while offline, queues `pending_delivery = TRUE, pending_reset_url` and auto-flushes via `flushPendingPasswordResetsForClient()` in `whatsappProvider.adapter.js` as soon as the client admin scans their QR code (dropping any links past `expires_at`).
+     - `POST /api/v1/auth/reset-password`: Validates SHA-256 `token_hash`, updates `password_hash` only for that `(client_id, user_id)`, marks `used_at`, revokes all active `user_devices` sessions, and clears `sh_client_access_token` / `sh_client_refresh_token` cookies so clicking **Continue to Sign In** never auto-logs into another tab's `Client Admin` session.
+     - `client_users.mobile` is now required on user creation (`users.routes.js` & `users/page.jsx`) using `PhoneNumberInput` (updated from deprecated `addonBefore` to `Space.Compact`) and single non-stacked `validatePhoneValue` validation.
+   - **Tests:** `apps/api/tests/passwordReset.test.js` (3 tests covering phone normalization, email+phone verification, cooldown, tenant isolation, offline queue + flush on connect, and expiry drop).
+
+2. **Super Admin Sidebar Access Editor (Global Default + Per-Organization Overrides):**
+   - **Shared & DB:** `packages/shared/src/constants/sidebar.js` (`SIDEBAR_KEYS`, `resolveSidebarConfig`), migration `010_sidebar_settings.sql` (`platform_sidebar_settings` + `clients.sidebar_config`), plus `ensureSidebarSchema()` in `sidebarSettings.service.js`.
+   - **API & UI:** `GET/PUT /api/v1/admin/sidebar-settings` & `POST /api/v1/admin/sidebar-settings/reset` (`sidebarSettings.routes.js`), `SidebarAccessEditor.jsx` in `/settings`, `/auth/me` + login `sidebarConfig` propagation (`Cache-Control: no-store`), and enforcement in `permissions.js` + `AppShell.jsx` (`super_admin` never locked out).
+   - **Tests:** `apps/api/tests/sidebarSettings.test.js`.
+
+3. **Unified Status & Label Design System (`docs/status-style-audit.md`):**
+   - Defined 6 WCAG AA (`>= 4.5:1`) CSS token sets (`--sh-tag-{success,info,warning,danger,neutral,accent}-*`) and `--sh-tag-shadow: none` in `globals.css`.
+   - Replaced `statusColors.js` with `getStatusTone()`, `formatStatusLabel()`, `STATUS_TONES`, and `STATUS_TONE_PALETTE`; extended `StatusTag.jsx` and delegated `StatusDot` to `<StatusTag dot />`; migrated all pages; added `Badge` alongside `Tag` in ESLint `no-restricted-imports`.
+   - **Tests:** `apps/api/tests/statusTags.test.js`.
+
+4. **Session Replacement, UI Alignment & Cleanup:**
+   - **Instant Multi-Device Logout:** `socket.js` joins `user:${actorType}:${userId}`, `auth.service.js` emits `session:replaced` when prior sessions are revoked, and `AuthContext.jsx` listens via `socketClient.subscribe('session:replaced', ...)` plus a throttled `/auth/me` visibility/20s heartbeat.
+   - **UI Fixes:** Added `setItems` to `useServerTable.js` for instant Contacts Opt-Out toggle; removed `WhatsApp` (`• Unchecked`) column & `All WhatsApp` filter from `contacts/page.jsx`; added dedicated **Role** column in `users/page.jsx` and `flex-shrink: 0` on `.sh-status-tag`; added `forceRender` to `FormModal` in `SendVerifyModal.jsx` and `AuthLoginCard.jsx` (fixing unconnected `useForm` warnings); removed the mobile hamburger button beside **Start Free Trial** in `LandingInteractive.jsx`.

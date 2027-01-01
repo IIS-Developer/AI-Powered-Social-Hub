@@ -3,6 +3,20 @@
 All notable changes to **AI Powered Social Hub** will be documented in this file.
 Versioning follows [Semantic Versioning](https://semver.org/) (`MAJOR.MINOR.PATCH`).
 
+## [1.4.0-forgot-password-and-sidebar-access] - 2027-01-01
+
+### Added & Changed
+- **WhatsApp Forgot Password & Reset Password (`011_password_reset_tokens.sql`, `012_pending_password_reset_delivery.sql`)**:
+  - Added `POST /api/v1/auth/forgot-password` and `POST /api/v1/auth/reset-password` (`passwordReset.routes.js`, `passwordReset.service.js`), requiring matching **Registered Email + 10-digit WhatsApp Number** (`normalizeIndianMobile`) for `client_admin` and `client_staff` (Super Admin excluded), 2-minute cooldown, and 15-minute single-use hashed tokens.
+  - Sends reset links via the client organization's own connected WhatsApp account; if offline/disconnected, queues `pending_delivery = TRUE` and auto-flushes via `flushPendingPasswordResetsForClient()` when the client admin scans their QR code (discarding expired links).
+  - Clears `sh_client_access_token` / `sh_client_refresh_token` cookies and `sh_session_hint` on reset so **Continue to Sign In** never auto-logs into another tab's session.
+  - Added `/reset-password` page, **Forgot password?** modal in `AuthLoginCard.jsx` (`/login` & `/shop/[slug]`), required 10-digit `mobile` on `client_users` (`users.routes.js`, `users/page.jsx`), `Space.Compact` in `PhoneNumberInput.jsx`, and `apps/api/tests/passwordReset.test.js`.
+- **Super Admin Sidebar Access Editor (`010_sidebar_settings.sql`)**:
+  - Added `SIDEBAR_KEYS` & `resolveSidebarConfig()` (`packages/shared/src/constants/sidebar.js`), `platform_sidebar_settings` + `clients.sidebar_config`, `/api/v1/admin/sidebar-settings` (`GET`/`PUT`/`POST /reset`), `SidebarAccessEditor.jsx` in `/settings`, `/auth/me` propagation (`Cache-Control: no-store`), `AppShell.jsx` + `permissions.js` enforcement, and `apps/api/tests/sidebarSettings.test.js`.
+- **Session Replacement & UI Polish**:
+  - Added `user:${actorType}:${userId}` socket room + `session:replaced` event and throttled `/auth/me` focus/20s heartbeat in `AuthContext.jsx` (using `socketClient.subscribe`).
+  - Added `setItems` to `useServerTable.js` for live Contacts Opt-Out toggling, removed `WhatsApp: Unchecked` column/filter from `contacts/page.jsx`, aligned `users/page.jsx` with a dedicated **Role** column, added `forceRender` to `SendVerifyModal.jsx` and `AuthLoginCard.jsx`, and removed the hamburger menu button beside **Start Free Trial** in `LandingInteractive.jsx`.
+
 ## [1.3.0-unified-status-tags] - 2026-12-31
 
 ### Changed
