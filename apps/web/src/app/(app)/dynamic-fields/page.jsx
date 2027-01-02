@@ -59,6 +59,7 @@ export default function DynamicFieldsPage() {
   const [fieldTypeFilter, setFieldTypeFilter] = useState('all');
   const [loading, setLoading] = useState(false);
   const [modalOpen, setModalOpen] = useState(false);
+  const [creatingField, setCreatingField] = useState(false);
   const [editingField, setEditingField] = useState(null);
   const [selectedFieldType, setSelectedFieldType] = useState('text');
   const [form] = AppForm.useForm();
@@ -121,6 +122,8 @@ export default function DynamicFieldsPage() {
   }, [loadFields]);
   
   const handleAddField = async (values) => {
+    if (creatingField) return;
+    setCreatingField(true);
     try {
       const optionsList =
         values.optionsText
@@ -151,9 +154,11 @@ export default function DynamicFieldsPage() {
       setModalOpen(false);
       await loadFields();
     } catch (err) {
-      if (!applyFieldErrors(form, err, { fieldKey: 'field_key' })) {
+      if (!applyFieldErrors(form, err, { fieldKey: 'label' })) {
         notifyApiError(err);
       }
+    } finally {
+      setCreatingField(false);
     }
   };
 
@@ -438,7 +443,10 @@ export default function DynamicFieldsPage() {
 
       <FormModal
         open={modalOpen}
-        onCancel={() => setModalOpen(false)}
+        confirmLoading={creatingField}
+        onCancel={() => {
+          if (!creatingField) setModalOpen(false);
+        }}
         onOk={() => form.submit()}
         title="Create Dynamic Field"
       >
