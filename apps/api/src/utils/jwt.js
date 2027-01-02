@@ -2,20 +2,42 @@ import crypto from 'node:crypto';
 import jwt from 'jsonwebtoken';
 import { env } from '../config/env.js';
 
+const JWT_ISSUER = 'ai-powered-social-hub';
+const JWT_ACCESS_AUDIENCE = 'social-hub-access';
+const JWT_REFRESH_AUDIENCE = 'social-hub-refresh';
+
 export function signAccessToken(payload) {
-  return jwt.sign(payload, env.jwtAccessSecret, { expiresIn: env.jwtAccessExpiresIn });
+  return jwt.sign(payload, env.jwtAccessSecret, {
+    algorithm: 'HS256',
+    issuer: JWT_ISSUER,
+    audience: JWT_ACCESS_AUDIENCE,
+    expiresIn: env.jwtAccessExpiresIn,
+  });
 }
 
 export function signRefreshToken(payload) {
-  return jwt.sign(payload, env.jwtRefreshSecret, { expiresIn: env.jwtRefreshExpiresIn });
+  return jwt.sign(payload, env.jwtRefreshSecret, {
+    algorithm: 'HS256',
+    issuer: JWT_ISSUER,
+    audience: JWT_REFRESH_AUDIENCE,
+    expiresIn: env.jwtRefreshExpiresIn,
+  });
 }
 
 export function verifyAccessToken(token) {
-  return jwt.verify(token, env.jwtAccessSecret);
+  return jwt.verify(token, env.jwtAccessSecret, {
+    algorithms: ['HS256'],
+    issuer: JWT_ISSUER,
+    audience: JWT_ACCESS_AUDIENCE,
+  });
 }
 
 export function verifyRefreshToken(token) {
-  return jwt.verify(token, env.jwtRefreshSecret);
+  return jwt.verify(token, env.jwtRefreshSecret, {
+    algorithms: ['HS256'],
+    issuer: JWT_ISSUER,
+    audience: JWT_REFRESH_AUDIENCE,
+  });
 }
 
 export function hashToken(rawToken) {

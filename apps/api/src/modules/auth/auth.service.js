@@ -10,7 +10,7 @@ import { loadUserPermissions } from '../../services/permissions.service.js';
 import { getGlobalSidebarConfig } from '../../services/sidebarSettings.service.js';
 import { AppError } from '../../utils/appError.js';
 import { hashToken, signAccessToken, signRefreshToken, verifyRefreshToken } from '../../utils/jwt.js';
-import { verifyPassword } from '../../utils/password.js';
+import { hashPassword, needsPasswordRehash, verifyDummyPassword, verifyPassword } from '../../utils/password.js';
 import { parseDeviceNameFromUserAgent } from '../../utils/userAgent.js';
 
 function refreshExpiryDate() {
@@ -109,6 +109,11 @@ export async function loginUser({ email, password, clientCode, deviceName, devic
         await logLoginAttempt({ actorType: ACTOR_TYPES.SUPER_ADMIN, actorId: admin.id, email: normalizedEmail, status: 'failed', failureReason: 'Invalid password', req });
         await recordAuditLog({ actorType: ACTOR_TYPES.SUPER_ADMIN, actorId: admin.id, action: 'LOGIN_FAILED', entityType: 'system_admin', entityId: admin.id, req });
         throw new AppError('Invalid email or password.', { statusCode: 401, code: 'INVALID_CREDENTIALS' });
+      }
+      if (needsPasswordRehash(admin.password_hash)) {
+        hashPassword(password)
+          .then((newHash) => query(`UPDATE system_admins SET password_hash = $1 WHERE id = $2`, [newHash, admin.id]))
+          .catch(() => {});
       }
 
       const resolvedDeviceName = parseDeviceNameFromUserAgent(req?.get?.('user-agent'), deviceName);
@@ -229,6 +234,7 @@ export async function loginUser({ email, password, clientCode, deviceName, devic
 
   const user = userRes.rows[0];
   if (!user) {
+    await verifyDummyPassword(password);
     await logLoginAttempt({ actorType: 'unknown', email: normalizedEmail, status: 'failed', failureReason: 'User not found', req });
     throw new AppError('Invalid email or password.', { statusCode: 401, code: 'INVALID_CREDENTIALS' });
   }
@@ -254,6 +260,11 @@ export async function loginUser({ email, password, clientCode, deviceName, devic
     await logLoginAttempt({ clientId: user.client_id, actorType: ACTOR_TYPES.CLIENT_USER, actorId: user.id, email: normalizedEmail, status: 'failed', failureReason: 'Invalid password', req });
     await recordAuditLog({ clientId: user.client_id, actorType: ACTOR_TYPES.CLIENT_USER, actorId: user.id, action: 'LOGIN_FAILED', entityType: 'client_user', entityId: user.id, req });
     throw new AppError('Invalid email or password.', { statusCode: 401, code: 'INVALID_CREDENTIALS' });
+  }
+  if (needsPasswordRehash(user.password_hash)) {
+    hashPassword(password)
+      .then((newHash) => query(`UPDATE client_users SET password_hash = $1 WHERE id = $2`, [newHash, user.id]))
+      .catch(() => {});
   }
 
   if (portal === 'admin') {
@@ -445,6 +456,13 @@ export async function refreshSessionTokens(rawRefreshToken, req, callingSlug = n
     const session = sessionRes.rows[0];
 
     if (!session || !session.is_active || session.revoked_at || session.refresh_token_hash !== incomingHash) {
+      if (session && session.is_active && !session.revoked_at && session.refresh_token_hash !== incomingHash) {
+        // Refresh token reuse detected outside grace window: revoke the active session family immediately.
+        await query(
+          `UPDATE user_devices SET is_active = FALSE, revoked_at = NOW(), refresh_token_hash = NULL WHERE id = $1`,
+          [session.id]
+        ).catch(() => {});
+      }
       if (session?.replaced_by_newer) {
         throw new AppError('You were signed out because this account was logged in on another device.', {
           statusCode: 401,

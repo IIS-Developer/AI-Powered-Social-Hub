@@ -64,6 +64,9 @@ export const env = {
   gmailClientSecret: String(process.env.GMAIL_CLIENT_SECRET || '').trim(),
   gmailRefreshToken: String(process.env.GMAIL_REFRESH_TOKEN || '').trim(),
   gmailSender: String(process.env.GMAIL_SENDER || '').trim(),
+  swaggerAccess: String(
+    process.env.SWAGGER_ACCESS || (isProd ? 'protected' : 'public')
+  ).trim().toLowerCase(),
 };
 
 const envSchema = z.object({

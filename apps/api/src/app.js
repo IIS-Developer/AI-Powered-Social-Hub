@@ -6,7 +6,9 @@ import helmet from 'helmet';
 import morgan from 'morgan';
 import { z } from 'zod';
 import { env, isAllowedCorsOrigin } from './config/env.js';
+import { authenticate } from './middlewares/auth.middleware.js';
 import { errorHandler, notFoundHandler } from './middlewares/error.middleware.js';
+import { requireRole } from './middlewares/permission.middleware.js';
 import { createRateLimiter } from './middlewares/rateLimit.middleware.js';
 import { requestIdMiddleware } from './middlewares/requestId.middleware.js';
 import { maintenanceModeMiddleware } from './middlewares/maintenance.middleware.js';
@@ -91,7 +93,21 @@ export function createApp() {
     return cachedSwaggerSetup;
   }
 
-  app.get('/api-docs.json', async (_req, res, next) => {
+  const swaggerGuard = (req, res, next) => {
+    const mode = String(process.env.SWAGGER_ACCESS || env.swaggerAccess || 'public').trim().toLowerCase();
+    if (mode === 'off') {
+      return res.status(404).json({ success: false, error: { code: 'NOT_FOUND', message: 'API documentation is disabled.' } });
+    }
+    if (mode === 'protected') {
+      return authenticate(req, res, (authErr) => {
+        if (authErr) return next(authErr);
+        return requireRole('super_admin')(req, res, next);
+      });
+    }
+    return next();
+  };
+
+  app.get('/api-docs.json', swaggerGuard, async (_req, res, next) => {
     try {
       const { swaggerSpec } = await loadSwaggerBundle();
       res.json(swaggerSpec);
@@ -99,7 +115,7 @@ export function createApp() {
       next(err);
     }
   });
-  app.use('/api-docs', async (req, res, next) => {
+  app.use('/api-docs', swaggerGuard, async (req, res, next) => {
     try {
       const { serve, setupMiddleware } = await loadSwaggerBundle();
       const idx = req.url === '/' || req.url === '' ? 0 : -1;

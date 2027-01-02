@@ -13,7 +13,7 @@ const router = Router();
 const isSecureCookieEnv = env.nodeEnv === 'production' || Boolean(process.env.VERCEL);
 const COOKIE_BASE_OPTIONS = {
   httpOnly: true,
-  sameSite: isSecureCookieEnv ? 'none' : 'lax',
+  sameSite: 'lax',
   secure: isSecureCookieEnv,
   path: '/',
 };

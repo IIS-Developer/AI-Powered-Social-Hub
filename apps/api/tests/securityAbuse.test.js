@@ -41,6 +41,16 @@ test('Security abuse suite: CORS, headers, dev-route prod lock, JWT attacks, pas
     process.env.NODE_ENV = 'production';
     const devRes = await fetch(`${baseUrl}/api/v1/dev/simulate/500`);
     assert.equal(devRes.status, 404);
+
+    // 3b. Swagger gate respects SWAGGER_ACCESS=protected and SWAGGER_ACCESS=off
+    process.env.SWAGGER_ACCESS = 'protected';
+    const swaggerProtected = await fetch(`${baseUrl}/api-docs.json`);
+    assert.equal(swaggerProtected.status, 401);
+    process.env.SWAGGER_ACCESS = 'off';
+    const swaggerOff = await fetch(`${baseUrl}/api-docs.json`);
+    assert.equal(swaggerOff.status, 404);
+    delete process.env.SWAGGER_ACCESS;
+
     process.env.NODE_ENV = prevNodeEnv;
 
     // 4. Prototype pollution & malformed JSON do not crash or pollute Object.prototype

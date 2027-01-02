@@ -2,11 +2,25 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { idParamSchema, loginSchema } from '@social-hub/shared';
 import { authenticate } from '../../middlewares/auth.middleware.js';
+import { createRateLimiter } from '../../middlewares/rateLimit.middleware.js';
 import { validate } from '../../middlewares/validate.middleware.js';
 import * as authController from './auth.controller.js';
 
 const router = Router();
 const refreshBodySchema = z.object({ refreshToken: z.string().min(1).optional() }).passthrough();
+
+const loginLimiter = createRateLimiter({
+  windowMs: 15 * 60_000,
+  max: 30,
+  message: 'Too many login attempts. Please wait a few minutes and try again.',
+  keyGenerator: (req) => `${req.ip || 'unknown'}:${String(req.body?.email || '').trim().toLowerCase()}`,
+});
+
+const refreshLimiter = createRateLimiter({
+  windowMs: 60_000,
+  max: 60,
+  message: 'Too many session refresh requests. Please try again shortly.',
+});
 
 /**
  * @openapi
@@ -30,7 +44,7 @@ const refreshBodySchema = z.object({ refreshToken: z.string().min(1).optional() 
  *       200:
  *         description: Access + Refresh tokens and user permissions
  */
-router.post('/login', validate({ body: loginSchema }), authController.login);
+router.post('/login', loginLimiter, validate({ body: loginSchema }), authController.login);
 
 /**
  * @openapi
@@ -51,7 +65,7 @@ router.post('/login', validate({ body: loginSchema }), authController.login);
  *       200:
  *         description: Rotated JWT tokens
  */
-router.post('/refresh', validate({ body: refreshBodySchema }), authController.refresh);
+router.post('/refresh', refreshLimiter, validate({ body: refreshBodySchema }), authController.refresh);
 
 /**
  * @openapi
