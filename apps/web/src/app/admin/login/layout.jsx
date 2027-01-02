@@ -1,5 +1,5 @@
 export const metadata = {
-  title: 'Super Admin Portal | AI Powered Social Hub',
+  title: 'Admin Sign In | Social Hub',
   robots: {
     index: false,
     follow: false,
