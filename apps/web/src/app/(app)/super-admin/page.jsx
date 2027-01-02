@@ -635,7 +635,7 @@ export default function SuperAdminPage() {
                         tableId="superadmin-clients"
                         size="small"
                         rowKey="id"
-                        pagination={{ pageSize: 10, showSizeChanger: true, pageSizeOptions: ['10', '25', '50', '100'] }}
+                        pagination={{ defaultPageSize: 10, showSizeChanger: { showSearch: false }, pageSizeOptions: ['10', '25', '50', '100'] }}
                         dataSource={clients.filter((c) => {
                           const q = clientSearch.trim().toLowerCase();
                           if (q) {
@@ -806,7 +806,7 @@ export default function SuperAdminPage() {
                         tableId="superadmin-releases"
                         size="small"
                         rowKey="id"
-                        pagination={{ pageSize: 10, showSizeChanger: true, pageSizeOptions: ['10', '25', '50', '100'] }}
+                        pagination={{ defaultPageSize: 10, showSizeChanger: { showSearch: false }, pageSizeOptions: ['10', '25', '50', '100'] }}
                         dataSource={releases.filter((r) => {
                           const q = releaseSearch.trim().toLowerCase();
                           if (q) {
