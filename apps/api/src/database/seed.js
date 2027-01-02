@@ -8,7 +8,32 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const SEEDS_DIR = path.resolve(__dirname, './seeds');
 
+function isRemoteDbUrl(rawUrl) {
+  const s = String(rawUrl || '').trim();
+  if (!s) return false;
+  try {
+    const parsed = new URL(s);
+    const host = String(parsed.hostname || '').toLowerCase();
+    return host !== 'localhost' && host !== '127.0.0.1' && host !== '::1';
+  } catch {
+    return false;
+  }
+}
+
 async function runSeeds() {
+  if (process.env.NODE_ENV === 'production') {
+    throw new Error('[Seed] Refusing to run demo foundation seeds when NODE_ENV=production.');
+  }
+
+  const isRemote = isRemoteDbUrl(process.env.DATABASE_URL);
+  if (isRemote && process.env.ALLOW_REMOTE_DB_WRITE !== '1') {
+    throw new Error('[Seed] Refusing to run seeds against a remote DATABASE_URL without ALLOW_REMOTE_DB_WRITE=1.');
+  }
+
+  if (isRemote && (!process.env.SEED_SUPERADMIN_PASSWORD || !process.env.SEED_CLIENTADMIN_PASSWORD || !process.env.SEED_CLIENTSTAFF_PASSWORD)) {
+    throw new Error('[Seed] Explicit SEED_SUPERADMIN_PASSWORD, SEED_CLIENTADMIN_PASSWORD, and SEED_CLIENTSTAFF_PASSWORD are required for remote seeding.');
+  }
+
   const files = (await fs.readdir(SEEDS_DIR))
     .filter((file) => file.endsWith('.sql'))
     .sort();

@@ -1,0 +1,22 @@
+name: Security Checks
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  secret-scan-and-audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Scan repository for secrets
+        run: node scripts/secret-scan.mjs
+      - name: Install dependencies (for audit)
+        run: npm ci --ignore-scripts
+      - name: Run npm audit (high/critical)
+        run: npm audit --audit-level=high

@@ -4,23 +4,38 @@ npm-debug.log*
 
 # Environment & secrets
 .env
-.env.local
-.env.*.local
-.env.demo-local
+.env.*
+!.env.example
+!.env.*.example
 apps/api/.env
-apps/api/.env.demo-local
+apps/api/.env.*
+!apps/api/.env.example
 apps/web/.env
-apps/web/.env.demo-local
+apps/web/.env.*
+!apps/web/.env.example
+.vercel/
+vercel-env*
 
-# Build outputs
+# Build outputs & coverage
 apps/web/.next/
 apps/web/out/
 dist/
 build/
+coverage/
 
-# Private runtime storage (templates, generated PDFs, WhatsApp sessions)
+# Private runtime storage, backups, browser state, and certs
 apps/api/storage/*
 !apps/api/storage/.gitkeep
+auth_info*
+.auth/
+storage_state*.json
+*.bak
+*.shbak
+backups/
+*.pem
+*.key
+*.p12
+tmp/
 
 # OS / IDE
 .DS_Store
