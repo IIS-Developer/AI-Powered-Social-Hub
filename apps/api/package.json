@@ -19,7 +19,7 @@
   "dependencies": {
     "@pdf-lib/fontkit": "^1.1.1",
     "@social-hub/shared": "*",
-    "@whiskeysockets/baileys": "^7.2.1",
+    "@whiskeysockets/baileys": "^7.3.1",
     "bcryptjs": "^3.0.2",
     "bullmq": "^6.7.14",
     "cloudinary": "^2.12.0",
