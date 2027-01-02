@@ -2189,7 +2189,7 @@ export default function TemplateStudioPage() {
                   <label className="button button--primary button--compact" style={{ cursor: 'pointer' }}>
                     <UploadOutlined />
                     <span>Upload Your PDF</span>
-                    <AppInput
+                    <input
                       type="file"
                       accept="application/pdf,.pdf"
                       style={{ display: 'none' }}
@@ -2661,7 +2661,7 @@ export default function TemplateStudioPage() {
                     <label className="button button--primary" style={{ cursor: 'pointer', display: 'inline-flex' }}>
                       <UploadOutlined />
                       <span>Upload Your PDF</span>
-                      <AppInput
+                      <input
                         type="file"
                         accept="application/pdf,.pdf"
                         style={{ display: 'none' }}
